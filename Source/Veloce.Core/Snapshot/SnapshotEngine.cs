@@ -48,22 +48,58 @@ namespace Veloce.Core.Snapshot
             return snapshot;
         }
 
-        public void SaveSnapshot(SnapshotRecord snapshot)
+        public bool SaveSnapshot(SnapshotRecord snapshot)
         {
             try
             {
                 string filePath = Path.Combine(SnapshotDirectory, $"{snapshot.Id}.json");
+                string tempPath = filePath + ".tmp";
+                
+                snapshot.IsPersisted = true; // Mark intent
                 string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
+                
                 lock (FileLock)
                 {
-                    File.WriteAllText(filePath, json);
+                    File.WriteAllText(tempPath, json);
+                    File.Move(tempPath, filePath, true);
                 }
                 Logger.Info($"Snapshot [{snapshot.Id}] persisted to disk ({snapshot.Items.Count} items)", "SnapshotEngine");
+                return true;
             }
             catch (Exception ex)
             {
+                snapshot.IsPersisted = false;
                 Logger.Error($"Failed to save snapshot [{snapshot.Id}]: {ex.Message}", "SnapshotEngine");
+                return false;
             }
+        }
+
+        private SnapshotRecord? MigrateLegacySnapshot(SnapshotRecord? snap)
+        {
+            if (snap == null) return null;
+            
+            // If it's loaded from disk, it was persisted
+            snap.IsPersisted = true;
+
+            bool isLegacy = false;
+            foreach (var item in snap.Items)
+            {
+                // In v1.0.8, ProcessPriority didn't have TargetProcessId
+                if (item.Category == "ProcessPriority" && item.TargetProcessId == null)
+                {
+                    isLegacy = true;
+                }
+            }
+
+            if (isLegacy && !snap.IsRestored)
+            {
+                // We cannot safely restore process priority without a PID.
+                // We must mark it as requiring recovery rather than attempting blind restore.
+                snap.RecoveryRequired = true;
+                Logger.Warning($"Loaded legacy v1.0.8 snapshot [{snap.Id}]. Marked for safe recovery.", "SnapshotEngine");
+            }
+
+            return snap;
         }
 
         public SnapshotRecord? GetSnapshot(string id)
@@ -78,7 +114,8 @@ namespace Veloce.Core.Snapshot
                     {
                         json = File.ReadAllText(filePath);
                     }
-                    return JsonSerializer.Deserialize<SnapshotRecord>(json);
+                    var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                    return MigrateLegacySnapshot(snap);
                 }
             }
             catch (Exception ex)
@@ -106,6 +143,7 @@ namespace Veloce.Core.Snapshot
                                 json = File.ReadAllText(file);
                             }
                             var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                            snap = MigrateLegacySnapshot(snap);
                             if (snap != null) list.Add(snap);
                         }
                         catch { }
@@ -116,7 +154,8 @@ namespace Veloce.Core.Snapshot
             {
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
-                        // Deduplicate snapshots based on stable identifiers (Minute-resolution Timestamp, GameName, IsRestored) to prevent UI clutter
+
+            // Deduplicate snapshots based on stable identifiers (Minute-resolution Timestamp, GameName, IsRestored) to prevent UI clutter
             var deduplicatedList = list
                 .GroupBy(s => new { 
                     TimeKey = s.CreatedAt.ToString("yyyyMMddHHmm"), 
