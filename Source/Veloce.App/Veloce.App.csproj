@@ -7,9 +7,9 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Veloce.App</RootNamespace>
     <AssemblyName>Veloce</AssemblyName>
-    <Version>1.0.8</Version>
-    <AssemblyVersion>1.0.8.0</AssemblyVersion>
-    <FileVersion>1.0.8.0</FileVersion>
+    <Version>1.0.9</Version>
+    <AssemblyVersion>1.0.9.0</AssemblyVersion>
+    <FileVersion>1.0.9.0</FileVersion>
     <Product>Veloce Gaming System Utility</Product>
     <Description>High-performance Windows gaming system optimization utility</Description>
   </PropertyGroup>
