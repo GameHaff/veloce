@@ -63,16 +63,4 @@ namespace Veloce.Optimization.Optimizers
             });
         }
     }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            return Task.FromResult(new OptimizationResult 
-            { 
-                OptimizerName = Name, 
-                Status = OptimizerStatus.Skipped, 
-                Message = "HAGS is driver managed; no restoration required", 
-                Duration = TimeSpan.Zero 
-            });
-        }
-    }
 }
