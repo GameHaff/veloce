@@ -52,7 +52,24 @@ namespace Veloce.Optimization
             var config = ConfigurationManager.Current;
             Logger.Info($"=== Initiating Veloce Boost for '{gameName}' ({profile} Profile) ===", "BoostEngine");
 
-            // 1. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
+            // 1. Run System Audits
+            foreach (var audit in _systemAudits)
+            {
+                try
+                {
+                    if (audit.Id == "HAGS" && !config.EnableHagsOptimization) continue;
+
+                    var auditResult = await audit.AuditAsync();
+                    summary.Results.Add(auditResult);
+                    Logger.Info($"[🔍 AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"Exception during audit {audit.Name}: {ex.Message}", "BoostEngine");
+                }
+            }
+
+            // 2. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
             
             if (!_snapshotEngine.SaveSnapshot(snapshot))
