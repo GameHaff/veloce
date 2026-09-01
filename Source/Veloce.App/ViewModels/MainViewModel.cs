@@ -474,8 +474,6 @@ public ICommand SwitchLanguageCommand { get; }
             ToggleAutoBoostCommand = new RelayCommand<GameProfile>(p => ToggleAutoBoost(p));
 
             // Wire Management Commands
-            RefreshDebloatCommand = new RelayCommand(async _ => await RefreshDebloatAsync());
-            RemoveDebloatPackageCommand = new RelayCommand<AppxPackageItem>(async p => await RemoveDebloatPackageAsync(p));
             RefreshServicesCommand = new RelayCommand(async _ => await RefreshServicesAsync());
             StopServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StopServiceAsync(s));
             StartServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StartServiceAsync(s));
