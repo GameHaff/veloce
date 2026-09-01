@@ -156,15 +156,13 @@ namespace Veloce.Core.Snapshot
                                 json = File.ReadAllText(file);
                             }
                             var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
-                            snap = MigrateLegacySnapshot(snap);
-                            if (snap != null) list.Add(snap);
-                        }
                         catch (Exception ex)
                         {
                             Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
                         }
-            catch (Exception ex)
-            {
+                    }
+                }
+            }
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
 
