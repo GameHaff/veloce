@@ -154,6 +154,7 @@ namespace Veloce.Optimization
                         if (!_snapshotEngine.SaveSnapshot(snapshot))
                         {
                             Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
+                            await RestoreSnapshotAsync(snapshot);
                             break; // Stop further mutations
                         }
                     }
