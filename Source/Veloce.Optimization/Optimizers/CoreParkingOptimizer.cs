@@ -80,23 +80,29 @@ namespace Veloce.Optimization.Optimizers
                 snapshot.Items.Add(new SnapshotItem
                 {
                     Category = "CoreParking",
-                    TargetName = "MinCores",
+                    TargetName = activeGuid.ToString(), // Store the EXACT scheme GUID we mutated
                     BeforeValue = beforeVal.ToString(),
                     TargetValue = "100",
                     AfterActualValue = "100",
                     Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    IsRestorable = success
+                    IsRestorable = success,
+                    IsMutated = success
                 });
+
+                if (!success)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to write core parking setting", Duration = sw.Elapsed });
+                }
 
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    Status = OptimizerStatus.Success,
                     BeforeValue = $"{beforeVal}%",
                     TargetValue = "100%",
                     ActualValue = "100%",
-                    Message = success ? "All CPU cores unparked (100% active)" : "Could not modify core parking",
+                    Message = "All CPU cores unparked (100% active)",
                     Duration = sw.Elapsed
                 });
             }
@@ -110,33 +116,37 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "CoreParking");
-            if (item == null || !uint.TryParse(item.BeforeValue, out uint origVal))
+            if (item == null || !item.IsRestorable || !item.IsMutated || !uint.TryParse(item.BeforeValue, out uint origVal))
             {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No core parking snapshot", Duration = sw.Elapsed });
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No valid core parking snapshot", Duration = sw.Elapsed });
             }
 
             try
             {
-                if (NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr) == 0 && guidPtr != IntPtr.Zero)
+                if (Guid.TryParse(item.TargetName, out Guid schemeGuid))
                 {
-                    try
+                    Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
+                    Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
+                    
+                    uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);
+                    if (writeRes == 0)
                     {
-                        Guid activeGuid = Marshal.PtrToStructure<Guid>(guidPtr);
-                        Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
-                        Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
-                        NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, origVal);
-                        NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
-
-                        // Also restore on Balanced and OEM High Perf schemes to be 100% consistent
-                        Guid balanced = NativeMethods.GUID_TYPICAL_POWER_SAVINGS;
-                        NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref balanced, ref subGroup, ref setting, origVal);
-
-                        Guid oemHigh = PowerPlanOptimizer.GUID_OEM_HIGH_PERFORMANCE_1;
-                        NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref oemHigh, ref subGroup, ref setting, origVal);
-                    }
-                    finally
-                    {
-                        NativeMethods.LocalFree(guidPtr);
+                        // Check if this scheme is still active. If so, apply the change immediately.
+                        if (NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr) == 0 && guidPtr != IntPtr.Zero)
+                        {
+                            try
+                            {
+                                Guid activeGuid = Marshal.PtrToStructure<Guid>(guidPtr);
+                                if (activeGuid == schemeGuid)
+                                {
+                                    NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+                                }
+                            }
+                            finally
+                            {
+                                NativeMethods.LocalFree(guidPtr);
+                            }
+                        }
                     }
                 }
 
