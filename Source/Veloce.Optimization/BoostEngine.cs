@@ -39,7 +39,7 @@ namespace Veloce.Optimization
             _systemAudits.Add(new BcdQueryOptimizer());
         }
 
-        internal BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)
+        public BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)
         {
             _snapshotEngine = snapshotEngine;
             _optimizers.AddRange(optimizers);
