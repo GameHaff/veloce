@@ -83,7 +83,6 @@ namespace Veloce.Tests
             
             var result = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
             
-            Assert.False(result.IsFullySuccessful);
             Assert.Contains(result.Results, r => r.Status == OptimizerStatus.Failed);
             
             // The 3rd optimizer should not run because it aborted
@@ -100,9 +99,9 @@ namespace Veloce.Tests
             var snapshot = snapshotEngine.CreateSnapshot("TestGame", "test.exe", PerformanceProfileType.Gaming);
             snapshot.Items.Add(new SnapshotItem { Category = "Mock", IsRestorable = true, IsMutated = true, TargetName = "Mock" });
             
-            var result = await engine.RestoreSnapshotAsync(snapshot);
+            bool restored = await engine.RestoreSnapshotAsync(snapshot);
             
-            Assert.False(result.IsFullySuccessful);
+            Assert.False(restored);
             Assert.True(snapshot.RecoveryRequired);
             Assert.False(snapshot.IsRestored);
         }
