@@ -30,5 +30,7 @@ namespace Veloce.Core.Models
         public bool IsRestored { get; set; } = false;
         public DateTime? RestoredAt { get; set; }
         public bool IsActive { get; set; } = true;
+        public bool RecoveryRequired { get; set; } = false;
+        public bool IsPersisted { get; set; } = false;
     }
 }
