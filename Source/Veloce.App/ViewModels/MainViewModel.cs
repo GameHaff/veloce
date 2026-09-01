@@ -496,10 +496,6 @@ public ICommand SwitchLanguageCommand { get; }
 
             OpenDrawerCommand = new RelayCommand(p => OpenItemDrawer(p));
             CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
-            SelectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(true));
-            DeselectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(false));
-            ToggleCleanerItemCommand = new RelayCommand<CleanerCategoryResult>(item => ToggleCleanerItem(item));
-            SetDebloatFilterCommand = new RelayCommand(p => DebloatFilter = p?.ToString() ?? "All");
             SetServicesFilterCommand = new RelayCommand(p => ServicesFilter = p?.ToString() ?? "All");
             SetStartupFilterCommand = new RelayCommand(p => StartupFilter = p?.ToString() ?? "All");
 
