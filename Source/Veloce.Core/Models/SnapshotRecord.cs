@@ -7,12 +7,16 @@ namespace Veloce.Core.Models
     {
         public string Category { get; set; } = string.Empty;
         public string TargetName { get; set; } = string.Empty;
+        public int? TargetProcessId { get; set; }
+        public DateTime? TargetStartTime { get; set; }
+        public string? TargetExecutablePath { get; set; }
         public string BeforeValue { get; set; } = string.Empty;
         public string TargetValue { get; set; } = string.Empty;
         public string? AfterActualValue { get; set; }
         public OptimizerStatus Status { get; set; } = OptimizerStatus.Success;
         public string? ErrorMessage { get; set; }
         public bool IsRestorable { get; set; } = true;
+        public bool IsMutated { get; set; } = false;
     }
 
     public class SnapshotRecord
