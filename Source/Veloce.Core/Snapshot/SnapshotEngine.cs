@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,7 +31,7 @@ namespace Veloce.Core.Snapshot
             }
         }
 
-        public SnapshotRecord CreateSnapshot(string gameName, string processName, PerformanceProfileType profileType)
+        public virtual SnapshotRecord CreateSnapshot(string gameName, string processName, PerformanceProfileType profileType)
         {
             var snapshot = new SnapshotRecord
             {
@@ -48,7 +48,7 @@ namespace Veloce.Core.Snapshot
             return snapshot;
         }
 
-        public bool SaveSnapshot(SnapshotRecord snapshot)
+        public virtual bool SaveSnapshot(SnapshotRecord snapshot)
         {
             try
             {
