@@ -73,20 +73,36 @@ namespace Veloce.Tests
         public int SaveCalls { get; set; } = 0;
         public Func<int, bool> SaveBehavior { get; set; } = _ => true;
 
-        public override SnapshotRecord CreateSnapshot(string gameName, string processName, PerformanceProfileType profileType)
-        {
-            return new SnapshotRecord { Id = Guid.NewGuid().ToString("N"), GameName = gameName };
-        }
-
         public override bool SaveSnapshot(SnapshotRecord snapshot)
         {
             SaveCalls++;
-            return SaveBehavior(SaveCalls);
+            if (SaveBehavior(SaveCalls))
+            {
+                return base.SaveSnapshot(snapshot);
+            }
+            return false;
         }
     }
 
-    public class BoostEngineFailureTests
+    public class BoostEngineFailureTests : IDisposable
     {
+        private List<string> _createdSnapshots = new();
+
+        private void TrackSnapshot(SnapshotRecord snapshot)
+        {
+            if (snapshot != null)
+                _createdSnapshots.Add(snapshot.Id);
+        }
+
+        public void Dispose()
+        {
+            var engine = new SnapshotEngine();
+            foreach (var id in _createdSnapshots)
+            {
+                engine.DeleteSnapshot(id);
+            }
+        }
+
         [Fact]
         public async Task TestA_OptimizerFails_TriggersRollback_RestoresResource()
         {
@@ -96,69 +112,97 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            TrackSnapshot(summary.Snapshot);
 
-            // Assert rollbacked successfully
+            // Assert actual resource rolled back
             Assert.Equal("A", opt1.CurrentValue);
+            
+            // Assert in-memory states
             Assert.True(summary.Snapshot!.IsRestored);
             Assert.False(summary.Snapshot!.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
+
+            // Verify actual durability by reloading from disk
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(reloaded);
+            Assert.True(reloaded.IsRestored);
+            Assert.False(reloaded.RecoveryRequired);
         }
 
         [Fact]
-        public async Task TestB_SnapshotPersistenceFails_TriggersRollback_RestoresResource()
+        public async Task TestB_FinalPersistenceFailsAfterSuccessfulRollback()
         {
             var snapshotEngine = new FailingSnapshotEngine();
-            // Call 1: initial creation -> true
-            // Call 2: after Opt1 -> false (triggers rollback)
-            // Call 3: inside RestoreSnapshotAsync -> true
-            // Call 4: final save -> true (or we can just check if persistence failed)
-            // Wait, if Call 2 fails, it rolls back. We want the final persistence to fail intentionally!
-            // The prompt for Test B says: "Final Snapshot persistence intentionally fails".
-            // So we inject failure during mutation to trigger rollback, rollback succeeds, then final persistence fails!
-            // Let's rewrite behavior:
-            // opt2 fails, triggers rollback. Rollback succeeds.
-            // Call 1 (initial): true
-            // Call 2 (after Opt1): true
-            // Call 3 (inside Restore, after successful rollback): true
-            // Call 4 (final save in BoostEngine): FALSE
-            snapshotEngine.SaveBehavior = calls => calls != 4;
+            // Call 1 (Initial): Succeeds
+            // Call 2 (After Opt1 applies): Fails -> Triggers rollback!
+            // Call 3 (Inside RestoreSnapshotAsync): Succeeds -> Disk records IsRestored=true
+            // Call 4 (Final SaveSnapshot in BoostAsync): Fails -> Sets PersistenceFailed=true
+            snapshotEngine.SaveBehavior = calls => calls == 1 || calls == 3;
 
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
+            // Opt2 is not strictly necessary to trigger failure because Call 2 fails persistence and triggers rollback directly.
+            // But let's include it to match exact flow (A -> B -> normal save -> Opt 2 fails -> rollback -> final save fails).
+            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> 정상 Snapshot 저장 -> Optimizer failure -> B->A rollback -> 최종 Snapshot 저장 실패".
+            // Let's match the prompt exactly:
+            // Call 1 (Initial): true
+            // Call 2 (After Opt1): true (정상 Snapshot 저장)
+            // Opt2 fails application -> triggers rollback!
+            // Call 3 (Inside Restore): true
+            // Call 4 (Final Save): false (최종 저장 실패)
+            snapshotEngine.SaveBehavior = calls => calls != 4;
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            TrackSnapshot(summary.Snapshot);
 
+            // Assert actual resource
             Assert.Equal("A", opt1.CurrentValue);
+            
+            // System must not report complete success if final persistence fails
             Assert.True(summary.PersistenceFailed);
-            // Snapshot says IsRestored = true (because restore succeeded), but we failed to persist it.
+            
+            // Verify what is actually on disk (since Call 3 succeeded, disk has recovered state)
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(reloaded);
+            Assert.True(reloaded.IsRestored); // The actual disk state is restored
         }
 
         [Fact]
-        public async Task TestC_RollbackFails_LeavesRecoveryRequired_True()
+        public async Task TestC_RollbackFails_RecoveryStatePersisted()
         {
             var snapshotEngine = new FailingSnapshotEngine();
+            // Everything succeeds except rollback itself
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
             Assert.False(summary.Snapshot!.IsRestored);
             Assert.True(summary.Snapshot!.IsActive);
             Assert.True(summary.Snapshot!.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
+
+            // Verify actual disk persistence of recovery state
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(reloaded);
+            Assert.True(reloaded.RecoveryRequired);
+            Assert.False(reloaded.IsRestored);
         }
 
         [Fact]
         public async Task TestD_RollbackFails_And_RecoveryStatePersistenceFails()
         {
             var snapshotEngine = new FailingSnapshotEngine();
-            // Call 1 (initial): true
-            // Call 2 (after Opt1): true
-            // Call 3 (inside RestoreSnapshotAsync, saving RecoveryRequired=true): FALSE
-            // Call 4 (final save in BoostEngine): FALSE
+            // Call 1 (Initial): true
+            // Call 2 (After Opt1): true
+            // Opt2 fails -> rollback triggered
+            // Rollback fails
+            // Call 3 (Inside RestoreSnapshotAsync): false (Recovery state persistence fails)
+            // Call 4 (Final SaveSnapshot): false
             snapshotEngine.SaveBehavior = calls => calls < 3;
 
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
@@ -166,12 +210,23 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
+            
+            // Memory state must reflect the failure
+            Assert.True(summary.Snapshot!.RecoveryRequired);
             Assert.False(summary.Snapshot!.IsRestored);
             Assert.True(summary.Snapshot!.IsActive);
-            Assert.True(summary.Snapshot!.RecoveryRequired);
             Assert.True(summary.PersistenceFailed);
+
+            // Verify disk state (since Call 3 and 4 failed, the disk does NOT have RecoveryRequired=true! It has the state from Call 2)
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(reloaded);
+            
+            // The disk still thinks it's perfectly active and doesn't explicitly know RecoveryRequired=true yet
+            Assert.False(reloaded.RecoveryRequired); 
+            Assert.False(reloaded.IsRestored);
         }
     }
 }
