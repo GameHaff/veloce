@@ -347,7 +347,7 @@ namespace Veloce.App.ViewModels
         public string ErrorDetails { get => _errorDetails; set => SetProperty(ref _errorDetails, value); }
         public bool SettingsSavedNoticeVisible { get => _settingsSavedNoticeVisible; set => SetProperty(ref _settingsSavedNoticeVisible, value); }
         public bool IsSafeModeActive => App.IsSafeMode;
-        public string VersionDisplay => "v1.0.7";
+        public string VersionDisplay => "v1.0.9";
         public string DeploymentDisplay => File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll")) ? "Framework Release" : "Standalone Single-File";
 
         public AppConfig Config => ConfigurationManager.Current;

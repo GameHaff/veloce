@@ -38,7 +38,7 @@ namespace Veloce.Core.Localization
             {
                 // App Branding & General
                 ["App_Title"] = "VELOCE",
-                ["App_Subtitle"] = "게이밍 시스템 유틸리티 v1.0.8",
+                ["App_Subtitle"] = "게이밍 시스템 유틸리티 v1.0.9",
                 ["App_Version_Format"] = "게이밍 시스템 유틸리티 {0}",
                 ["App_SafeMode_Badge"] = "⚠️ 안전 모드",
                 ["App_SafeMode_Banner"] = "안전 모드 활성화됨 (Safe Mode: 백그라운드 후크 비활성)",
@@ -415,7 +415,7 @@ namespace Veloce.Core.Localization
             {
                 // App Branding & General
                 ["App_Title"] = "VELOCE",
-                ["App_Subtitle"] = "Gaming System Utility v1.0.8",
+                ["App_Subtitle"] = "Gaming System Utility v1.0.9",
                 ["App_Version_Format"] = "Gaming System Utility {0}",
                 ["App_SafeMode_Badge"] = "⚠️ SAFE MODE",
                 ["App_SafeMode_Banner"] = "Safe Mode Active (Background hooks and tweaks disabled)",
