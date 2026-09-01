@@ -55,14 +55,20 @@ namespace Veloce.Core.Snapshot
                 string filePath = Path.Combine(SnapshotDirectory, $"{snapshot.Id}.json");
                 string tempPath = filePath + ".tmp";
                 
-                snapshot.IsPersisted = true; // Mark intent
                 string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
                 
                 lock (FileLock)
                 {
-                    File.WriteAllText(tempPath, json);
+                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                    {
+                        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                        fs.Write(bytes, 0, bytes.Length);
+                        fs.Flush(true);
+                    }
                     File.Move(tempPath, filePath, true);
                 }
+                
+                snapshot.IsPersisted = true; // Only mark true after durable write succeeds
                 Logger.Info($"Snapshot [{snapshot.Id}] persisted to disk ({snapshot.Items.Count} items)", "SnapshotEngine");
                 return true;
             }
