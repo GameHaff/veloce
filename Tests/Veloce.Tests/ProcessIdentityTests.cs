@@ -113,7 +113,7 @@ namespace Veloce.Tests
             var result = await opt.RestoreAsync(snap);
 
             Assert.Equal(OptimizerStatus.Skipped, result.Status);
-            Assert.Contains("exited naturally", result.Message);
+            Assert.Contains("naturally exited", result.Message);
         }
     }
 }
