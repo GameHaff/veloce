@@ -232,7 +232,7 @@ namespace Veloce.Optimization.Optimizers
             }
             catch { }
 
-            return GUID_OEM_HIGH_PERFORMANCE_1;
+            return Guid.Empty;
         }
 
         public static List<(Guid Guid, string Name)> EnumerateAllSchemes()
