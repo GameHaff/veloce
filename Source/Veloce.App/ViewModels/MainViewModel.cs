@@ -226,16 +226,8 @@ namespace Veloce.App.ViewModels
         public ItemExplanation? SelectedDrawerItem { get => _selectedDrawerItem; set => SetProperty(ref _selectedDrawerItem, value); }
         public bool IsDrawerOpen { get => _isDrawerOpen; set => SetProperty(ref _isDrawerOpen, value); }
 
-        public string DebloatSearchQuery 
-        { 
-            get => _debloatSearchQuery; 
-            set { if (SetProperty(ref _debloatSearchQuery, value)) ApplyDebloatFilters(); } 
-        }
-        public string DebloatFilter 
-        { 
-            get => _debloatFilter; 
-            set { if (SetProperty(ref _debloatFilter, value)) ApplyDebloatFilters(); } 
-        }
+        public string DebloatSearchQuery { get => DebloatVM.DebloatSearchQuery; set => DebloatVM.DebloatSearchQuery = value; }
+        public string DebloatFilter { get => ""; set { } }
 
         public string ServicesSearchQuery 
         { 
@@ -345,9 +337,9 @@ namespace Veloce.App.ViewModels
             } 
         }
 
-        public CleanerStage CleanerStage { get => _cleanerStage; set => SetProperty(ref _cleanerStage, value); }
-        public string CleanableBytesFormatted { get => _cleanableBytesFormatted; set => SetProperty(ref _cleanableBytesFormatted, value); }
-        public string FreedBytesFormatted { get => _freedBytesFormatted; set => SetProperty(ref _freedBytesFormatted, value); }
+        public CleanerStage CleanerStage => CleanerVM.CleanerStage;
+        public string CleanableBytesFormatted => CleanerVM.CleanableBytesFormatted;
+        public string FreedBytesFormatted => CleanerVM.FreedBytesFormatted;
 
         public bool HasErrorMessage { get => _hasErrorMessage; set => SetProperty(ref _hasErrorMessage, value); }
         public string ErrorTitle { get => _errorTitle; set => SetProperty(ref _errorTitle, value); }
