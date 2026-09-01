@@ -182,7 +182,7 @@ namespace Veloce.Optimization.Optimizers
                 string actualStr = GetPlanFriendlyName(actualGuid);
                 
                 // 4. Verify
-                bool success = (actualGuid == originalGuid);
+                bool success = (res == 0) && (actualGuid == originalGuid);
                 var finalStatus = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
                 
                 // 5. Return Result
