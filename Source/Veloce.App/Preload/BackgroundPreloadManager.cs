@@ -172,8 +172,8 @@ namespace Veloce.App.Preload
             DebloatCache.Status = PreloadStatus.Scanning;
             try
             {
-                var packages = await debloatManager.ScanPackagesAsync();
-                DebloatCache.Data = packages.ToList();
+                var results = await debloatManager.ScanPackagesAsync();
+                DebloatCache.Data = results.Packages.ToList();
                 DebloatCache.LastUpdated = DateTime.Now;
                 DebloatCache.Status = PreloadStatus.Ready;
             }
