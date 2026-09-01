@@ -197,6 +197,7 @@ namespace Veloce.Optimization
             {
                 Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
                 snapshot.RecoveryRequired = true;
+                summary.PersistenceFailed = true;
             }
 
             Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
