@@ -39,32 +39,26 @@ namespace Veloce.Optimization.Optimizers
             {
                 // 1. Query BEFORE
                 int beforeSysResp = 20;
-                try
+                using (var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
                 {
-                    using var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false);
                     if (readKey != null) beforeSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
                 }
-                catch { }
 
                 // 2. Apply
-                try
+                using (var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true))
                 {
-                    using var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true);
                     if (writeKey != null)
                     {
                         writeKey.SetValue("SystemResponsiveness", 0, RegistryValueKind.DWord);
                     }
                 }
-                catch { }
 
                 // 3. Query ACTUAL
                 int actualSysResp = beforeSysResp;
-                try
+                using (var actualReadKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
                 {
-                    using var actualReadKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false);
                     if (actualReadKey != null) actualSysResp = Convert.ToInt32(actualReadKey.GetValue("SystemResponsiveness", 20));
                 }
-                catch { }
 
                 // 4. Verify
                 bool success = actualSysResp == 0;
