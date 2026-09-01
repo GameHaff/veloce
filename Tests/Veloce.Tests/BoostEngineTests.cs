@@ -36,11 +36,18 @@ namespace Veloce.Tests
             Assert.NotNull(summary.Snapshot);
             Assert.True(summary.AppliedCount >= 1);
 
+            var sb = new System.Text.StringBuilder();
             foreach (var r in summary.Results) {
-                System.Console.WriteLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
+                sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
             }
 
             bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
+            foreach (var r in engine.Optimizers) {
+                var item = summary.Snapshot.Items.FirstOrDefault(i => i.Category == r.Id);
+                if (item != null) sb.AppendLine($"RESTORE: {r.Id} - Mutated:{item.IsMutated} Target:{item.TargetValue} Restored:{summary.Snapshot.IsRestored}");
+            }
+            System.IO.File.WriteAllText("c:\\Users\\PC\\Desktop\\벨로체\\debug.log", sb.ToString());
+
             Assert.True(restored);
             Assert.True(summary.Snapshot.IsRestored);
 
