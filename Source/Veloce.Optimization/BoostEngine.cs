@@ -39,6 +39,12 @@ namespace Veloce.Optimization
             _systemAudits.Add(new BcdQueryOptimizer());
         }
 
+        internal BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)
+        {
+            _snapshotEngine = snapshotEngine;
+            _optimizers.AddRange(optimizers);
+        }
+
         public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var summary = new BoostSummary
