@@ -1,4 +1,4 @@
-﻿using Veloce.Core.Metadata;
+using Veloce.Core.Metadata;
 using Veloce.App.Preload;
 using System;
 using System.Collections.Generic;
@@ -139,8 +139,8 @@ namespace Veloce.App.ViewModels
         private SnapshotEngine? _snapshotEngine;
         private CrashRecoveryEngine? _recoveryEngine;
         private BoostEngine? _boostEngine;
-        private CleanerEngine? _cleanerEngine;
-        private DebloatManager? _debloatManager;
+        public DebloatViewModel DebloatVM { get; } = new DebloatViewModel();
+        public CleanerViewModel CleanerVM { get; } = new CleanerViewModel();
         private ServiceManager? _serviceManager;
         private SecurityScanner? _securityScanner;
         private StartupManager? _startupManager;
