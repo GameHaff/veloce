@@ -14,8 +14,8 @@ namespace Veloce.Tests
             var debloat = new DebloatManager();
             var packages = await debloat.ScanPackagesAsync();
 
-            Assert.NotEmpty(packages);
-            foreach (var pkg in packages)
+            Assert.NotEmpty(packages.Packages);
+            foreach (var pkg in packages.Packages)
             {
                 if (pkg.Name.Contains("Calculator") || pkg.Name.Contains("WindowsStore") || pkg.Name.Contains("Terminal"))
                 {
