@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Veloce.Cleaner;
 using Veloce.Core.Localization;
+using Veloce.Core.Models;
 
 namespace Veloce.App.ViewModels
 {
