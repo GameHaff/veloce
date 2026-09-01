@@ -63,11 +63,14 @@ namespace Veloce.Optimization.Optimizers
                         {
                             Category = "ProcessPriority",
                             TargetName = gameProcess.ProcessName,
+                            TargetProcessId = gameProcess.Id,
+                            TargetStartTime = GetProcessStartTimeSafe(gameProcess),
                             BeforeValue = beforeStr,
                             TargetValue = targetStr,
                             AfterActualValue = afterStr,
                             Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                            IsRestorable = true
+                            IsRestorable = true,
+                            IsMutated = success
                         });
 
                         return Task.FromResult(new OptimizationResult
@@ -116,28 +119,43 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "ProcessPriority");
-            if (item == null)
+            if (item == null || !item.IsRestorable || !item.IsMutated)
             {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No snapshot item", Duration = sw.Elapsed });
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No restorable priority modification found", Duration = sw.Elapsed });
             }
 
             try
             {
-                var processes = Process.GetProcessesByName(item.TargetName);
-                if (processes.Length > 0 && !processes[0].HasExited)
+                if (item.TargetProcessId.HasValue)
                 {
-                    uint originalPriority = StringToPriority(item.BeforeValue);
-                    IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION, false, processes[0].Id);
-                    if (hProc != IntPtr.Zero)
+                    try
                     {
-                        try
+                        var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
+                        if (!targetProc.HasExited)
                         {
-                            NativeMethods.SetPriorityClass(hProc, originalPriority);
+                            // Verify StartTime to prevent PID reuse attacks/bugs
+                            var startTime = GetProcessStartTimeSafe(targetProc);
+                            if (item.TargetStartTime == null || startTime == null || Math.Abs((item.TargetStartTime.Value - startTime.Value).TotalSeconds) < 2)
+                            {
+                                uint originalPriority = StringToPriority(item.BeforeValue);
+                                IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION, false, targetProc.Id);
+                                if (hProc != IntPtr.Zero)
+                                {
+                                    try
+                                    {
+                                        NativeMethods.SetPriorityClass(hProc, originalPriority);
+                                    }
+                                    finally
+                                    {
+                                        NativeMethods.CloseHandle(hProc);
+                                    }
+                                }
+                            }
                         }
-                        finally
-                        {
-                            NativeMethods.CloseHandle(hProc);
-                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        // Process ID not found, it naturally exited.
                     }
                 }
 
@@ -158,6 +176,18 @@ namespace Veloce.Optimization.Optimizers
                     Message = ex.Message,
                     Duration = sw.Elapsed
                 });
+            }
+        }
+
+        private DateTime? GetProcessStartTimeSafe(Process proc)
+        {
+            try
+            {
+                return proc.StartTime;
+            }
+            catch
+            {
+                return null;
             }
         }
 
