@@ -66,7 +66,7 @@ namespace Veloce.Optimization
 
                     var auditResult = await audit.AuditAsync();
                     summary.Results.Add(auditResult);
-                    Logger.Info($"[üîç AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
+                    Logger.Info($"[?îç AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
                 }
                 catch (Exception ex)
                 {
@@ -137,7 +137,7 @@ namespace Veloce.Optimization
                         };
                         summary.Results.Add(skippedResult);
                         summary.SkippedCount++;
-                        Logger.Info($"[‚óã SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
+                        Logger.Info($"[??SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
                         continue;
                     }
 
@@ -203,3 +203,4 @@ namespace Veloce.Optimization
         }
     }
 }
+
