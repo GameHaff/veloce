@@ -354,11 +354,11 @@ namespace Veloce.App.ViewModels
 
         public BackgroundPreloadManager Preload => BackgroundPreloadManager.Instance;
 
-        public string DebloatLastUpdated => Preload.DebloatCache.LastUpdatedDisplay;
+        public string DebloatLastUpdated { get => DebloatVM.DebloatLastUpdated; set => DebloatVM.DebloatLastUpdated = value; }
         public string ServicesLastUpdated => Preload.ServiceCache.LastUpdatedDisplay;
         public string StartupLastUpdated => Preload.StartupCache.LastUpdatedDisplay;
         public string SecurityLastUpdated => Preload.SecurityCache.LastUpdatedDisplay;
-        public string CleanerLastUpdated => Preload.CleanerCache.LastUpdatedDisplay;
+        public string CleanerLastUpdated { get => CleanerVM.CleanerLastUpdated; set => CleanerVM.CleanerLastUpdated = value; }
         public string SnapshotsLastUpdated => Preload.SnapshotCache.LastUpdatedDisplay;
         public string LogsLastUpdated => Preload.LogCache.LastUpdatedDisplay;
 
