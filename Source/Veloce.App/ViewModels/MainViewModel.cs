@@ -199,23 +199,9 @@ namespace Veloce.App.ViewModels
         public ObservableCollection<SnapshotRecord> Snapshots { get; } = new();
         public ObservableCollection<string> RecentLogs { get; } = new();
         public ObservableCollection<IOptimizer> Optimizers { get; } = new();
-        public ObservableCollection<AppxPackageItem> DebloatPackages { get; } = new();
-
-        private ICollectionView? _debloatItemsView;
-        public ICollectionView? DebloatItemsView
-        {
-            get => _debloatItemsView;
-            set => SetProperty(ref _debloatItemsView, value);
-        }
-        
-        private int _debloatSearchResultCount;
-        public string DebloatSearchResultText { get => _debloatSearchResultText; set => SetProperty(ref _debloatSearchResultText, value); }
-        private string _debloatSearchResultText;
-        public int DebloatSearchResultCount
-        {
-            get => _debloatSearchResultCount;
-            set => SetProperty(ref _debloatSearchResultCount, value);
-        }
+        public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
+        public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
+        public string DebloatSearchResultText => DebloatVM.DebloatSearchResultText;
 
         public ObservableCollection<WindowsServiceItem> Services { get; } = new();
         public ObservableCollection<DetectedSecurityModule> SecurityModules { get; } = new();
