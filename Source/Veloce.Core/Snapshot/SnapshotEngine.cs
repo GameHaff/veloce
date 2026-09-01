@@ -88,21 +88,28 @@ namespace Veloce.Core.Snapshot
             snap.IsPersisted = true;
 
             bool isLegacy = false;
+            bool isSafeToMigrate = true;
             foreach (var item in snap.Items)
             {
-                // In v1.0.8, ProcessPriority didn't have TargetProcessId
                 if (item.Category == "ProcessPriority" && item.TargetProcessId == null)
                 {
                     isLegacy = true;
+                    isSafeToMigrate = false;
                 }
             }
 
-            if (isLegacy && !snap.IsRestored)
+            if (isLegacy)
             {
-                // We cannot safely restore process priority without a PID.
-                // We must mark it as requiring recovery rather than attempting blind restore.
-                snap.RecoveryRequired = true;
-                Logger.Warning($"Loaded legacy v1.0.8 snapshot [{snap.Id}]. Marked for safe recovery.", "SnapshotEngine");
+                if (!isSafeToMigrate && !snap.IsRestored)
+                {
+                    snap.RecoveryRequired = true;
+                    Logger.Warning($"Loaded unrecoverable legacy v1.0.8 snapshot [{snap.Id}]. Marked for safe recovery without modifying disk record.", "SnapshotEngine");
+                }
+                else if (isSafeToMigrate)
+                {
+                    Logger.Info($"Safely migrating legacy snapshot [{snap.Id}] to v1.0.9 format.", "SnapshotEngine");
+                    SaveSnapshot(snap);
+                }
             }
 
             return snap;
