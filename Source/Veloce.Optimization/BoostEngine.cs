@@ -28,7 +28,6 @@ namespace Veloce.Optimization
             _optimizers.Add(new PowerPlanOptimizer());
             _optimizers.Add(new ProcessPriorityOptimizer());
             _optimizers.Add(new GameModeOptimizer());
-            _optimizers.Add(new MemoryOptimizer());
             _optimizers.Add(new RegistryOptimizer());
             _optimizers.Add(new CoreParkingOptimizer());
             _optimizers.Add(new TimerResolutionOptimizer());
