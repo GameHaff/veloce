@@ -15,8 +15,10 @@ namespace Veloce.Optimization
     {
         private readonly SnapshotEngine _snapshotEngine;
         private readonly List<IOptimizer> _optimizers = new();
+        private readonly List<ISystemAudit> _systemAudits = new();
 
         public IReadOnlyList<IOptimizer> Optimizers => _optimizers;
+        public IReadOnlyList<ISystemAudit> SystemAudits => _systemAudits;
 
         public BoostEngine(SnapshotEngine snapshotEngine)
         {
@@ -30,7 +32,11 @@ namespace Veloce.Optimization
             _optimizers.Add(new RegistryOptimizer());
             _optimizers.Add(new CoreParkingOptimizer());
             _optimizers.Add(new TimerResolutionOptimizer());
-            // Removed HAGS, HPET, and BCD (these are read-only System Audits now)
+            
+            // Register System Audits
+            _systemAudits.Add(new HagsOptimizer());
+            _systemAudits.Add(new HpetQueryOptimizer());
+            _systemAudits.Add(new BcdQueryOptimizer());
         }
 
         public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
