@@ -35,3 +35,4 @@ When starting a new conversation in Antigravity with this workspace open:
 
 ### 5) Real-Time Git Auto-Sync Watcher
 - Automatic real-time FileSystemWatcher with 3s debounce and auto-push to GitHub.
+<!-- real-time sync verified -->
