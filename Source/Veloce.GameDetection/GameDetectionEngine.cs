@@ -194,6 +194,7 @@ namespace Veloce.GameDetection
         {
             Stop();
             _scanTimer?.Dispose();
+            _activeGameProcess?.Dispose();
         }
     }
 }
