@@ -182,7 +182,9 @@ namespace Veloce.Optimization
                         Status = OptimizerStatus.Failed,
                         Message = ex.Message
                     });
-                    Logger.Error($"Exception applying {optimizer.Name}: {ex.Message}", "BoostEngine");
+                    Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
+                    await RestoreSnapshotAsync(snapshot);
+                    break;
                 }
             }
 
