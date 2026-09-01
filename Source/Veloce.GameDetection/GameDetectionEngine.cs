@@ -97,38 +97,61 @@ namespace Veloce.GameDetection
                 var knownNames = _profileRepo.GetAllProfiles().Select(p => p.ProcessName.ToLowerInvariant()).ToHashSet();
                 
                 var processes = Process.GetProcesses();
-                foreach (var proc in processes)
+                try
                 {
-                    try
+                    foreach (var proc in processes)
                     {
-                        if (proc.HasExited) continue;
-
-                        string processName = proc.ProcessName;
-                        if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
-
-                        var profile = _profileRepo.FindByProcessName(processName);
-                        if (profile != null)
+                        try
                         {
-                            // Verify executable path if possible (prevents fake/spoofed processes)
-                            string? exePath = GetProcessExecutablePath(proc);
-                            
-                            // Check if this is just a launcher process that spawns the real game
-                            // (We continue monitoring until it exits, or we add launcher support here)
+                            if (proc.HasExited) continue;
 
-                            _activeGameProfile = profile;
-                            _activeGameProcess = proc;
-                            _activeProcessId = proc.Id;
-                            _missingHeartbeats = 0;
+                            string processName = proc.ProcessName;
+                            if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
 
-                            profile.LastPlayed = DateTime.Now;
-                            _profileRepo.AddOrUpdateProfile(profile);
+                            var profile = _profileRepo.FindByProcessName(processName);
+                            if (profile != null)
+                            {
+                                // Verify executable path if possible (prevents fake/spoofed processes)
+                                string? exePath = GetProcessExecutablePath(proc);
+                                
+                                // If ExecutablePath is configured, strictly match it
+                                if (!string.IsNullOrEmpty(profile.ExecutablePath))
+                                {
+                                    if (!string.Equals(profile.ExecutablePath, exePath, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        continue;
+                                    }
+                                }
 
-                            Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id}, Path: {exePath ?? "Unknown"})", "GameDetection");
-                            GameStarted?.Invoke(profile, proc);
-                            break;
+                                DateTime? startTime = null;
+                                try { startTime = proc.StartTime; } catch { }
+
+                                _activeGameProfile = profile;
+                                _activeGameProcess = proc;
+                                _activeProcessId = proc.Id;
+                                _missingHeartbeats = 0;
+
+                                profile.LastPlayed = DateTime.Now;
+                                _profileRepo.AddOrUpdateProfile(profile);
+
+                                string startStr = startTime.HasValue ? startTime.Value.ToString("O") : "Unknown";
+                                Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id}, Path: {exePath ?? "Unknown"}, StartTime: {startStr})", "GameDetection");
+                                GameStarted?.Invoke(profile, proc);
+                                break;
+                            }
+                        }
+                        catch { } // Ignore access denied on individual processes
+                    }
+                }
+                finally
+                {
+                    foreach (var proc in processes)
+                    {
+                        if (_activeGameProcess != proc)
+                        {
+                            proc.Dispose();
                         }
                     }
-                    catch { } // Ignore access denied on individual processes
                 }
             }
             catch (Exception ex)
