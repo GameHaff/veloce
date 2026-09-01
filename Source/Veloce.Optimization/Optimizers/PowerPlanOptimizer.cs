@@ -51,6 +51,17 @@ namespace Veloce.Optimization.Optimizers
 
                 string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
                 Guid targetScheme = GetBestHighPerformanceScheme();
+                if (targetScheme == Guid.Empty)
+                {
+                    return Task.FromResult(new OptimizationResult
+                    {
+                        OptimizerName = Name,
+                        RiskLevel = RiskLevel,
+                        Status = OptimizerStatus.Failed,
+                        Message = "Could not locate a valid high performance scheme on this system.",
+                        Duration = sw.Elapsed
+                    });
+                }
                 string targetStr = GetPlanFriendlyName(targetScheme);
 
                 // 2. Apply
