@@ -435,27 +435,18 @@ public ICommand SwitchLanguageCommand { get; }
             BindingOperations.EnableCollectionSynchronization(Snapshots, _snapshotsLock);
             BindingOperations.EnableCollectionSynchronization(RecentLogs, _logsLock);
             BindingOperations.EnableCollectionSynchronization(Optimizers, _optimizersLock);
-            
-            BindingOperations.EnableCollectionSynchronization(DebloatPackages, _debloatLock);
-            
-            RunOnUI(() => 
-            {
-                DebloatItemsView = CollectionViewSource.GetDefaultView(DebloatPackages);
-                if (DebloatItemsView != null)
-                {
-                    DebloatItemsView.Filter = DebloatFilterPredicate;
-                }
-            });
 
             BindingOperations.EnableCollectionSynchronization(Services, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(SecurityModules, _securityLock);
             BindingOperations.EnableCollectionSynchronization(StartupItems, _startupLock);
-            BindingOperations.EnableCollectionSynchronization(CleanerResults, _cleanerLock);
             BindingOperations.EnableCollectionSynchronization(LastBoostResults, _boostResultsLock);
             
             BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredStartupItems, _startupLock);
             BindingOperations.EnableCollectionSynchronization(FilteredSecurityModules, _securityLock);
+
+            DebloatVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
+            CleanerVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
 
             _stateMachine = new VeloceStateMachine();
 
