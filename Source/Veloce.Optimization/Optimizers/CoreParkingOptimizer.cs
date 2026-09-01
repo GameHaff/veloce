@@ -52,7 +52,11 @@ namespace Veloce.Optimization.Optimizers
             try
             {
                 uint res = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr);
-                if (res != 0 || guidPtr == IntPtr.Zero)
+                if (res != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerGetActiveScheme failed with code {res}", Duration = sw.Elapsed });
+                }
+                if (guidPtr == IntPtr.Zero)
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Active scheme inaccessible", Duration = sw.Elapsed });
                 }
@@ -72,7 +76,11 @@ namespace Veloce.Optimization.Optimizers
 
                 // Query BEFORE
                 uint beforeVal = 100;
-                NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out beforeVal);
+                uint readRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out beforeVal);
+                if (readRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readRes}", Duration = sw.Elapsed });
+                }
 
                 uint targetVal = 100;
 
@@ -92,12 +100,25 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 // Apply
-                NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
-                NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
+                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
+                if (writeRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
+                }
+                
+                uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
+                if (setRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerSetActiveScheme failed with code {setRes}", Duration = sw.Elapsed });
+                }
 
                 // Query ACTUAL
                 uint actualVal = beforeVal;
-                NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out actualVal);
+                uint readActualRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out actualVal);
+                if (readActualRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readActualRes}", Duration = sw.Elapsed });
+                }
 
                 // Verify
                 bool isMutated = (actualVal != beforeVal);
@@ -158,7 +179,12 @@ namespace Veloce.Optimization.Optimizers
                 else if (item.TargetName == "MinCores")
                 {
                     // Fallback to active scheme for old snapshots
-                    if (NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr) == 0 && guidPtr != IntPtr.Zero)
+                    uint res = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr);
+                    if (res != 0)
+                    {
+                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerGetActiveScheme failed with code {res}", Duration = sw.Elapsed });
+                    }
+                    if (guidPtr != IntPtr.Zero)
                     {
                         try
                         {
@@ -184,7 +210,11 @@ namespace Veloce.Optimization.Optimizers
 
                 // Query BEFORE
                 uint currentVal = 100;
-                NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, out currentVal);
+                uint readBeforeRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, out currentVal);
+                if (readBeforeRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readBeforeRes}", Duration = sw.Elapsed });
+                }
 
                 if (currentVal == origVal)
                 {
@@ -198,17 +228,31 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 // Apply
-                NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);
+                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);
+                if (writeRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
+                }
 
                 // Refresh if active
-                if (NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr activeGuidPtr) == 0 && activeGuidPtr != IntPtr.Zero)
+                uint getActiveRes = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr activeGuidPtr);
+                if (getActiveRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerGetActiveScheme failed with code {getActiveRes}", Duration = sw.Elapsed });
+                }
+                
+                if (activeGuidPtr != IntPtr.Zero)
                 {
                     try
                     {
                         Guid activeGuid = Marshal.PtrToStructure<Guid>(activeGuidPtr);
                         if (activeGuid == schemeGuid)
                         {
-                            NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+                            uint setSchemeRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+                            if (setSchemeRes != 0)
+                            {
+                                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerSetActiveScheme failed with code {setSchemeRes}", Duration = sw.Elapsed });
+                            }
                         }
                     }
                     finally
@@ -219,7 +263,11 @@ namespace Veloce.Optimization.Optimizers
 
                 // Query ACTUAL
                 uint actualVal = currentVal;
-                NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, out actualVal);
+                uint readActualRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, out actualVal);
+                if (readActualRes != 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readActualRes}", Duration = sw.Elapsed });
+                }
 
                 // Verify
                 bool isRestored = (actualVal == origVal);
