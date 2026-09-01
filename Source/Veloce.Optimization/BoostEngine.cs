@@ -185,7 +185,8 @@ namespace Veloce.Optimization
                         Message = ex.Message
                     });
                     Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
-                    await RestoreSnapshotAsync(snapshot);
+                    bool restored = await RestoreSnapshotAsync(snapshot);
+                    if (!restored) snapshot.RecoveryRequired = true;
                     break;
                 }
             }
