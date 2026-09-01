@@ -8,7 +8,7 @@ using Veloce.Native;
 
 namespace Veloce.Optimization.Optimizers
 {
-    public class HpetQueryOptimizer : IOptimizer
+    public class HpetQueryOptimizer : ISystemAudit
     {
         public string Id => "HPET";
         public string Name => LocalizationManager.Instance["Opt_HPET"];
@@ -35,11 +35,11 @@ namespace Veloce.Optimization.Optimizers
             });
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public async Task<OptimizationResult> AuditAsync()
         {
             var sw = Stopwatch.StartNew();
-            string status = QueryCurrentValueAsync().GetAwaiter().GetResult();
-            return Task.FromResult(new OptimizationResult
+            string status = await QueryCurrentValueAsync();
+            return new OptimizationResult
             {
                 OptimizerName = Name,
                 RiskLevel = RiskLevel,
@@ -49,12 +49,7 @@ namespace Veloce.Optimization.Optimizers
                 ActualValue = status,
                 Message = $"Hardware Timer Status: {status}",
                 Duration = sw.Elapsed
-            });
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "HPET is read-only audited", Duration = TimeSpan.Zero });
+            };
         }
     }
 }
