@@ -465,10 +465,6 @@ public ICommand SwitchLanguageCommand { get; }
             ApplySingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await ApplySingleOptimizerAsync(opt));
             RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async o => await RestoreSingleOptimizerAsync(o));
 
-            // Wire Cleaner Commands
-            ScanCleanerCommand = new RelayCommand(async _ => await ScanCleanerAsync());
-            ExecuteCleanCommand = new RelayCommand(async _ => await CleanStorageAsync());
-
             // Wire Game Catalog Commands
             ScanGamesCommand = new RelayCommand(async _ => await ScanGamesAsync());
             CancelScanGamesCommand = new RelayCommand(_ => CancelGameScan());
