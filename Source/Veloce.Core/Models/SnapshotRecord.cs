@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+
+namespace Veloce.Core.Models
+{
+    public class SnapshotItem
+    {
+        public string Category { get; set; } = string.Empty;
+        public string TargetName { get; set; } = string.Empty;
+        public string BeforeValue { get; set; } = string.Empty;
+        public string TargetValue { get; set; } = string.Empty;
+        public string? AfterActualValue { get; set; }
+        public OptimizerStatus Status { get; set; } = OptimizerStatus.Success;
+        public string? ErrorMessage { get; set; }
+        public bool IsRestorable { get; set; } = true;
+    }
+
+    public class SnapshotRecord
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public string GameName { get; set; } = string.Empty;
+        public string ProcessName { get; set; } = string.Empty;
+        public PerformanceProfileType ProfileType { get; set; } = PerformanceProfileType.Gaming;
+        public List<SnapshotItem> Items { get; set; } = new();
+        public bool IsRestored { get; set; } = false;
+        public DateTime? RestoredAt { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

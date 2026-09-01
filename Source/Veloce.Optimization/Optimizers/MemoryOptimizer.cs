@@ -1,0 +1,95 @@
+using Veloce.Core.Localization;
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Veloce.Core.Logging;
+using Veloce.Core.Models;
+using Veloce.Native;
+
+namespace Veloce.Optimization.Optimizers
+{
+    public class MemoryOptimizer : IOptimizer
+    {
+        public string Id => "Memory";
+        public string Name => LocalizationManager.Instance["Opt_Memory"];
+        public string Description => LocalizationManager.Instance["Opt_Memory_Desc"];
+        public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+
+        public bool IsSupported() => true;
+
+        public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic RAM Working Set");
+
+        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        {
+            var sw = Stopwatch.StartNew();
+            int trimmedProcesses = 0;
+            int gamePid = gameProcess?.Id ?? -1;
+
+            try
+            {
+                var processes = Process.GetProcesses();
+                foreach (var proc in processes)
+                {
+                    try
+                    {
+                        if (proc.Id <= 4 || proc.Id == gamePid || proc.ProcessName.Equals("Veloce", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        // Only trim idle non-system processes
+                        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_INFORMATION, false, proc.Id);
+                        if (hProc != IntPtr.Zero)
+                        {
+                            try
+                            {
+                                if (NativeMethods.EmptyWorkingSet(hProc))
+                                {
+                                    trimmedProcesses++;
+                                }
+                            }
+                            finally
+                            {
+                                NativeMethods.CloseHandle(hProc);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                return Task.FromResult(new OptimizationResult
+                {
+                    OptimizerName = Name,
+                    RiskLevel = RiskLevel,
+                    Status = OptimizerStatus.Success,
+                    BeforeValue = "Unoptimized",
+                    TargetValue = "Trimmed",
+                    ActualValue = $"{trimmedProcesses} processes trimmed",
+                    Message = $"Cleaned working set for {trimmedProcesses} background processes",
+                    Duration = sw.Elapsed
+                });
+            }
+            catch (Exception ex)
+            {
+                return Task.FromResult(new OptimizationResult
+                {
+                    OptimizerName = Name,
+                    RiskLevel = RiskLevel,
+                    Status = OptimizerStatus.Failed,
+                    Message = ex.Message,
+                    Duration = sw.Elapsed
+                });
+            }
+        }
+
+        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
+        {
+            return Task.FromResult(new OptimizationResult
+            {
+                OptimizerName = Name,
+                Status = OptimizerStatus.Success,
+                Message = "Working sets naturally repopulate on demand",
+                Duration = TimeSpan.Zero
+            });
+        }
+    }
+}

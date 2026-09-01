@@ -1,0 +1,55 @@
+## Visual Studio & .NET Build Artifacts
+[Bb]in/
+[Oo]bj/
+[Bb]uild/
+[Aa]rtifacts/
+TestResults/
+[Dd]ebug/
+[Rr]elease/
+
+## Visual Studio Cache & User Settings
+.vs/
+*.user
+*.userprefs
+*.suo
+*.sln.docstates
+*.userosscache
+*.ipch
+
+## JetBrains Rider / Resharper
+.idea/
+*.sln.iml
+_ReSharper*/
+
+## VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+## Logs & Temp files
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+## Package & Publish outputs
+*.nupkg
+*.snupkg
+*.appx
+*.msix
+*.pfx
+*.publishsettings
+project.lock.json
+project.fragment.lock.json
+
+## Crash Dumps
+*.dmp
+*.mdmp

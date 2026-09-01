@@ -1,0 +1,66 @@
+using System;
+using System.Threading.Tasks;
+using Veloce.App.Converters;
+using Veloce.App.ViewModels;
+using Veloce.Core.Models;
+using Veloce.Management;
+using Xunit;
+
+namespace Veloce.Tests
+{
+    public class ServiceViewStaticResourceTests
+    {
+        [Fact]
+        public void InverseBoolConverter_InvertsCorrectly()
+        {
+            var converter = new InverseBoolConverter();
+            Assert.Equal(false, converter.Convert(true, typeof(bool), null, null!));
+            Assert.Equal(true, converter.Convert(false, typeof(bool), null, null!));
+        }
+    }
+
+    public class ServiceDrawerTests
+    {
+        [Fact]
+        public void OpenItemDrawer_WithServiceItem_PopulatesCorrectly()
+        {
+            var vm = new MainViewModel();
+            var service = new WindowsServiceItem
+            {
+                ServiceName = "WSearch",
+                DisplayName = "Windows Search",
+                Status = "Running",
+                StartType = "Automatic",
+                RiskLevel = ServiceRiskLevel.LowRisk
+            };
+
+            vm.OpenItemDrawer(service);
+
+            Assert.True(vm.IsDrawerOpen);
+            Assert.NotNull(vm.SelectedDrawerItem);
+            Assert.Equal("Windows Search", vm.SelectedDrawerItem.DisplayName);
+            Assert.False(string.IsNullOrEmpty(vm.SelectedDrawerItem.Category));
+            Assert.False(string.IsNullOrEmpty(vm.SelectedDrawerItem.RoleDescription));
+        }
+
+        [Fact]
+        public void OpenItemDrawer_WithNullItem_DoesNotCrash()
+        {
+            var vm = new MainViewModel();
+            vm.OpenItemDrawer(null);
+            Assert.False(vm.IsDrawerOpen);
+        }
+    }
+
+    public class ServiceErrorSuppressionTests
+    {
+        [Fact]
+        public async Task ServiceManager_GetAllServicesAsync_DoesNotThrow()
+        {
+            var mgr = new ServiceManager();
+            var result = await mgr.GetAllServicesAsync();
+            Assert.NotNull(result);
+            Assert.NotEmpty(result);
+        }
+    }
+}

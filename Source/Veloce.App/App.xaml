@@ -1,0 +1,23 @@
+﻿<Application x:Class="Veloce.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:Veloce.App.Converters">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Colors.Dark.xaml" />
+                <ResourceDictionary Source="Themes/Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <converters:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <converters:StringToVisibilityConverter x:Key="StringToVis" />
+            <converters:StateToColorConverter x:Key="StateToColor" />
+            <converters:RiskToColorConverter x:Key="RiskToColor" />
+            <converters:BoolToToggleTextConverter x:Key="BoolToToggleText" />
+            <converters:CountToVisibilityConverter x:Key="CountToVis" />
+            <converters:InverseBoolConverter x:Key="InvertBool" />
+            <converters:InverseBoolConverter x:Key="InverseBool" />
+            <converters:StatusBgConverter x:Key="StatusBgConverter" />
+            <converters:StatusTextConverter x:Key="StatusTextConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -1,0 +1,61 @@
+<UserControl x:Class="Veloce.App.Views.SnapshotsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="{Binding Loc[Snapshots_Title], Mode=OneWay, FallbackValue='SYSTEM RESTORE SNAPSHOTS'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
+                <TextBlock Text="{Binding Loc[Snapshots_Subtitle], Mode=OneWay, FallbackValue='Every optimization session is snapshotted for 100% bit-exact system baseline rollback.'}" 
+                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreAllBtn], Mode=OneWay, FallbackValue='RESTORE ALL'}" 
+                    Command="{Binding RestoreAllSnapshotsCommand}" Height="34" Padding="14,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Snapshots}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="{Binding GameName}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" />
+                                        <Border Background="{DynamicResource ElevatedBrush}" CornerRadius="3" Padding="6,2">
+                                            <TextBlock Text="{Binding Id, StringFormat={}{0:N}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8" />
+
+                                    <ItemsControl ItemsSource="{Binding Items}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2">
+                                                    <Run Text="{Binding TargetName}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue}" /> → <Run Text="{Binding TargetValue}" Foreground="{DynamicResource AccentGreenBrush}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreBtn], Mode=OneWay, FallbackValue='ROLLBACK'}" 
+                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSnapshotCommand}" 
+                                        CommandParameter="{Binding}" Height="32" Padding="14,0" VerticalAlignment="Top" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

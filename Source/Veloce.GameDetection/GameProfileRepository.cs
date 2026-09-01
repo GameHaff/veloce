@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Veloce.Core.Logging;
+using Veloce.Core.Models;
+
+namespace Veloce.GameDetection
+{
+    public class GameProfileRepository
+    {
+        private static readonly string StorageDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce");
+        private static readonly string StoragePath = Path.Combine(StorageDir, "games.json");
+        private static readonly string LegacyStoragePath = Path.Combine(StorageDir, "game_profiles.json");
+
+        private readonly List<GameProfile> _profiles = new();
+        private readonly object _lock = new();
+
+        public GameProfileRepository()
+        {
+            LoadProfiles();
+        }
+
+        public IReadOnlyList<GameProfile> GetAllProfiles()
+        {
+            lock (_lock)
+            {
+                return _profiles.ToList();
+            }
+        }
+
+        public GameProfile? FindByProcessName(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName)) return null;
+
+            lock (_lock)
+            {
+                string cleanProcName = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetFileNameWithoutExtension(processName)
+                    : processName;
+
+                return _profiles.FirstOrDefault(p => 
+                    p.ProcessName.Equals(cleanProcName, StringComparison.OrdinalIgnoreCase) ||
+                    p.ProcessName.Equals(processName, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(p.ExecutablePath) && (
+                        Path.GetFileNameWithoutExtension(p.ExecutablePath).Equals(cleanProcName, StringComparison.OrdinalIgnoreCase) ||
+                        Path.GetFileName(p.ExecutablePath).Equals(processName, StringComparison.OrdinalIgnoreCase))));
+            }
+        }
+
+        public void AddOrUpdateProfile(GameProfile profile)
+        {
+            lock (_lock)
+            {
+                int index = _profiles.FindIndex(p => p.Id == profile.Id || 
+                    (!string.IsNullOrEmpty(p.ExecutablePath) && !string.IsNullOrEmpty(profile.ExecutablePath) && 
+                     Path.GetFullPath(p.ExecutablePath).Equals(Path.GetFullPath(profile.ExecutablePath), StringComparison.OrdinalIgnoreCase)));
+
+                if (index >= 0)
+                {
+                    _profiles[index] = profile;
+                }
+                else
+                {
+                    _profiles.Add(profile);
+                }
+                SaveProfiles();
+            }
+        }
+
+        public void DeleteProfile(string id)
+        {
+            lock (_lock)
+            {
+                _profiles.RemoveAll(p => p.Id == id);
+                SaveProfiles();
+            }
+        }
+
+        private void LoadProfiles()
+        {
+            lock (_lock)
+            {
+                _profiles.Clear();
+                string activePath = File.Exists(StoragePath) ? StoragePath : (File.Exists(LegacyStoragePath) ? LegacyStoragePath : StoragePath);
+
+                if (File.Exists(activePath))
+                {
+                    try
+                    {
+                        string json = File.ReadAllText(activePath);
+                        var loaded = JsonSerializer.Deserialize<List<GameProfile>>(json);
+                        if (loaded != null && loaded.Count > 0)
+                        {
+                            _profiles.AddRange(loaded);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Corrupt games repository detected: {ex.Message}. Backing up and resetting.", "GameDetection");
+                        try
+                        {
+                            string backup = Path.Combine(StorageDir, $"games.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
+                            File.Move(activePath, backup, true);
+                            Logger.Info($"Backed up corrupt games file to: {backup}", "GameDetection");
+                        }
+                        catch { }
+                    }
+                }
+
+                // Ensure default popular game templates are seeded if not present
+                EnsureDefaultGameTemplates();
+                SaveProfiles();
+            }
+        }
+
+        private void EnsureDefaultGameTemplates()
+        {
+            var defaults = new List<GameProfile>
+            {
+                new GameProfile
+                {
+                    Name = "VALORANT",
+                    ProcessName = "VALORANT-Win64-Shipping",
+                    ExecutablePath = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                    Launcher = "Riot",
+                    DiscoverySource = "AutoDiscovered",
+                    Priority = ProcessPriorityLevel.High,
+                    ProfileType = PerformanceProfileType.Gaming
+                },
+                new GameProfile
+                {
+                    Name = "League of Legends",
+                    ProcessName = "League of Legends",
+                    ExecutablePath = @"C:\Riot Games\League of Legends\Game\League of Legends.exe",
+                    Launcher = "Riot",
+                    DiscoverySource = "AutoDiscovered",
+                    Priority = ProcessPriorityLevel.High,
+                    ProfileType = PerformanceProfileType.Gaming
+                },
+                new GameProfile
+                {
+                    Name = "MapleStory",
+                    ProcessName = "MapleStory",
+                    ExecutablePath = @"C:\Nexon\Maple\MapleStory.exe",
+                    Launcher = "Nexon",
+                    DiscoverySource = "AutoDiscovered",
+                    Priority = ProcessPriorityLevel.High,
+                    ProfileType = PerformanceProfileType.Gaming
+                }
+            };
+
+            foreach (var d in defaults)
+            {
+                if (!_profiles.Any(p => p.Name.Equals(d.Name, StringComparison.OrdinalIgnoreCase) ||
+                                        p.ProcessName.Equals(d.ProcessName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _profiles.Add(d);
+                }
+            }
+        }
+
+        private void SaveProfiles()
+        {
+            try
+            {
+                if (!Directory.Exists(StorageDir))
+                {
+                    Directory.CreateDirectory(StorageDir);
+                }
+
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                string json = JsonSerializer.Serialize(_profiles, options);
+                File.WriteAllText(StoragePath, json);
+                Logger.Info($"Saved {_profiles.Count} game profiles to disk", "GameDetection");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to save game profiles: {ex.Message}", "GameDetection");
+            }
+        }
+    }
+}

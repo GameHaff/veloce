@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Veloce.Cleaner</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
+    <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
+  </ItemGroup>
+</Project>

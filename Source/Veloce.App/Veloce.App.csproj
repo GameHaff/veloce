@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Veloce.App</RootNamespace>
+    <AssemblyName>Veloce</AssemblyName>
+    <Version>1.0.8</Version>
+    <AssemblyVersion>1.0.8.0</AssemblyVersion>
+    <FileVersion>1.0.8.0</FileVersion>
+    <Product>Veloce Gaming System Utility</Product>
+    <Description>High-performance Windows gaming system optimization utility</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
+    <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
+    <ProjectReference Include="..\Veloce.Hardware\Veloce.Hardware.csproj" />
+    <ProjectReference Include="..\Veloce.GameDetection\Veloce.GameDetection.csproj" />
+    <ProjectReference Include="..\Veloce.Optimization\Veloce.Optimization.csproj" />
+    <ProjectReference Include="..\Veloce.Cleaner\Veloce.Cleaner.csproj" />
+    <ProjectReference Include="..\Veloce.Management\Veloce.Management.csproj" />
+  </ItemGroup>
+</Project>
