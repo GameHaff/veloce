@@ -29,10 +29,8 @@ namespace Veloce.Optimization
             _optimizers.Add(new MemoryOptimizer());
             _optimizers.Add(new RegistryOptimizer());
             _optimizers.Add(new CoreParkingOptimizer());
-            _optimizers.Add(new HagsOptimizer());
             _optimizers.Add(new TimerResolutionOptimizer());
-            _optimizers.Add(new HpetQueryOptimizer());
-            _optimizers.Add(new BcdQueryOptimizer());
+            // Removed HAGS, HPET, and BCD (these are read-only System Audits now)
         }
 
         public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
@@ -48,8 +46,16 @@ namespace Veloce.Optimization
             var config = ConfigurationManager.Current;
             Logger.Info($"=== Initiating Veloce Boost for '{gameName}' ({profile} Profile) ===", "BoostEngine");
 
-            // 1. Create Pre-Optimization Snapshot
+            // 1. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
+            
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
+                summary.FailedCount++;
+                summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
+                return summary;
+            }
 
             // 2. Execute Optimizers sequentially with config and risk filtering
             foreach (var optimizer in _optimizers)
@@ -64,11 +70,6 @@ namespace Veloce.Optimization
                     {
                         shouldSkip = true;
                         skipReason = "Core parking optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "HAGS" && !config.EnableHagsOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "HAGS optimization is disabled in Settings";
                     }
                     else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive)
                     {
@@ -119,6 +120,13 @@ namespace Veloce.Optimization
                     {
                         summary.AppliedCount++;
                         Logger.Info($"[✓ SUCCESS] {optimizer.Name}: {result.Message}", "BoostEngine");
+                        
+                        // Atomically persist after successful mutation
+                        if (!_snapshotEngine.SaveSnapshot(snapshot))
+                        {
+                            Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
+                            break; // Stop further mutations
+                        }
                     }
                     else if (result.Status == OptimizerStatus.Skipped || result.Status == OptimizerStatus.Unsupported)
                     {
@@ -145,7 +153,7 @@ namespace Veloce.Optimization
                 }
             }
 
-            // 3. Persist Snapshot to disk
+            // 3. Final persist to record all statuses
             summary.Snapshot = snapshot;
             _snapshotEngine.SaveSnapshot(snapshot);
 
@@ -158,7 +166,7 @@ namespace Veloce.Optimization
             Logger.Info($"=== Restoring Snapshot [{snapshot.Id}] for '{snapshot.GameName}' ===", "BoostEngine");
             bool allSuccessful = true;
 
-            foreach (var optimizer in _optimizers)
+            foreach (var optimizer in _optimizers.AsEnumerable().Reverse())
             {
                 try
                 {
@@ -180,12 +188,23 @@ namespace Veloce.Optimization
                 }
             }
 
-            snapshot.IsRestored = true;
-            snapshot.RestoredAt = DateTime.UtcNow;
-            snapshot.IsActive = false;
+            if (allSuccessful)
+            {
+                snapshot.IsRestored = true;
+                snapshot.RestoredAt = DateTime.UtcNow;
+                snapshot.IsActive = false;
+                snapshot.RecoveryRequired = false;
+            }
+            else
+            {
+                snapshot.IsRestored = false;
+                snapshot.IsActive = true;
+                snapshot.RecoveryRequired = true;
+            }
+
             _snapshotEngine.SaveSnapshot(snapshot);
 
-            Logger.Info($"Restore completed for snapshot [{snapshot.Id}]", "BoostEngine");
+            Logger.Info($"Restore completed for snapshot [{snapshot.Id}]. Success: {allSuccessful}", "BoostEngine");
             return allSuccessful;
         }
     }
