@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -68,7 +68,7 @@ namespace Veloce.Core.Snapshot
                     File.Move(tempPath, filePath, true);
                 }
                 
-                snapshot.IsPersisted = true; // Only mark true after durable write succeeds
+                snapshot.IsPersisted = true;
                 Logger.Info($"Snapshot [{snapshot.Id}] persisted to disk ({snapshot.Items.Count} items)", "SnapshotEngine");
                 return true;
             }
@@ -84,7 +84,6 @@ namespace Veloce.Core.Snapshot
         {
             if (snap == null) return null;
             
-            // If it's loaded from disk, it was persisted
             snap.IsPersisted = true;
 
             bool isLegacy = false;
@@ -156,6 +155,9 @@ namespace Veloce.Core.Snapshot
                                 json = File.ReadAllText(file);
                             }
                             var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                            snap = MigrateLegacySnapshot(snap);
+                            if (snap != null) list.Add(snap);
+                        }
                         catch (Exception ex)
                         {
                             Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
@@ -163,6 +165,8 @@ namespace Veloce.Core.Snapshot
                     }
                 }
             }
+            catch (Exception ex)
+            {
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
 
