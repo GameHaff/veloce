@@ -159,10 +159,10 @@ namespace Veloce.Core.Snapshot
                             snap = MigrateLegacySnapshot(snap);
                             if (snap != null) list.Add(snap);
                         }
-                        catch { }
-                    }
-                }
-            }
+                        catch (Exception ex)
+                        {
+                            Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
+                        }
             catch (Exception ex)
             {
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
