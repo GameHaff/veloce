@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
@@ -79,6 +79,36 @@ namespace Veloce.Tests
 
             Assert.DoesNotContain("mismatch", result.Message);
             Assert.DoesNotContain("Missing", result.Message);
+        }
+        [Fact]
+        public async Task Restore_PidNotFound_ReturnsSkipped()
+        {
+            var p = Process.GetCurrentProcess();
+            // 999999 is very unlikely to be a valid PID on Windows
+            var snap = CreateProcessSnapshot(999999, p.StartTime, p.MainModule?.FileName);
+            var opt = new ProcessPriorityOptimizer();
+
+            var result = await opt.RestoreAsync(snap);
+
+            Assert.Equal(OptimizerStatus.Skipped, result.Status);
+            Assert.Contains("Process ID not found", result.Message);
+        }
+
+        [Fact]
+        public async Task Restore_ProcessExited_ReturnsSkipped()
+        {
+            // Spawn a dummy process that exits immediately
+            var psi = new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false };
+            var p = Process.Start(psi);
+            p.WaitForExit();
+
+            var snap = CreateProcessSnapshot(p.Id, p.StartTime, p.MainModule?.FileName);
+            var opt = new ProcessPriorityOptimizer();
+
+            var result = await opt.RestoreAsync(snap);
+
+            Assert.Equal(OptimizerStatus.Skipped, result.Status);
+            Assert.Contains("exited naturally", result.Message);
         }
     }
 }
