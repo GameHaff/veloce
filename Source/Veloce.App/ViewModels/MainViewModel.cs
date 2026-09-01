@@ -463,7 +463,7 @@ public ICommand SwitchLanguageCommand { get; }
             StartBoostCommand = new RelayCommand(async p => await ExecuteBoostForProfileAsync(p as GameProfile));
             StopRestoreCommand = new RelayCommand(async _ => await ExecuteRestoreAsync());
             ApplySingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await ApplySingleOptimizerAsync(opt));
-            RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await RestoreSingleOptimizerAsync(opt));
+            RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async o => await RestoreSingleOptimizerAsync(o));
 
             // Wire Cleaner Commands
             ScanCleanerCommand = new RelayCommand(async _ => await ScanCleanerAsync());
