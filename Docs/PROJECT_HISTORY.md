@@ -32,3 +32,6 @@
 ## 3. How to Reference in Antigravity
 When starting a new conversation in Antigravity with this workspace open:
 - Type `@Docs/PROJECT_HISTORY.md` or `@conversation://1bef03e8-b6e4-44fa-a7d5-ec7c8f189ec2` to immediately load all previous context.
+
+### 5) Real-Time Git Auto-Sync Watcher
+- Automatic real-time FileSystemWatcher with 3s debounce and auto-push to GitHub.
