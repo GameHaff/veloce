@@ -66,7 +66,7 @@ namespace Veloce.Optimization
 
                     var auditResult = await audit.AuditAsync();
                     summary.Results.Add(auditResult);
-                    Logger.Info($"[?�� AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
+                    Logger.Info($"[🔍 AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
                 }
                 catch (Exception ex)
                 {
@@ -137,12 +137,62 @@ namespace Veloce.Optimization
                         };
                         summary.Results.Add(skippedResult);
                         summary.SkippedCount++;
-                        Logger.Info($"[??SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
+                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
                         continue;
                     }
 
                     var result = await optimizer.ApplyAsync(snapshot, profile, gameProcess);
                     summary.Results.Add(result);
+
+                    if (result.Status == OptimizerStatus.Success)
+                    {
+                        summary.AppliedCount++;
+                        Logger.Info($"[✓ SUCCESS] {optimizer.Name}: {result.Message}", "BoostEngine");
+                        
+                        // Atomically persist after successful mutation
+                        if (!_snapshotEngine.SaveSnapshot(snapshot))
+                        {
+                            Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
+                            await RestoreSnapshotAsync(snapshot);
+                            break; // Stop further mutations
+                        }
+                    }
+                    else if (result.Status == OptimizerStatus.Skipped || result.Status == OptimizerStatus.Unsupported)
+                    {
+                        summary.SkippedCount++;
+                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {result.Message}", "BoostEngine");
+                    }
+                    else if (result.Status == OptimizerStatus.Failed)
+                    {
+                        summary.FailedCount++;
+                        Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
+                        
+                        // Stop and initiate rollback on mutation failure
+                        await RestoreSnapshotAsync(snapshot);
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    summary.FailedCount++;
+                    summary.Results.Add(new OptimizationResult
+                    {
+                        OptimizerName = optimizer.Name,
+                        RiskLevel = optimizer.RiskLevel,
+                        Status = OptimizerStatus.Failed,
+                        Message = ex.Message
+                    });
+                    Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
+                    await RestoreSnapshotAsync(snapshot);
+                    break;
+                }
+            }
+
+            // 3. Final persist to record all statuses
+            summary.Snapshot = snapshot;
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
                 snapshot.RecoveryRequired = true;
             }
 
@@ -203,5 +253,3 @@ namespace Veloce.Optimization
         }
     }
 }
-
-
