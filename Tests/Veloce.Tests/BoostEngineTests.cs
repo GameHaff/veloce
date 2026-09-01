@@ -15,14 +15,13 @@ namespace Veloce.Tests
             var snapshots = new SnapshotEngine();
             var engine = new BoostEngine(snapshots);
 
-            Assert.Equal(7, engine.Optimizers.Count);
+            Assert.Equal(6, engine.Optimizers.Count);
             Assert.Equal("PowerPlan", engine.Optimizers[0].Id);
             Assert.Equal("ProcessPriority", engine.Optimizers[1].Id);
             Assert.Equal("GameMode", engine.Optimizers[2].Id);
-            Assert.Equal("Memory", engine.Optimizers[3].Id);
-            Assert.Equal("Registry", engine.Optimizers[4].Id);
-            Assert.Equal("CoreParking", engine.Optimizers[5].Id);
-            Assert.Equal("TimerResolution", engine.Optimizers[6].Id);
+            Assert.Equal("Registry", engine.Optimizers[3].Id);
+            Assert.Equal("CoreParking", engine.Optimizers[4].Id);
+            Assert.Equal("TimerResolution", engine.Optimizers[5].Id);
         }
 
         [Fact]
