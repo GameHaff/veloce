@@ -153,7 +153,11 @@ namespace Veloce.Optimization
                         if (!_snapshotEngine.SaveSnapshot(snapshot))
                         {
                             Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
-                            await RestoreSnapshotAsync(snapshot);
+                            bool restored = await RestoreSnapshotAsync(snapshot);
+                            if (restored)
+                            {
+                                summary.Status = OptimizerStatus.Failed;
+                            }
                             break; // Stop further mutations
                         }
                     }
@@ -162,7 +166,7 @@ namespace Veloce.Optimization
                         summary.SkippedCount++;
                         Logger.Info($"[○ SKIPPED] {optimizer.Name}: {result.Message}", "BoostEngine");
                     }
-                    else
+                    else if (result.Status == OptimizerStatus.Failed)
                     {
                         summary.FailedCount++;
                         Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
@@ -190,7 +194,11 @@ namespace Veloce.Optimization
 
             // 3. Final persist to record all statuses
             summary.Snapshot = snapshot;
-            _snapshotEngine.SaveSnapshot(snapshot);
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
+                snapshot.RecoveryRequired = true;
+            }
 
             Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
             return summary;
