@@ -59,12 +59,16 @@ namespace Veloce.Optimization.Optimizers
                         uint afterPriority = NativeMethods.GetPriorityClass(hProc);
                         string afterStr = PriorityToString(afterPriority);
 
+                        string? execPath = null;
+                        try { execPath = gameProcess.MainModule?.FileName; } catch { }
+
                         snapshot.Items.Add(new SnapshotItem
                         {
                             Category = "ProcessPriority",
                             TargetName = gameProcess.ProcessName,
                             TargetProcessId = gameProcess.Id,
                             TargetStartTime = GetProcessStartTimeSafe(gameProcess),
+                            TargetExecutablePath = execPath,
                             BeforeValue = beforeStr,
                             TargetValue = targetStr,
                             AfterActualValue = afterStr,
@@ -124,6 +128,11 @@ namespace Veloce.Optimization.Optimizers
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No restorable priority modification found", Duration = sw.Elapsed });
             }
 
+            if (item.TargetStartTime == null)
+            {
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Missing target start time for verification.", Duration = sw.Elapsed });
+            }
+
             try
             {
                 if (item.TargetProcessId.HasValue)
@@ -133,23 +142,50 @@ namespace Veloce.Optimization.Optimizers
                         var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
                         if (!targetProc.HasExited)
                         {
-                            // Verify StartTime to prevent PID reuse attacks/bugs
                             var startTime = GetProcessStartTimeSafe(targetProc);
-                            if (item.TargetStartTime == null || startTime == null || Math.Abs((item.TargetStartTime.Value - startTime.Value).TotalSeconds) < 2)
+                            if (startTime == null || item.TargetStartTime.Value != startTime.Value)
                             {
-                                uint originalPriority = StringToPriority(item.BeforeValue);
-                                IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION, false, targetProc.Id);
-                                if (hProc != IntPtr.Zero)
+                                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process start time mismatch.", Duration = sw.Elapsed });
+                            }
+                            
+                            string? mainModulePath = null;
+                            try
+                            {
+                                mainModulePath = targetProc.MainModule?.FileName;
+                            }
+                            catch { }
+
+                            if (mainModulePath != item.TargetExecutablePath)
+                            {
+                                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process executable path mismatch.", Duration = sw.Elapsed });
+                            }
+
+                            uint originalPriority = StringToPriority(item.BeforeValue);
+                            IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
+                            if (hProc != IntPtr.Zero)
+                            {
+                                try
                                 {
-                                    try
+                                    bool success = NativeMethods.SetPriorityClass(hProc, originalPriority);
+                                    if (!success)
                                     {
-                                        NativeMethods.SetPriorityClass(hProc, originalPriority);
+                                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to restore priority.", Duration = sw.Elapsed });
                                     }
-                                    finally
+                                    
+                                    uint afterPriority = NativeMethods.GetPriorityClass(hProc);
+                                    if (afterPriority != originalPriority)
                                     {
-                                        NativeMethods.CloseHandle(hProc);
+                                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restored priority mismatch.", Duration = sw.Elapsed });
                                     }
                                 }
+                                finally
+                                {
+                                    NativeMethods.CloseHandle(hProc);
+                                }
+                            }
+                            else
+                            {
+                                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Could not open process with required permissions.", Duration = sw.Elapsed });
                             }
                         }
                     }
