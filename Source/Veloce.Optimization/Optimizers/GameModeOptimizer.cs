@@ -110,8 +110,21 @@ namespace Veloce.Optimization.Optimizers
             {
                 if (int.TryParse(item.BeforeValue, out int origVal))
                 {
-                    using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar");
-                    key.SetValue("AllowAutoGameMode", origVal, RegistryValueKind.DWord);
+                    using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
+                    {
+                        key.SetValue("AllowAutoGameMode", origVal, RegistryValueKind.DWord);
+                    }
+                    
+                    int actualAutoGameMode = -1;
+                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
+                    {
+                        if (key != null) actualAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
+                    }
+                    
+                    if (actualAutoGameMode != origVal)
+                    {
+                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to verify restoration of GameMode setting", Duration = sw.Elapsed });
+                    }
                 }
 
                 return Task.FromResult(new OptimizationResult
