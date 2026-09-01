@@ -76,7 +76,7 @@ namespace Veloce.App.ViewModels
                     long total = 0;
                     foreach (var r in results)
                     {
-                        total += r.CleanableBytes;
+                        total += r.TotalBytes;
                         CleanerResults.Add(r);
                     }
                     CleanableBytesFormatted = FormatBytes(total);
@@ -133,7 +133,7 @@ namespace Veloce.App.ViewModels
 
         private void UpdateCleanableTotal()
         {
-            long total = CleanerResults.Where(r => r.IsSelected).Sum(r => r.CleanableBytes);
+            long total = CleanerResults.Where(r => r.IsSelected).Sum(r => r.TotalBytes);
             CleanableBytesFormatted = FormatBytes(total);
         }
 
