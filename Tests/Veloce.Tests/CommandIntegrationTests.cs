@@ -14,7 +14,7 @@ namespace Veloce.Tests
 {
     public class CommandIntegrationTests
     {
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task BoostCommand_ExecutesBackendOptimization_CreatesSnapshotAndVerifiesActiveState()
         {
             var snapshotEngine = new SnapshotEngine();
@@ -32,7 +32,7 @@ namespace Veloce.Tests
             snapshotEngine.DeleteSnapshot(summary.Snapshot.Id);
         }
 
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task CleanerCommand_ScansAndComputesCleanableStorage()
         {
             var cleanerEngine = new CleanerEngine();
@@ -45,7 +45,7 @@ namespace Veloce.Tests
             Assert.True(totalBytes >= 0);
         }
 
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public void GameProfileCommand_AddsDeletesAndPersistsProfiles()
         {
             var repo = new GameProfileRepository();
@@ -80,7 +80,7 @@ namespace Veloce.Tests
             Assert.Null(deleted);
         }
 
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public void SettingsCommand_SavesAndLoadsConfigurationAccurately()
         {
             var config = ConfigurationManager.Current;

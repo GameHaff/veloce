@@ -25,7 +25,7 @@ namespace Veloce.Tests
             _output = output;
         }
 
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem()
         {
             string robloxDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Roblox\Versions");

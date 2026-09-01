@@ -11,7 +11,7 @@ namespace Veloce.Tests
 {
     public class ProcessPriorityIntegrationTests
     {
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass()
         {
             var optimizer = new ProcessPriorityOptimizer();

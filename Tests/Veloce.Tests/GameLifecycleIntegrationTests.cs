@@ -12,7 +12,7 @@ namespace Veloce.Tests
 {
     public class GameLifecycleIntegrationTests
     {
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task GameDetectionAndBoostLifecycle_ExecutesDeterministicStateTransitions()
         {
             var stateMachine = new VeloceStateMachine();

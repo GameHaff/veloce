@@ -20,7 +20,7 @@ namespace Veloce.Tests
             _output = output;
         }
 
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task PowerPlan_ApplyAndRestore_VerifiesActualSystemState()
         {
             var optimizer = new PowerPlanOptimizer();

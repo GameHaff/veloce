@@ -10,7 +10,7 @@ namespace Veloce.Tests
 {
     public class CrashRecoveryIntegrationTests
     {
-        [Fact]
+        [Fact(Skip = "Opt-in Real System Mutation Test")]
         public async Task CrashRecovery_DetectsUnfinishedSessionAndRestoresBaseline()
         {
             var snapshotEngine = new SnapshotEngine();
