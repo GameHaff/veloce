@@ -36,6 +36,10 @@ namespace Veloce.Tests
             Assert.NotNull(summary.Snapshot);
             Assert.True(summary.AppliedCount >= 1);
 
+            foreach (var r in summary.Results) {
+                System.Console.WriteLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
+            }
+
             bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
             Assert.True(restored);
             Assert.True(summary.Snapshot.IsRestored);
