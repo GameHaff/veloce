@@ -206,7 +206,7 @@ namespace Veloce.App.ViewModels
         public ObservableCollection<WindowsServiceItem> Services { get; } = new();
         public ObservableCollection<DetectedSecurityModule> SecurityModules { get; } = new();
         public ObservableCollection<StartupItem> StartupItems { get; } = new();
-        public ObservableCollection<CleanerCategoryResult> CleanerResults { get; } = new();
+        public ObservableCollection<CleanerCategoryResult> CleanerResults => CleanerVM.CleanerResults;
         public ObservableCollection<OptimizationResult> LastBoostResults { get; } = new();
 
         private ItemExplanation? _selectedDrawerItem;
