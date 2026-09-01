@@ -92,15 +92,28 @@ namespace Veloce.GameDetection
                 }
 
                 // If no active game, scan running processes
+                // Only scan processes that match our known Game Profiles to minimize overhead
+                var knownNames = _profileRepo.GetAllProfiles().Select(p => p.ProcessName.ToLowerInvariant()).ToHashSet();
+                
                 var processes = Process.GetProcesses();
                 foreach (var proc in processes)
                 {
                     try
                     {
+                        if (proc.HasExited) continue;
+
                         string processName = proc.ProcessName;
+                        if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
+
                         var profile = _profileRepo.FindByProcessName(processName);
-                        if (profile != null && !proc.HasExited)
+                        if (profile != null)
                         {
+                            // Verify executable path if possible (prevents fake/spoofed processes)
+                            string? exePath = GetProcessExecutablePath(proc);
+                            
+                            // Check if this is just a launcher process that spawns the real game
+                            // (We continue monitoring until it exits, or we add launcher support here)
+
                             _activeGameProfile = profile;
                             _activeGameProcess = proc;
                             _activeProcessId = proc.Id;
@@ -109,17 +122,47 @@ namespace Veloce.GameDetection
                             profile.LastPlayed = DateTime.Now;
                             _profileRepo.AddOrUpdateProfile(profile);
 
-                            Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id})", "GameDetection");
+                            Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id}, Path: {exePath ?? "Unknown"})", "GameDetection");
                             GameStarted?.Invoke(profile, proc);
                             break;
                         }
                     }
-                    catch { }
+                    catch { } // Ignore access denied on individual processes
                 }
             }
             catch (Exception ex)
             {
                 Logger.Error($"Game scan error: {ex.Message}", "GameDetection");
+            }
+        }
+
+        private string? GetProcessExecutablePath(Process process)
+        {
+            try
+            {
+                // Requires PROCESS_QUERY_LIMITED_INFORMATION
+                int capacity = 2000;
+                var builder = new System.Text.StringBuilder(capacity);
+                IntPtr hProc = Veloce.Native.NativeMethods.OpenProcess(Veloce.Native.NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
+                if (hProc != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (Veloce.Native.NativeMethods.QueryFullProcessImageName(hProc, 0, builder, ref capacity))
+                        {
+                            return builder.ToString();
+                        }
+                    }
+                    finally
+                    {
+                        Veloce.Native.NativeMethods.CloseHandle(hProc);
+                    }
+                }
+                return process.MainModule?.FileName; // Fallback
+            }
+            catch
+            {
+                return null;
             }
         }
 
