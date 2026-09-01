@@ -168,7 +168,8 @@ namespace Veloce.Optimization
                         Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
                         
                         // Stop and initiate rollback on mutation failure
-                        await RestoreSnapshotAsync(snapshot);
+                        bool restored = await RestoreSnapshotAsync(snapshot);
+                        if (!restored) snapshot.RecoveryRequired = true;
                         break;
                     }
                 }
