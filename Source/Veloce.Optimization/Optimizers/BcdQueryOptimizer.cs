@@ -6,7 +6,7 @@ using Veloce.Core.Models;
 
 namespace Veloce.Optimization.Optimizers
 {
-    public class BcdQueryOptimizer : IOptimizer
+    public class BcdQueryOptimizer : ISystemAudit
     {
         public string Id => "BCD";
         public string Name => LocalizationManager.Instance["Opt_BCD"];
@@ -49,11 +49,11 @@ namespace Veloce.Optimization.Optimizers
             });
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public async Task<OptimizationResult> AuditAsync()
         {
             var sw = Stopwatch.StartNew();
-            string bcdState = QueryCurrentValueAsync().GetAwaiter().GetResult();
-            return Task.FromResult(new OptimizationResult
+            string bcdState = await QueryCurrentValueAsync();
+            return new OptimizationResult
             {
                 OptimizerName = Name,
                 RiskLevel = RiskLevel,
@@ -63,12 +63,7 @@ namespace Veloce.Optimization.Optimizers
                 ActualValue = bcdState,
                 Message = $"BCD State: {bcdState} (Safety Policy: Read-Only)",
                 Duration = sw.Elapsed
-            });
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "BCD is strictly protected from mutation", Duration = TimeSpan.Zero });
+            };
         }
     }
 }
