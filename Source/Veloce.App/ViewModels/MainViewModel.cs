@@ -253,10 +253,10 @@ namespace Veloce.App.ViewModels
 
         public ICommand OpenDrawerCommand { get; }
         public ICommand CloseDrawerCommand { get; }
-        public ICommand SelectAllCleanerCommand { get; }
-        public ICommand DeselectAllCleanerCommand { get; }
-        public ICommand ToggleCleanerItemCommand { get; }
-        public ICommand SetDebloatFilterCommand { get; }
+        public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
+        public ICommand DeselectAllCleanerCommand => CleanerVM.DeselectAllCleanerCommand;
+        public ICommand ToggleCleanerItemCommand => CleanerVM.ToggleCleanerItemCommand;
+        public ICommand SetDebloatFilterCommand => DebloatVM.SetDebloatFilterCommand;
         public ICommand SetServicesFilterCommand { get; }
         public ICommand SetStartupFilterCommand { get; }
 
