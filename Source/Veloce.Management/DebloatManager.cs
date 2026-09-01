@@ -38,12 +38,28 @@ namespace Veloce.Management
         public DebloatRemovalState State { get; set; } = DebloatRemovalState.Present;
     }
 
+    public enum DebloatScanState
+    {
+        Scanning,
+        ScanSucceeded,
+        EmptyResult,
+        ScanFailed
+    }
+
+    public class DebloatScanResult
+    {
+        public DebloatScanState State { get; set; }
+        public List<AppxPackageItem> Packages { get; set; } = new();
+        public string ErrorMessage { get; set; } = string.Empty;
+    }
+
     public class DebloatManager
     {
-        public async Task<List<AppxPackageItem>> ScanPackagesAsync()
+        public async Task<DebloatScanResult> ScanPackagesAsync()
         {
             return await Task.Run(() =>
             {
+                var result = new DebloatScanResult { State = DebloatScanState.Scanning };
                 var list = new List<AppxPackageItem>();
                 try
                 {
@@ -119,14 +135,24 @@ namespace Veloce.Management
                                 }
                             }
                         }
+                        
+                        result.Packages = list.OrderBy(p => p.Recommendation).ToList();
+                        result.State = list.Count > 0 ? DebloatScanState.ScanSucceeded : DebloatScanState.EmptyResult;
+                    }
+                    else
+                    {
+                        result.State = DebloatScanState.ScanFailed;
+                        result.ErrorMessage = "Failed to start PowerShell process.";
                     }
                 }
                 catch (Exception ex)
                 {
                     Logger.Error($"Debloat scan error: {ex.Message}", "DebloatManager");
+                    result.State = DebloatScanState.ScanFailed;
+                    result.ErrorMessage = ex.Message;
                 }
 
-                return list.OrderBy(p => p.Recommendation).ToList();
+                return result;
             });
         }
 
