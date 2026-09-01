@@ -378,8 +378,8 @@ namespace Veloce.App.ViewModels
         public ICommand RestoreSingleOptimizerCommand { get; }
 
         // Cleaner Commands
-        public ICommand ScanCleanerCommand { get; }
-        public ICommand ExecuteCleanCommand { get; }
+        public ICommand ScanCleanerCommand => CleanerVM.ScanCleanerCommand;
+        public ICommand ExecuteCleanCommand => CleanerVM.ExecuteCleanCommand;
 
         // Game Profile & Discovery Commands
         public ICommand ScanGamesCommand { get; }
@@ -390,8 +390,8 @@ namespace Veloce.App.ViewModels
         public ICommand ToggleAutoBoostCommand { get; }
 
         // Debloat & Services & Startup Commands
-        public ICommand RefreshDebloatCommand { get; }
-        public ICommand RemoveDebloatPackageCommand { get; }
+        public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
+        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => await DebloatVM.RemoveDebloatPackageAsync(p));
         public ICommand RefreshServicesCommand { get; }
         public ICommand StopServiceCommand { get; }
         public ICommand StartServiceCommand { get; }
