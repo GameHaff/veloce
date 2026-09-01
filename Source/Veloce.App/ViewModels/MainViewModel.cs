@@ -521,9 +521,7 @@ public ICommand SwitchLanguageCommand { get; }
                 _snapshotEngine = container.SnapshotEngine;
                 _recoveryEngine = container.RecoveryEngine;
                 _boostEngine = container.BoostEngine;
-                _cleanerEngine = container.CleanerEngine;
-                _debloatManager = container.DebloatManager;
-                _serviceManager = container.ServiceManager;
+_serviceManager = container.ServiceManager;
                 _securityScanner = container.SecurityScanner;
                 _startupManager = container.StartupManager;
 
@@ -694,7 +692,7 @@ public ICommand SwitchLanguageCommand { get; }
         public async Task ExecuteOneClickCleanAsync()
         {
             CurrentView = "Cleaner";
-            await ScanCleanerAsync();
+            await CleanerVM.ScanCleanerAsync();
         }
 
         public async Task ExecuteOneClickRestoreAsync()
@@ -1010,8 +1008,7 @@ public ICommand SwitchLanguageCommand { get; }
             lock (_cleanerLock)
             {
                 _cleanableBytes = CleanerResults.Where(r => r.IsSelected).Sum(r => r.BytesTotal);
-                CleanableBytesFormatted = FormatBytes(_cleanableBytes);
-            }
+}
         }
 
         
@@ -1084,8 +1081,7 @@ public ICommand SwitchLanguageCommand { get; }
                         {
                             DebloatPackages.Clear();
                             foreach (var p in Preload.DebloatCache.Data) DebloatPackages.Add(p);
-                        ApplyDebloatFilters();
-                        }
+}
                         OnPropertyChanged(nameof(DebloatLastUpdated));
                     }
                     break;
@@ -1137,9 +1133,7 @@ public ICommand SwitchLanguageCommand { get; }
                             foreach (var r in Preload.CleanerCache.Data) CleanerResults.Add(r);
                         }
                         _cleanableBytes = CleanerResults.Sum(r => r.BytesTotal);
-                        CleanableBytesFormatted = FormatBytes(_cleanableBytes);
-                        CleanerStage = CleanerStage.CleanableSummary;
-                        OnPropertyChanged(nameof(CleanerLastUpdated));
+OnPropertyChanged(nameof(CleanerLastUpdated));
                     }
                     break;
 
@@ -1468,8 +1462,7 @@ public ICommand SwitchLanguageCommand { get; }
                 OnPropertyChanged(nameof(ProfileDisplay));
                 OnPropertyChanged(nameof(VersionDisplay));
                 OnPropertyChanged(nameof(DeploymentDisplay));
-                ApplyDebloatFilters();
-                ApplyServicesFilters();
+ApplyServicesFilters();
                 ApplyStartupFilters();
                 ApplyGameFilters();
             });
