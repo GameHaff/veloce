@@ -139,8 +139,8 @@ namespace Veloce.App.ViewModels
         private SnapshotEngine? _snapshotEngine;
         private CrashRecoveryEngine? _recoveryEngine;
         private BoostEngine? _boostEngine;
-        private CleanerEngine? _cleanerEngine;
-        private DebloatManager? _debloatManager;
+                public DebloatViewModel DebloatVM { get; } = new DebloatViewModel();
+        public CleanerViewModel CleanerVM { get; } = new CleanerViewModel();
         private ServiceManager? _serviceManager;
         private SecurityScanner? _securityScanner;
         private StartupManager? _startupManager;
@@ -183,11 +183,7 @@ namespace Veloce.App.ViewModels
         private string _currentGameFilter = "All";
         private string _gameSearchQuery = "";
 
-        private CleanerStage _cleanerStage = CleanerStage.ReadyToScan;
-        private string _cleanableBytesFormatted = "0 MB";
-        private string _freedBytesFormatted = "0 MB";
-        private long _cleanableBytes;
-
+                                
         private bool _hasErrorMessage;
         private string _errorTitle = "";
         private string _errorSummary = "";
@@ -199,36 +195,22 @@ namespace Veloce.App.ViewModels
         public ObservableCollection<SnapshotRecord> Snapshots { get; } = new();
         public ObservableCollection<string> RecentLogs { get; } = new();
         public ObservableCollection<IOptimizer> Optimizers { get; } = new();
-        public ObservableCollection<AppxPackageItem> DebloatPackages { get; } = new();
+        public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
 
-        private ICollectionView? _debloatItemsView;
-        public ICollectionView? DebloatItemsView
-        {
-            get => _debloatItemsView;
-            set => SetProperty(ref _debloatItemsView, value);
-        }
+        public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
         
-        private int _debloatSearchResultCount;
-        public string DebloatSearchResultText { get => _debloatSearchResultText; set => SetProperty(ref _debloatSearchResultText, value); }
-        private string _debloatSearchResultText;
-        public int DebloatSearchResultCount
-        {
-            get => _debloatSearchResultCount;
-            set => SetProperty(ref _debloatSearchResultCount, value);
-        }
+        public string DebloatSearchResultText => DebloatVM.DebloatSearchResultText;
 
         public ObservableCollection<WindowsServiceItem> Services { get; } = new();
         public ObservableCollection<DetectedSecurityModule> SecurityModules { get; } = new();
         public ObservableCollection<StartupItem> StartupItems { get; } = new();
-        public ObservableCollection<CleanerCategoryResult> CleanerResults { get; } = new();
+        public ObservableCollection<CleanerCategoryResult> CleanerResults => CleanerVM.CleanerResults;
         public ObservableCollection<OptimizationResult> LastBoostResults { get; } = new();
 
         private ItemExplanation? _selectedDrawerItem;
         private bool _isDrawerOpen;
 
-        private string _debloatSearchQuery = "";
-        private string _debloatFilter = "All";
-        private string _servicesSearchQuery = "";
+                private string _servicesSearchQuery = "";
         private string _servicesFilter = "All";
         private string _startupSearchQuery = "";
         private string _startupFilter = "All";
@@ -240,15 +222,9 @@ namespace Veloce.App.ViewModels
         public ItemExplanation? SelectedDrawerItem { get => _selectedDrawerItem; set => SetProperty(ref _selectedDrawerItem, value); }
         public bool IsDrawerOpen { get => _isDrawerOpen; set => SetProperty(ref _isDrawerOpen, value); }
 
-        public string DebloatSearchQuery 
-        { 
-            get => _debloatSearchQuery; 
-            set { if (SetProperty(ref _debloatSearchQuery, value)) ApplyDebloatFilters(); } 
+        public string DebloatSearchQuery { get => DebloatVM.DebloatSearchQuery; set => DebloatVM.DebloatSearchQuery = value; } 
         }
-        public string DebloatFilter 
-        { 
-            get => _debloatFilter; 
-            set { if (SetProperty(ref _debloatFilter, value)) ApplyDebloatFilters(); } 
+        public string DebloatFilter { get => ""; set { } } 
         }
 
         public string ServicesSearchQuery 
@@ -275,10 +251,10 @@ namespace Veloce.App.ViewModels
 
         public ICommand OpenDrawerCommand { get; }
         public ICommand CloseDrawerCommand { get; }
-        public ICommand SelectAllCleanerCommand { get; }
-        public ICommand DeselectAllCleanerCommand { get; }
-        public ICommand ToggleCleanerItemCommand { get; }
-        public ICommand SetDebloatFilterCommand { get; }
+        public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
+        public ICommand DeselectAllCleanerCommand => CleanerVM.DeselectAllCleanerCommand;
+        public ICommand ToggleCleanerItemCommand => CleanerVM.ToggleCleanerItemCommand;
+        public ICommand SetDebloatFilterCommand => DebloatVM.SetDebloatFilterCommand;
         public ICommand SetServicesFilterCommand { get; }
         public ICommand SetStartupFilterCommand { get; }
 
@@ -359,9 +335,9 @@ namespace Veloce.App.ViewModels
             } 
         }
 
-        public CleanerStage CleanerStage { get => _cleanerStage; set => SetProperty(ref _cleanerStage, value); }
-        public string CleanableBytesFormatted { get => _cleanableBytesFormatted; set => SetProperty(ref _cleanableBytesFormatted, value); }
-        public string FreedBytesFormatted { get => _freedBytesFormatted; set => SetProperty(ref _freedBytesFormatted, value); }
+        public CleanerStage CleanerStage => CleanerVM.CleanerStage;
+        public string CleanableBytesFormatted => CleanerVM.CleanableBytesFormatted;
+        public string FreedBytesFormatted => CleanerVM.FreedBytesFormatted;
 
         public bool HasErrorMessage { get => _hasErrorMessage; set => SetProperty(ref _hasErrorMessage, value); }
         public string ErrorTitle { get => _errorTitle; set => SetProperty(ref _errorTitle, value); }
@@ -376,11 +352,11 @@ namespace Veloce.App.ViewModels
 
         public BackgroundPreloadManager Preload => BackgroundPreloadManager.Instance;
 
-        public string DebloatLastUpdated => Preload.DebloatCache.LastUpdatedDisplay;
+        public string DebloatLastUpdated { get => DebloatVM.DebloatLastUpdated; set => DebloatVM.DebloatLastUpdated = value; }
         public string ServicesLastUpdated => Preload.ServiceCache.LastUpdatedDisplay;
         public string StartupLastUpdated => Preload.StartupCache.LastUpdatedDisplay;
         public string SecurityLastUpdated => Preload.SecurityCache.LastUpdatedDisplay;
-        public string CleanerLastUpdated => Preload.CleanerCache.LastUpdatedDisplay;
+        public string CleanerLastUpdated { get => CleanerVM.CleanerLastUpdated; set => CleanerVM.CleanerLastUpdated = value; }
         public string SnapshotsLastUpdated => Preload.SnapshotCache.LastUpdatedDisplay;
         public string LogsLastUpdated => Preload.LogCache.LastUpdatedDisplay;
 
@@ -400,8 +376,8 @@ namespace Veloce.App.ViewModels
         public ICommand RestoreSingleOptimizerCommand { get; }
 
         // Cleaner Commands
-        public ICommand ScanCleanerCommand { get; }
-        public ICommand ExecuteCleanCommand { get; }
+        public ICommand ScanCleanerCommand => CleanerVM.ScanCleanerCommand;
+        public ICommand ExecuteCleanCommand => CleanerVM.ExecuteCleanCommand;
 
         // Game Profile & Discovery Commands
         public ICommand ScanGamesCommand { get; }
@@ -412,8 +388,8 @@ namespace Veloce.App.ViewModels
         public ICommand ToggleAutoBoostCommand { get; }
 
         // Debloat & Services & Startup Commands
-        public ICommand RefreshDebloatCommand { get; }
-        public ICommand RemoveDebloatPackageCommand { get; }
+        public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
+        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => await DebloatVM.RemoveDebloatPackageAsync(p));
         public ICommand RefreshServicesCommand { get; }
         public ICommand StopServiceCommand { get; }
         public ICommand StartServiceCommand { get; }
@@ -451,28 +427,29 @@ public ICommand SwitchLanguageCommand { get; }
 
         public MainViewModel()
         {
-            // Register Cross-Thread Collection Synchronization
+            
+            DebloatVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
+            CleanerVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
+            
+            // Register Cross-Thread
+ Collection Synchronization
             BindingOperations.EnableCollectionSynchronization(Games, _gamesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredGames, _filteredGamesLock);
             BindingOperations.EnableCollectionSynchronization(Snapshots, _snapshotsLock);
             BindingOperations.EnableCollectionSynchronization(RecentLogs, _logsLock);
             BindingOperations.EnableCollectionSynchronization(Optimizers, _optimizersLock);
             
-            BindingOperations.EnableCollectionSynchronization(DebloatPackages, _debloatLock);
+            
             
             RunOnUI(() => 
             {
-                DebloatItemsView = CollectionViewSource.GetDefaultView(DebloatPackages);
-                if (DebloatItemsView != null)
-                {
-                    DebloatItemsView.Filter = DebloatFilterPredicate;
-                }
+                
             });
 
             BindingOperations.EnableCollectionSynchronization(Services, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(SecurityModules, _securityLock);
             BindingOperations.EnableCollectionSynchronization(StartupItems, _startupLock);
-            BindingOperations.EnableCollectionSynchronization(CleanerResults, _cleanerLock);
+            
             BindingOperations.EnableCollectionSynchronization(LastBoostResults, _boostResultsLock);
             
             BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
@@ -497,8 +474,8 @@ public ICommand SwitchLanguageCommand { get; }
             RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await RestoreSingleOptimizerAsync(opt));
 
             // Wire Cleaner Commands
-            ScanCleanerCommand = new RelayCommand(async _ => await ScanCleanerAsync());
-            ExecuteCleanCommand = new RelayCommand(async _ => await CleanStorageAsync());
+            
+            
 
             // Wire Game Catalog Commands
             ScanGamesCommand = new RelayCommand(async _ => await ScanGamesAsync());
@@ -509,8 +486,8 @@ public ICommand SwitchLanguageCommand { get; }
             ToggleAutoBoostCommand = new RelayCommand<GameProfile>(p => ToggleAutoBoost(p));
 
             // Wire Management Commands
-            RefreshDebloatCommand = new RelayCommand(async _ => await RefreshDebloatAsync());
-            RemoveDebloatPackageCommand = new RelayCommand<AppxPackageItem>(async p => await RemoveDebloatPackageAsync(p));
+            
+            
             RefreshServicesCommand = new RelayCommand(async _ => await RefreshServicesAsync());
             StopServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StopServiceAsync(s));
             StartServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StartServiceAsync(s));
@@ -533,10 +510,10 @@ public ICommand SwitchLanguageCommand { get; }
 
             OpenDrawerCommand = new RelayCommand(p => OpenItemDrawer(p));
             CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
-            SelectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(true));
-            DeselectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(false));
-            ToggleCleanerItemCommand = new RelayCommand<CleanerCategoryResult>(item => ToggleCleanerItem(item));
-            SetDebloatFilterCommand = new RelayCommand(p => DebloatFilter = p?.ToString() ?? "All");
+            
+            
+            
+            
             SetServicesFilterCommand = new RelayCommand(p => ServicesFilter = p?.ToString() ?? "All");
             SetStartupFilterCommand = new RelayCommand(p => StartupFilter = p?.ToString() ?? "All");
 
@@ -562,8 +539,6 @@ public ICommand SwitchLanguageCommand { get; }
                 _snapshotEngine = container.SnapshotEngine;
                 _recoveryEngine = container.RecoveryEngine;
                 _boostEngine = container.BoostEngine;
-                _cleanerEngine = container.CleanerEngine;
-                _debloatManager = container.DebloatManager;
                 _serviceManager = container.ServiceManager;
                 _securityScanner = container.SecurityScanner;
                 _startupManager = container.StartupManager;
@@ -1042,24 +1017,9 @@ public ICommand SwitchLanguageCommand { get; }
             }
         }
 
-        public void SetAllCleanerSelected(bool selected)
-        {
-            lock (_cleanerLock)
-            {
-                foreach (var item in CleanerResults)
-                {
-                    item.IsSelected = selected;
-                }
-            }
-            RecalculateSelectedCleanerBytes();
-        }
+        
 
-        public void ToggleCleanerItem(CleanerCategoryResult? item)
-        {
-            if (item == null) return;
-            item.IsSelected = !item.IsSelected;
-            RecalculateSelectedCleanerBytes();
-        }
+        
 
         public void RecalculateSelectedCleanerBytes()
         {
@@ -1072,48 +1032,10 @@ public ICommand SwitchLanguageCommand { get; }
 
         
         
-        private bool DebloatFilterPredicate(object obj)
-        {
-            if (obj is not AppxPackageItem p) return false;
-            
-            bool match = true;
-            if (!string.IsNullOrWhiteSpace(DebloatSearchQuery))
-            {
-                var q = DebloatSearchQuery.Trim();
-                match = (p.Name ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.Publisher ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.Description ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.RoleDescription ?? "").Contains(q, StringComparison.OrdinalIgnoreCase);
-            }
-            
-            if (match && !string.IsNullOrEmpty(DebloatFilter) && DebloatFilter != "All")
-            {
-                if (DebloatFilter.Contains("Keep") || DebloatFilter.Contains("유지 권장") || DebloatFilter.Contains("유지")) match = p.IsProtected || !p.IsRemovable;
-                else if (DebloatFilter.Contains("Optional") || DebloatFilter.Contains("선택 사항")) match = p.IsRemovable;
-                else if (DebloatFilter.Contains("Removal") || DebloatFilter.Contains("제거 고려")) match = p.IsRemovable;
-                else if (DebloatFilter.Contains("Protected") || DebloatFilter.Contains("보호됨")) match = p.IsProtected;
-                else if (DebloatFilter.Contains("Review") || DebloatFilter.Contains("확인 필요")) match = false;
-            }
-            return match;
-        }
+        
 
 
-        private void ApplyDebloatFilters()
-        {
-            RunOnUI(() =>
-            {
-                DebloatItemsView?.Refresh();
-                
-                int count = 0;
-                if (DebloatItemsView != null)
-                {
-                    foreach (var item in DebloatItemsView) count++;
-                }
-                DebloatSearchResultCount = count;
-                if (count == 0) DebloatSearchResultText = Loc["Debloat_NoResults"];
-                else DebloatSearchResultText = string.Format(Loc["Debloat_SearchResults"] ?? "{0} results", count);
-            });
-        }
+        
 
         private void ApplyServicesFilters()
         {
@@ -1253,28 +1175,7 @@ public ICommand SwitchLanguageCommand { get; }
             }
         }
 
-        public async Task ScanCleanerAsync()
-        {
-            if (_cleanerEngine == null) return;
-            IsBusy = true;
-            CleanerStage = CleanerStage.Scanning;
-            BusyMessage = Loc["Cleaner_ScanningState"];
-            try
-            {
-                var scanResults = await _cleanerEngine.ScanAllAsync();
-                _cleanableBytes = scanResults.Sum(r => r.BytesTotal);
-                CleanableBytesFormatted = FormatBytes(_cleanableBytes);
-
-                RunOnUI(() =>
-                {
-                    lock (_cleanerLock)
-                    {
-                        CleanerResults.Clear();
-                        foreach (var r in scanResults) CleanerResults.Add(r);
-                    }
-                    CleanerStage = CleanerStage.CleanableSummary;
-                });
-            }
+        
             catch (Exception ex)
             {
                 CleanerStage = CleanerStage.ReadyToScan;
@@ -1286,71 +1187,13 @@ public ICommand SwitchLanguageCommand { get; }
             }
         }
 
-        public async Task CleanStorageAsync()
-        {
-            if (_cleanerEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["Cleaner_Btn_Clean"];
-            try
-            {
-                var selectedNames = CleanerResults.Where(r => r.IsSelected).Select(r => r.CategoryName).ToList();
-                if (selectedNames.Count == 0)
-                {
-                    ShowError(Loc["Dialog_NoSelection_Title"], Loc["Dialog_NoSelection_Text"], Loc["Dialog_NoSelection_Text"]);
-                    return;
-                }
+        
 
-                var cleanSummary = await _cleanerEngine.CleanSelectedAsync(selectedNames);
-                FreedBytesFormatted = cleanSummary.SizeDisplay;
-                RunOnUI(() =>
-                {
-                    CleanerStage = CleanerStage.CleanCompleted;
-                });
-                AddLog($"[Cleaner] Cleaned {FreedBytesFormatted} across {cleanSummary.DeletedFiles} files (Selected: {selectedNames.Count} categories).");
-            }
-            catch (Exception ex)
-            {
-                ShowError("CLEAN ERROR", Loc["State_Error"], ex.Message);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        public async Task RefreshDebloatAsync()
-        {
-            if (_debloatManager == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["Debloat_Title"];
-            try
-            {
-                var packages = await _debloatManager.ScanPackagesAsync();
-                RunOnUI(() =>
-                {
-                    lock (_debloatLock)
-                    {
-                        DebloatPackages.Clear();
-                        foreach (var p in packages) DebloatPackages.Add(p);
-                        ApplyDebloatFilters();
-                    }
-                });
-            }
+        
             finally { IsBusy = false; }
         }
 
-        public async Task RemoveDebloatPackageAsync(AppxPackageItem? package)
-        {
-            if (package == null || _debloatManager == null) return;
-            IsBusy = true;
-            try
-            {
-                await _debloatManager.RemovePackageAsync(package);
-                await RefreshDebloatAsync();
-                AddLog($"[Debloat] Removed package {package.Name}");
-            }
-            finally { IsBusy = false; }
-        }
+        
 
         public async Task RefreshServicesAsync()
         {
