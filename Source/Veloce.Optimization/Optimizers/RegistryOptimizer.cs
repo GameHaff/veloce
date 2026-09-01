@@ -37,48 +37,60 @@ namespace Veloce.Optimization.Optimizers
             var sw = Stopwatch.StartNew();
             try
             {
-                // SystemResponsiveness
-                object? beforeSysResp = 20;
+                // 1. Query BEFORE
+                int beforeSysResp = 20;
                 try
                 {
                     using var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false);
-                    if (readKey != null) beforeSysResp = readKey.GetValue("SystemResponsiveness", 20);
+                    if (readKey != null) beforeSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
                 }
                 catch { }
 
-                bool written = false;
+                // 2. Apply
                 try
                 {
                     using var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true);
                     if (writeKey != null)
                     {
                         writeKey.SetValue("SystemResponsiveness", 0, RegistryValueKind.DWord);
-                        written = true;
                     }
                 }
                 catch { }
+
+                // 3. Query ACTUAL
+                int actualSysResp = beforeSysResp;
+                try
+                {
+                    using var actualReadKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false);
+                    if (actualReadKey != null) actualSysResp = Convert.ToInt32(actualReadKey.GetValue("SystemResponsiveness", 20));
+                }
+                catch { }
+
+                // 4. Verify
+                bool success = actualSysResp == 0;
 
                 snapshot.Items.Add(new SnapshotItem
                 {
                     Category = "Registry",
                     TargetName = "SystemResponsiveness",
-                    BeforeValue = beforeSysResp?.ToString() ?? "20",
+                    BeforeValue = beforeSysResp.ToString(),
                     TargetValue = "0",
-                    AfterActualValue = written ? "0" : beforeSysResp?.ToString(),
-                    Status = written ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    ErrorMessage = written ? null : "Requires Administrator Privileges",
-                    IsRestorable = written
+                    AfterActualValue = actualSysResp.ToString(),
+                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    ErrorMessage = success ? null : "Requires Administrator Privileges or verification failed",
+                    IsRestorable = success,
+                    IsMutated = success
                 });
 
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = written ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    BeforeValue = beforeSysResp?.ToString() ?? "20",
+                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    BeforeValue = beforeSysResp.ToString(),
                     TargetValue = "0",
-                    ActualValue = written ? "0" : (beforeSysResp?.ToString() ?? "20"),
-                    Message = written ? "SystemResponsiveness set to 0 (Gaming priority)" : "Skipped (Requires Admin rights)",
+                    ActualValue = actualSysResp.ToString(),
+                    Message = success ? "SystemResponsiveness set to 0 (Gaming priority)" : "Skipped (Requires Admin rights)",
                     Duration = sw.Elapsed
                 });
             }
@@ -99,7 +111,7 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "Registry" && i.TargetName == "SystemResponsiveness");
-            if (item == null || !item.IsRestorable)
+            if (item == null || !item.IsRestorable || !item.IsMutated)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No restorable registry item", Duration = sw.Elapsed });
             }

@@ -37,17 +37,28 @@ namespace Veloce.Optimization.Optimizers
             var sw = Stopwatch.StartNew();
             try
             {
+                // 1. Query BEFORE
                 int beforeAutoGameMode = 1;
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
                 {
                     if (key != null) beforeAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
                 }
 
-                // Enable AutoGameMode
+                // 2. Apply
                 using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
                 {
                     key.SetValue("AllowAutoGameMode", 1, RegistryValueKind.DWord);
                 }
+
+                // 3. Query ACTUAL
+                int actualAutoGameMode = 1;
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
+                {
+                    if (key != null) actualAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
+                }
+
+                // 4. Verify
+                bool success = actualAutoGameMode == 1;
 
                 snapshot.Items.Add(new SnapshotItem
                 {
@@ -55,20 +66,21 @@ namespace Veloce.Optimization.Optimizers
                     TargetName = "AllowAutoGameMode",
                     BeforeValue = beforeAutoGameMode.ToString(),
                     TargetValue = "1",
-                    AfterActualValue = "1",
-                    Status = OptimizerStatus.Success,
-                    IsRestorable = true
+                    AfterActualValue = actualAutoGameMode.ToString(),
+                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    IsRestorable = success,
+                    IsMutated = success
                 });
 
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Success,
+                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
                     BeforeValue = beforeAutoGameMode == 1 ? "Enabled" : "Disabled",
                     TargetValue = "Enabled",
-                    ActualValue = "Enabled",
-                    Message = "Windows Game Mode verified & active",
+                    ActualValue = actualAutoGameMode == 1 ? "Enabled" : "Disabled",
+                    Message = success ? "Windows Game Mode verified & active" : "Failed to verify Windows Game Mode",
                     Duration = sw.Elapsed
                 });
             }
@@ -89,7 +101,7 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "GameMode");
-            if (item == null)
+            if (item == null || !item.IsRestorable || !item.IsMutated)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No GameMode snapshot", Duration = sw.Elapsed });
             }

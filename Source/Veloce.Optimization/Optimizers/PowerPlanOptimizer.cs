@@ -35,6 +35,7 @@ namespace Veloce.Optimization.Optimizers
             var sw = Stopwatch.StartNew();
             try
             {
+                // 1. Query BEFORE
                 Guid currentSchemeGuid = GetActiveSchemeGuid();
                 if (currentSchemeGuid == Guid.Empty)
                 {
@@ -52,13 +53,47 @@ namespace Veloce.Optimization.Optimizers
                 Guid targetScheme = GetBestHighPerformanceScheme();
                 string targetStr = GetPlanFriendlyName(targetScheme);
 
-                // Set new power scheme via Win32 Native API
-                uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref targetScheme);
-                bool success = (setRes == 0);
+                // 2. Apply
+                bool mutationOccurred = false;
+                if (currentSchemeGuid != targetScheme)
+                {
+                    uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref targetScheme);
+                    mutationOccurred = (setRes == 0);
+                }
+                else
+                {
+                    snapshot.Items.Add(new SnapshotItem
+                    {
+                        Category = "PowerPlan",
+                        TargetName = "ActivePowerScheme",
+                        BeforeValue = currentSchemeGuid.ToString(),
+                        TargetValue = targetScheme.ToString(),
+                        AfterActualValue = currentSchemeGuid.ToString(),
+                        Status = OptimizerStatus.Skipped,
+                        IsRestorable = false,
+                        IsMutated = false
+                    });
 
-                // Verify actual state in kernel
+                    return Task.FromResult(new OptimizationResult
+                    {
+                        OptimizerName = Name,
+                        RiskLevel = RiskLevel,
+                        Status = OptimizerStatus.Skipped,
+                        BeforeValue = beforeStr,
+                        TargetValue = targetStr,
+                        ActualValue = beforeStr,
+                        Message = "Power plan is already optimal",
+                        Duration = sw.Elapsed
+                    });
+                }
+
+                // 3. Query ACTUAL
                 Guid actualGuid = GetActiveSchemeGuid();
                 string actualStr = GetPlanFriendlyName(actualGuid);
+
+                // 4. Verify
+                bool success = mutationOccurred && (actualGuid == targetScheme);
+                var finalStatus = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
 
                 snapshot.Items.Add(new SnapshotItem
                 {
@@ -67,15 +102,17 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = currentSchemeGuid.ToString(),
                     TargetValue = targetScheme.ToString(),
                     AfterActualValue = actualGuid.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    IsRestorable = true
+                    Status = finalStatus,
+                    IsRestorable = success,
+                    IsMutated = success
                 });
 
+                // 5. Return Result
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
+                    Status = finalStatus,
                     BeforeValue = beforeStr,
                     TargetValue = targetStr,
                     ActualValue = actualStr,
@@ -105,19 +142,58 @@ namespace Veloce.Optimization.Optimizers
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No power plan snapshot", Duration = sw.Elapsed });
             }
 
+            // Check if the mutation actually occurred during ApplyAsync
+            if (item.Status != OptimizerStatus.Success || !item.IsRestorable || !item.IsMutated)
+            {
+                return Task.FromResult(new OptimizationResult 
+                { 
+                    OptimizerName = Name, 
+                    Status = OptimizerStatus.Skipped, 
+                    Message = "Optimization was not successfully applied previously, skipping restore.", 
+                    Duration = sw.Elapsed 
+                });
+            }
+
             try
             {
+                // 1. Query BEFORE
+                Guid currentSchemeGuid = GetActiveSchemeGuid();
+                string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
+                
+                if (currentSchemeGuid == originalGuid)
+                {
+                    return Task.FromResult(new OptimizationResult 
+                    { 
+                        OptimizerName = Name, 
+                        Status = OptimizerStatus.Skipped, 
+                        BeforeValue = beforeStr,
+                        TargetValue = GetPlanFriendlyName(originalGuid),
+                        ActualValue = beforeStr,
+                        Message = "Original power plan is already active", 
+                        Duration = sw.Elapsed 
+                    });
+                }
+
+                // 2. Apply
                 uint res = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref originalGuid);
-                bool success = (res == 0);
-
+                
+                // 3. Query ACTUAL
                 Guid actualGuid = GetActiveSchemeGuid();
-                string restoredName = GetPlanFriendlyName(actualGuid);
-
+                string actualStr = GetPlanFriendlyName(actualGuid);
+                
+                // 4. Verify
+                bool success = (actualGuid == originalGuid);
+                var finalStatus = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
+                
+                // 5. Return Result
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    Message = success ? $"Restored power plan to {restoredName}" : "Failed to restore original power plan",
+                    Status = finalStatus,
+                    BeforeValue = beforeStr,
+                    TargetValue = GetPlanFriendlyName(originalGuid),
+                    ActualValue = actualStr,
+                    Message = success ? $"Restored power plan to {actualStr}" : "Failed to restore original power plan",
                     Duration = sw.Elapsed
                 });
             }
