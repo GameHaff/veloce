@@ -7,7 +7,7 @@ using Veloce.Core.Models;
 
 namespace Veloce.Optimization.Optimizers
 {
-    public class HagsOptimizer : IOptimizer
+    public class HagsOptimizer : ISystemAudit
     {
         public string Id => "HAGS";
         public string Name => LocalizationManager.Instance["Opt_HAGS"];
@@ -44,7 +44,7 @@ namespace Veloce.Optimization.Optimizers
             return Task.FromResult("HAGS: Driver Default / Unsupported");
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public Task<OptimizationResult> AuditAsync()
         {
             var sw = Stopwatch.StartNew();
             bool supported = IsSupported();
@@ -62,6 +62,7 @@ namespace Veloce.Optimization.Optimizers
                 Duration = sw.Elapsed
             });
         }
+    }
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {
