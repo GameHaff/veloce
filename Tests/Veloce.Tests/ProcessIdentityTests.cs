@@ -100,9 +100,14 @@ namespace Veloce.Tests
             // Spawn a dummy process that exits immediately
             var psi = new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false };
             var p = Process.Start(psi);
+            
+            // Get module name before it exits, though cmd exits extremely fast.
+            // A better way is just to pass a dummy string for the snapshot creation,
+            // since the optimizer should just fail to find the process ID or realize it exited.
+            var snap = CreateProcessSnapshot(p.Id, p.StartTime, @"C:\Windows\System32\cmd.exe");
+            
             p.WaitForExit();
 
-            var snap = CreateProcessSnapshot(p.Id, p.StartTime, p.MainModule?.FileName);
             var opt = new ProcessPriorityOptimizer();
 
             var result = await opt.RestoreAsync(snap);
