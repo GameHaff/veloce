@@ -241,7 +241,12 @@ namespace Veloce.Optimization
                 snapshot.RecoveryRequired = true;
             }
 
-            _snapshotEngine.SaveSnapshot(snapshot);
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                Logger.Error($"Critical: Failed to persist snapshot state during restore. Snapshot memory state marked as requiring recovery.", "BoostEngine");
+                snapshot.RecoveryRequired = true;
+                return false;
+            }
 
             Logger.Info($"Restore completed for snapshot [{snapshot.Id}]. Success: {allSuccessful}", "BoostEngine");
             return allSuccessful;
