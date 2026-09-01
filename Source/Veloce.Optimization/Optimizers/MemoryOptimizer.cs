@@ -110,8 +110,8 @@ namespace Veloce.Optimization.Optimizers
             return Task.FromResult(new OptimizationResult
             {
                 OptimizerName = Name,
-                Status = OptimizerStatus.Success,
-                Message = "Working sets naturally repopulate on demand",
+                Status = OptimizerStatus.Failed,
+                Message = "Memory trimming cannot be reliably reversed.",
                 Duration = TimeSpan.Zero
             });
         }
