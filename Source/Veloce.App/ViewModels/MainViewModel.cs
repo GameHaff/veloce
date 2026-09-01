@@ -1001,24 +1001,9 @@ public ICommand SwitchLanguageCommand { get; }
             }
         }
 
-        public void SetAllCleanerSelected(bool selected)
-        {
-            lock (_cleanerLock)
-            {
-                foreach (var item in CleanerResults)
-                {
-                    item.IsSelected = selected;
-                }
-            }
-            RecalculateSelectedCleanerBytes();
-        }
+        
 
-        public void ToggleCleanerItem(CleanerCategoryResult? item)
-        {
-            if (item == null) return;
-            item.IsSelected = !item.IsSelected;
-            RecalculateSelectedCleanerBytes();
-        }
+        
 
         public void RecalculateSelectedCleanerBytes()
         {
@@ -1031,48 +1016,10 @@ public ICommand SwitchLanguageCommand { get; }
 
         
         
-        private bool DebloatFilterPredicate(object obj)
-        {
-            if (obj is not AppxPackageItem p) return false;
-            
-            bool match = true;
-            if (!string.IsNullOrWhiteSpace(DebloatSearchQuery))
-            {
-                var q = DebloatSearchQuery.Trim();
-                match = (p.Name ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.Publisher ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.Description ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                        (p.RoleDescription ?? "").Contains(q, StringComparison.OrdinalIgnoreCase);
-            }
-            
-            if (match && !string.IsNullOrEmpty(DebloatFilter) && DebloatFilter != "All")
-            {
-                if (DebloatFilter.Contains("Keep") || DebloatFilter.Contains("유지 권장") || DebloatFilter.Contains("유지")) match = p.IsProtected || !p.IsRemovable;
-                else if (DebloatFilter.Contains("Optional") || DebloatFilter.Contains("선택 사항")) match = p.IsRemovable;
-                else if (DebloatFilter.Contains("Removal") || DebloatFilter.Contains("제거 고려")) match = p.IsRemovable;
-                else if (DebloatFilter.Contains("Protected") || DebloatFilter.Contains("보호됨")) match = p.IsProtected;
-                else if (DebloatFilter.Contains("Review") || DebloatFilter.Contains("확인 필요")) match = false;
-            }
-            return match;
-        }
+        
 
 
-        private void ApplyDebloatFilters()
-        {
-            RunOnUI(() =>
-            {
-                DebloatItemsView?.Refresh();
-                
-                int count = 0;
-                if (DebloatItemsView != null)
-                {
-                    foreach (var item in DebloatItemsView) count++;
-                }
-                DebloatSearchResultCount = count;
-                if (count == 0) DebloatSearchResultText = Loc["Debloat_NoResults"];
-                else DebloatSearchResultText = string.Format(Loc["Debloat_SearchResults"] ?? "{0} results", count);
-            });
-        }
+        
 
         private void ApplyServicesFilters()
         {
@@ -1212,104 +1159,13 @@ public ICommand SwitchLanguageCommand { get; }
             }
         }
 
-        public async Task ScanCleanerAsync()
-        {
-            if (_cleanerEngine == null) return;
-            IsBusy = true;
-            CleanerStage = CleanerStage.Scanning;
-            BusyMessage = Loc["Cleaner_ScanningState"];
-            try
-            {
-                var scanResults = await _cleanerEngine.ScanAllAsync();
-                _cleanableBytes = scanResults.Sum(r => r.BytesTotal);
-                CleanableBytesFormatted = FormatBytes(_cleanableBytes);
+        
 
-                RunOnUI(() =>
-                {
-                    lock (_cleanerLock)
-                    {
-                        CleanerResults.Clear();
-                        foreach (var r in scanResults) CleanerResults.Add(r);
-                    }
-                    CleanerStage = CleanerStage.CleanableSummary;
-                });
-            }
-            catch (Exception ex)
-            {
-                CleanerStage = CleanerStage.ReadyToScan;
-                ShowError("CLEANER SCAN ERROR", Loc["State_Error"], ex.Message);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
+        
 
-        public async Task CleanStorageAsync()
-        {
-            if (_cleanerEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["Cleaner_Btn_Clean"];
-            try
-            {
-                var selectedNames = CleanerResults.Where(r => r.IsSelected).Select(r => r.CategoryName).ToList();
-                if (selectedNames.Count == 0)
-                {
-                    ShowError(Loc["Dialog_NoSelection_Title"], Loc["Dialog_NoSelection_Text"], Loc["Dialog_NoSelection_Text"]);
-                    return;
-                }
+        
 
-                var cleanSummary = await _cleanerEngine.CleanSelectedAsync(selectedNames);
-                FreedBytesFormatted = cleanSummary.SizeDisplay;
-                RunOnUI(() =>
-                {
-                    CleanerStage = CleanerStage.CleanCompleted;
-                });
-                AddLog($"[Cleaner] Cleaned {FreedBytesFormatted} across {cleanSummary.DeletedFiles} files (Selected: {selectedNames.Count} categories).");
-            }
-            catch (Exception ex)
-            {
-                ShowError("CLEAN ERROR", Loc["State_Error"], ex.Message);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
-
-        public async Task RefreshDebloatAsync()
-        {
-            if (_debloatManager == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["Debloat_Title"];
-            try
-            {
-                var packages = await _debloatManager.ScanPackagesAsync();
-                RunOnUI(() =>
-                {
-                    lock (_debloatLock)
-                    {
-                        DebloatPackages.Clear();
-                        foreach (var p in packages) DebloatPackages.Add(p);
-                        ApplyDebloatFilters();
-                    }
-                });
-            }
-            finally { IsBusy = false; }
-        }
-
-        public async Task RemoveDebloatPackageAsync(AppxPackageItem? package)
-        {
-            if (package == null || _debloatManager == null) return;
-            IsBusy = true;
-            try
-            {
-                await _debloatManager.RemovePackageAsync(package);
-                await RefreshDebloatAsync();
-                AddLog($"[Debloat] Removed package {package.Name}");
-            }
-            finally { IsBusy = false; }
-        }
+        
 
         public async Task RefreshServicesAsync()
         {
