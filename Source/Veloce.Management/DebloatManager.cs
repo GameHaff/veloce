@@ -126,11 +126,6 @@ namespace Veloce.Management
                     Logger.Error($"Debloat scan error: {ex.Message}", "DebloatManager");
                 }
 
-                if (list.Count == 0)
-                {
-                    list.AddRange(GetSamplePackages());
-                }
-
                 return list.OrderBy(p => p.Recommendation).ToList();
             });
         }
@@ -188,24 +183,6 @@ namespace Veloce.Management
                     return DebloatRemovalState.RemoveFailed;
                 }
             });
-        }
-
-        private static List<AppxPackageItem> GetSamplePackages()
-        {
-            var expCalc = ExplanationMetadataRepository.GetDebloatExplanation("Microsoft.WindowsCalculator");
-            var expTerm = ExplanationMetadataRepository.GetDebloatExplanation("Microsoft.WindowsTerminal");
-            var expGame = ExplanationMetadataRepository.GetDebloatExplanation("Microsoft.GamingApp");
-            var expClip = ExplanationMetadataRepository.GetDebloatExplanation("Clipchamp.Clipchamp");
-            var expSpot = ExplanationMetadataRepository.GetDebloatExplanation("SpotifyAB.SpotifyMusic");
-
-            return new List<AppxPackageItem>
-            {
-                new AppxPackageItem { Name = "Microsoft.WindowsCalculator", Publisher = "CN=Microsoft", Recommendation = PackageRecommendation.Keep, Description = expCalc.RoleDescription, RoleDescription = expCalc.RoleDescription, ImpactDescription = expCalc.ImpactDescription, RecommendationText = expCalc.RecommendationText, Category = expCalc.Category, RiskText = expCalc.RiskText, RiskLevel = expCalc.RiskLevel, RecommendationCode = expCalc.RecommendationCode, IsProtected = expCalc.IsProtected },
-                new AppxPackageItem { Name = "Microsoft.WindowsTerminal", Publisher = "CN=Microsoft", Recommendation = PackageRecommendation.Keep, Description = expTerm.RoleDescription, RoleDescription = expTerm.RoleDescription, ImpactDescription = expTerm.ImpactDescription, RecommendationText = expTerm.RecommendationText, Category = expTerm.Category, RiskText = expTerm.RiskText, RiskLevel = expTerm.RiskLevel, RecommendationCode = expTerm.RecommendationCode, IsProtected = expTerm.IsProtected },
-                new AppxPackageItem { Name = "Microsoft.GamingApp", Publisher = "CN=Microsoft", Recommendation = PackageRecommendation.Optional, Description = expGame.RoleDescription, RoleDescription = expGame.RoleDescription, ImpactDescription = expGame.ImpactDescription, RecommendationText = expGame.RecommendationText, Category = expGame.Category, RiskText = expGame.RiskText, RiskLevel = expGame.RiskLevel, RecommendationCode = expGame.RecommendationCode, IsProtected = expGame.IsProtected },
-                new AppxPackageItem { Name = "Clipchamp.Clipchamp", Publisher = "CN=Clipchamp", Recommendation = PackageRecommendation.Remove, Description = expClip.RoleDescription, RoleDescription = expClip.RoleDescription, ImpactDescription = expClip.ImpactDescription, RecommendationText = expClip.RecommendationText, Category = expClip.Category, RiskText = expClip.RiskText, RiskLevel = expClip.RiskLevel, RecommendationCode = expClip.RecommendationCode, IsProtected = expClip.IsProtected },
-                new AppxPackageItem { Name = "SpotifyAB.SpotifyMusic", Publisher = "CN=Spotify", Recommendation = PackageRecommendation.Remove, Description = expSpot.RoleDescription, RoleDescription = expSpot.RoleDescription, ImpactDescription = expSpot.ImpactDescription, RecommendationText = expSpot.RecommendationText, Category = expSpot.Category, RiskText = expSpot.RiskText, RiskLevel = expSpot.RiskLevel, RecommendationCode = expSpot.RecommendationCode, IsProtected = expSpot.IsProtected }
-            };
         }
     }
 }
