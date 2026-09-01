@@ -168,18 +168,7 @@ namespace Veloce.Core.Snapshot
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
 
-            // Deduplicate snapshots based on stable identifiers (Minute-resolution Timestamp, GameName, IsRestored) to prevent UI clutter
-            var deduplicatedList = list
-                .GroupBy(s => new { 
-                    TimeKey = s.CreatedAt.ToString("yyyyMMddHHmm"), 
-                    s.GameName, 
-                    s.IsRestored 
-                })
-                .Select(g => g.OrderByDescending(s => s.CreatedAt).First())
-                .OrderByDescending(s => s.CreatedAt)
-                .ToList();
-
-            return deduplicatedList;
+            return list.OrderByDescending(s => s.CreatedAt).ToList();
         }
 
         public List<SnapshotRecord> GetActiveUnrestoredSnapshots()
