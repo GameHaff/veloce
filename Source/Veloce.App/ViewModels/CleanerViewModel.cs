@@ -68,7 +68,7 @@ namespace Veloce.App.ViewModels
             CleanerStage = CleanerStage.Scanning;
             try
             {
-                var results = await _cleanerEngine.ScanAsync();
+                var results = await _cleanerEngine.ScanAllAsync();
                 App.Current.Dispatcher.Invoke(() =>
                 {
                     CleanerResults.Clear();
@@ -97,11 +97,11 @@ namespace Veloce.App.ViewModels
             SetBusyAction(true, Loc["Cleaner_Btn_Clean"]);
             try
             {
-                var report = await _cleanerEngine.CleanAsync(targets);
+                var report = await _cleanerEngine.CleanSelectedAsync(targets.Select(t => t.CategoryName));
                 App.Current.Dispatcher.Invoke(() =>
                 {
                     CleanerResults.Clear();
-                    FreedBytesFormatted = FormatBytes(report.TotalFreedBytes);
+                    FreedBytesFormatted = FormatBytes(report.DeletedBytes);
                     CleanableBytesFormatted = "0 MB";
                     CleanerStage = CleanerStage.CleanCompleted;
                 });
