@@ -82,6 +82,7 @@ namespace Veloce.GameDetection
                             var exitedProfile = _activeGameProfile!;
                             Logger.Info($"Game process '{exitedProfile.Name}' exited (PID: {_activeProcessId})", "GameDetection");
                             _activeGameProfile = null;
+                            _activeGameProcess?.Dispose();
                             _activeGameProcess = null;
                             _activeProcessId = 0;
                             _missingHeartbeats = 0;
