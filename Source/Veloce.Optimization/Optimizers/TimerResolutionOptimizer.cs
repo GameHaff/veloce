@@ -103,8 +103,15 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 // Call NtSetTimerResolution with SetResolution=false to REVOKE our specific request.
+                // Note: Timer resolution is a global system state. We are only releasing our specific request,
+                // so the actual resolution might remain lower if another application requested it.
                 // Do NOT set a hardcoded 15.6ms baseline globally.
-                NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur); 
+                int status = NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur); 
+                if (status < 0)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"NtSetTimerResolution failed with NTSTATUS {status}", Duration = sw.Elapsed });
+                }
+                
                 double restoredMs = (double)cur / 10000.0;
                 return Task.FromResult(new OptimizationResult
                 {
