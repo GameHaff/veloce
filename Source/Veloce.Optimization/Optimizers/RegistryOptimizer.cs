@@ -120,8 +120,21 @@ namespace Veloce.Optimization.Optimizers
             {
                 if (int.TryParse(item.BeforeValue, out int origVal))
                 {
-                    using var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true);
-                    writeKey?.SetValue("SystemResponsiveness", origVal, RegistryValueKind.DWord);
+                    using (var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true))
+                    {
+                        writeKey?.SetValue("SystemResponsiveness", origVal, RegistryValueKind.DWord);
+                    }
+                    
+                    int actualSysResp = -1;
+                    using (var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
+                    {
+                        if (readKey != null) actualSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
+                    }
+                    
+                    if (actualSysResp != origVal)
+                    {
+                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to verify restoration of SystemResponsiveness", Duration = sw.Elapsed });
+                    }
                 }
 
                 return Task.FromResult(new OptimizationResult
