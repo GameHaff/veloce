@@ -63,7 +63,8 @@ namespace Veloce.Optimization.Optimizers
                     TargetValue = "5000",
                     AfterActualValue = afterCur.ToString(),
                     Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    IsRestorable = true
+                    IsRestorable = true,
+                    IsMutated = success
                 });
 
                 return Task.FromResult(new OptimizationResult
@@ -89,13 +90,27 @@ namespace Veloce.Optimization.Optimizers
             var sw = Stopwatch.StartNew();
             try
             {
-                NativeMethods.NtSetTimerResolution(156250, false, out uint cur); // Reset to default 15.6ms
+                var item = snapshot.Items.FirstOrDefault(i => i.Category == "TimerResolution");
+                if (item == null || !item.IsRestorable || !item.IsMutated)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No timer modification found in snapshot", Duration = sw.Elapsed });
+                }
+
+                uint requestedRes = 5000;
+                if (uint.TryParse(item.TargetValue, out uint parsed))
+                {
+                    requestedRes = parsed;
+                }
+
+                // Call NtSetTimerResolution with SetResolution=false to REVOKE our specific request.
+                // Do NOT set a hardcoded 15.6ms baseline globally.
+                NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur); 
                 double restoredMs = (double)cur / 10000.0;
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     Status = OptimizerStatus.Success,
-                    Message = $"Restored timer resolution to baseline ({restoredMs:0.00}ms)",
+                    Message = $"Revoked timer resolution request. Current active resolution: {restoredMs:0.00}ms",
                     Duration = sw.Elapsed
                 });
             }
