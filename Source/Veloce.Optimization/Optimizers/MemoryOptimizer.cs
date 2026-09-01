@@ -107,6 +107,12 @@ namespace Veloce.Optimization.Optimizers
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {
+            var item = snapshot.Items.FirstOrDefault(i => i.Category == "Memory");
+            if (item == null || !item.IsMutated)
+            {
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Memory was not trimmed", Duration = TimeSpan.Zero });
+            }
+
             return Task.FromResult(new OptimizationResult
             {
                 OptimizerName = Name,
