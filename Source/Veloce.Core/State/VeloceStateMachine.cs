@@ -82,7 +82,7 @@ namespace Veloce.Core.State
                 (OptimizationState.Error, OptimizationState.Restoring) => true,
                 (OptimizationState.RecoveryRequired, OptimizationState.Restoring) => true,
                 (OptimizationState.RecoveryRequired, OptimizationState.Idle) => true,
-                _ => true // Allow manual transitions with log
+                _ => false 
             };
         }
 
