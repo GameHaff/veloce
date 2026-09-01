@@ -36,6 +36,7 @@ namespace Veloce.Core.Models
         public int AppliedCount { get; set; }
         public int SkippedCount { get; set; }
         public int FailedCount { get; set; }
+        public bool PersistenceFailed { get; set; }
         public List<OptimizationResult> Results { get; set; } = new();
         public SnapshotRecord? Snapshot { get; set; }
         public bool IsSuccessful => FailedCount == 0;
