@@ -37,11 +37,8 @@ namespace Veloce.Tests
                 sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
             }
 
-            foreach (var r in engine.Optimizers) {
-                var res = await r.RestoreAsync(summary.Snapshot);
-                sb.AppendLine($"RESTORE_CHK: {r.Id} - {res.Status} - {res.Message}");
-            }
-            System.IO.File.WriteAllText("c:\\Users\\PC\\Desktop\\벨로체\\debug.log", sb.ToString());
+            string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "debug.log");
+            System.IO.File.WriteAllText(logPath, sb.ToString());
 
             bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
             snapshots.DeleteSnapshot(summary.Snapshot.Id);
