@@ -3,9 +3,12 @@
 [Oo]bj/
 [Bb]uild/
 [Aa]rtifacts/
+[Pp]ublish/
+Publish/
 TestResults/
 [Dd]ebug/
 [Rr]elease/
+
 
 ## Visual Studio Cache & User Settings
 .vs/
@@ -50,6 +53,13 @@ $RECYCLE.BIN/
 project.lock.json
 project.fragment.lock.json
 
+## Test Results & Coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
 ## Crash Dumps
 *.dmp
 *.mdmp
+
