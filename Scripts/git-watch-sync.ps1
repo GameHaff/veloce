@@ -1,9 +1,18 @@
-﻿# Veloce Real-Time Git Watcher & Auto-Sync
+# Veloce Real-Time Git Watcher & Auto-Sync
 [CmdletBinding()]
 param (
-    [string]$RepoPath = "C:\Users\PC\Desktop\벨로체",
+    [string]$RepoPath = "",
     [int]$IntervalSeconds = 2
 )
+
+if ([string]::IsNullOrWhiteSpace($RepoPath)) {
+    if ($PSScriptRoot) {
+        $RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+    } else {
+        $RepoPath = (Get-Location).Path
+    }
+}
+
 
 # Single-Instance Mutex
 $mutexName = "Global\VeloceGitWatchSync_Mutex"
