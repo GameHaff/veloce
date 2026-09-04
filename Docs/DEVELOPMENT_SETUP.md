@@ -192,3 +192,28 @@ git push origin --delete feature/작업이름
 
 3. **환경 종속적 하드코딩 지양**:
    * 파일 경로는 `C:\Users\PC\...`와 같이 특정 컴퓨터 계정의 절대 경로를 하드코딩하지 말고, `AppContext.BaseDirectory` 또는 상대 경로(`Path.Combine(...)`)를 사용하십시오.
+---
+
+## 7. 실시간 자동 동기화 워처 (Git Auto-Sync Watcher)
+
+프로젝트 내 [`Scripts/git-watch-sync.ps1`](file:///c:/Users/BIGROOM/Desktop/벨로체/Scripts/git-watch-sync.ps1) 스크립트를 실행해 두면, 파일 수정 시 **2초 디바운스 후 자동으로 `git add`, `git commit`, `git push`**를 수행합니다.
+
+### 1) 실행 방법 (PowerShell)
+```powershell
+# 백그라운드 또는 별도 PowerShell 창에서 실행
+.\Scripts\git-watch-sync.ps1
+```
+
+* **동작 방식**:
+  1. 2초 주기로 `git status --porcelain` 감시
+  2. 파일 변경 감지 시 2초간 추가 수정 대기 (Debounce)
+  3. `git pull --rebase origin main` 자동 수신
+  4. `git add -A` 및 `auto: real-time sync <시간>` 커밋 생성
+  5. `git push origin main` 자동 반영
+  6. `Scripts/git-watch-sync.log`에 작업 로그 기록
+  7. 뮤텍스(`Global\VeloceGitWatchSync_Mutex`)를 통해 중복 실행 자동 방지
+
+### 2) ⚠️ 멀티 PC 작업 시 주의사항
+* **1대 컴퓨터에서만 실행 권장**:
+  * 데스크톱 PC와 노트북에서 이 워처를 **동시에 실행해 두면**, 양쪽에서 거의 동시에 push를 시도하다 리베이스/푸시 충돌(Conflict)이 발생할 수 있습니다.
+  * **현재 작업 중인 컴퓨터 1대에서만 실행**하고, 다른 컴퓨터로 넘어갈 때는 기존 컴퓨터의 워처를 종료(창 닫기)한 후 새 컴퓨터에서 실행하십시오.
