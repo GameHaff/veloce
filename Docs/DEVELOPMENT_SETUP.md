@@ -99,80 +99,104 @@ dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-
 
 ---
 
-## 4. 멀티 컴퓨터(PC ↔ 노트북) 작업 순서
+## 4. 멀티 컴퓨터(PC ↔ 노트북) 및 Codex 작업 순서
 
-데스크톱 PC와 노트북을 번갈아가며 작업할 때 **코드 충돌 및 덮어쓰기 사고를 원천 방지**하기 위한 표준 절차입니다.
-
-### [컴퓨터 A] 작업 시작 전 (항상 최신 코드 수신)
-작업을 시작하기 전, 다른 컴퓨터에서 올린 최신 변경 사항이 있는지 확인하고 로컬에 반영합니다.
+### [컴퓨터 A] 작업 시작 전
+현재 브랜치, 로컬 작업과 원격 이력을 먼저 확인합니다. fetch는 원격 추적 정보만 갱신하며 working tree를 병합하지 않습니다.
 ```powershell
-# 1. 메인 브랜치로 전환 및 최신 커밋 가져오기
-git switch main
-git pull origin main
-```
-
-### [컴퓨터 A] 작업 중 및 작업 완료 후 (원격 반영)
-작업이 완료되면 필요한 소스 코드만 선별하여 의미 있는 커밋 메시지와 함께 push합니다.
-```powershell
-# 1. 작업 상태 확인 (불필요한 파일이나 산출물이 없는지 검토)
 git status
-
-# 2. 작업 파일 스테이징
-git add Source/ Tests/ Docs/
-
-# 3. 커밋
-git commit -m "feat: implement game auto-boost scheduler"
-
-# 4. 원격 저장소 푸시
-git push origin main
+git diff
+git diff --cached
+git branch -vv
+git fetch origin
+git log --oneline --left-right HEAD...origin/main
 ```
+
+로컬 변경이 있으면 출처를 확인하고 보존합니다. 자동 stash, rebase, 변경 폐기를 하지 않습니다. 양쪽에 고유 커밋이 있으면 diff를 비교하고 수동 병합한 뒤 다시 검증합니다.
+
+working tree가 깨끗하고 `main`에서 원격 변경을 fast-forward로 받을 수 있을 때만 실행합니다.
+```powershell
+git switch main
+git merge --ff-only origin/main
+```
+
+### [컴퓨터 A] 작업 완료 후
+관련 코드 조사 → 최소 범위 수정 → 관련 regression test → Release build → 전체 test → diff 검토 순서로 진행합니다.
+```powershell
+dotnet restore Veloce.sln
+dotnet build Veloce.sln -c Release --no-restore
+dotnet test Veloce.sln -c Release --no-build
+git diff --check
+git diff
+git diff --cached
+git status --short
+```
+
+PowerShell에서 위 명령들은 이전 명령의 실패만으로 자동 중단되지 않습니다. 각 종료 코드를 확인하고 실패를 해결하기 전에는 다음 검증 단계나 commit/push로 넘어가지 않습니다. 기존 opt-in/Skip 테스트 수는 결과에 별도로 보고하며, 통과를 위해 테스트를 새로 건너뛰거나 assertion을 약화하지 않습니다.
+
+성공한 경우에만 필요한 파일을 **정확한 경로로** 선택하여 커밋합니다. 아래 파일명과 메시지는 이번 workflow 변경의 예시이며 작업에 맞게 바꿉니다.
+```powershell
+git add -- Docs/DEVELOPMENT_SETUP.md Scripts/git-watch-sync.ps1
+git diff --cached --check
+git diff --cached
+git commit -m "fix: use a validated Codex Git workflow"
+git fetch origin
+git branch -vv
+```
+
+현재 브랜치의 원격 대상과 새 커밋을 다시 비교한 후 `git push origin HEAD`로 현재 브랜치를 푸시합니다. 원격이 앞서거나 분기되었으면 먼저 수동 병합하고 Release build와 전체 test를 다시 실행합니다. push가 거절되면 force push하지 않습니다.
+
+build/test 실패, 충돌 또는 출처 불명의 변경이 남으면 commit/push하지 않고 작업을 보존한 채 원인을 보고합니다. `git add .`, `git add -A`나 폴더 전체 스테이징으로 사용자 변경·생성물을 함께 커밋하지 않습니다.
 
 ### [컴퓨터 B] 이어서 작업 시작
-컴퓨터 A에서 푸시한 후, 컴퓨터 B(예: 노트북)를 켰을 때:
-```powershell
-# 1. 컴퓨터 B에서 최신 코드 받기
-git pull origin main
+위와 동일하게 `git status`, staged/unstaged diff, `git fetch origin`을 먼저 확인합니다. 깨끗한 `main`에서만 `git merge --ff-only origin/main`을 실행하고, 종속성 복원과 Release build를 수행합니다. 기능 브랜치에서 이어갈 경우 아래 절차를 따릅니다.
 
-# 2. 변경된 종속성이 있다면 복원 및 빌드
-dotnet restore
-dotnet build -c Release
-```
+### 클라우드 작업을 로컬로 이어받을 때
+클라우드 패치의 기준 커밋과 현재 로컬 HEAD, `origin/main`, staged/unstaged 변경을 비교합니다. 결과 적용에서 건너뛴 파일은 완료로 취급하지 않습니다. 파일이 로컬에 없거나 패치의 문맥과 다르면 원격 최신 파일과 로컬 변경을 함께 조사해 의도만 수동 병합합니다. 병합 전후 diff를 확인하고 기존 변경 손실이 없는지 검증한 뒤 Release build와 전체 test를 실행합니다.
 
 ---
 
 ## 5. 브랜치 기반 안전한 Git 워크플로우 (권장)
 
-여러 컴퓨터에서 동시에 작업하거나 대규모 기능을 추가할 때는 `main` 브랜치에 직접 커밋하기보다 **기능 브랜치(Feature Branch)**를 활용하는 것이 훨씬 안전합니다.
+여러 PC 또는 Codex 작업을 병행할 때는 작업별 브랜치나 별도 worktree를 사용합니다. 브랜치 전환 전에 반드시 현재 로컬 변경을 확인하고 보존합니다.
 
 ### 1) 새 기능/수정 작업 시작 (PC 1)
+깨끗한 working tree에서 원격과 분기되지 않았음을 확인한 경우:
 ```powershell
+git fetch origin
 git switch main
-git pull origin main
+git merge --ff-only origin/main
 git switch -c feature/작업이름
 ```
 
-### 2) 작업 후 원격에 브랜치 푸시 (PC 1)
+### 2) 검증 후 작업 브랜치 푸시 (PC 1)
+4절의 관련 테스트·Release build·전체 test·diff 검토를 마치고 필요한 파일만 명시적으로 stage/commit합니다.
 ```powershell
-git add .
-git commit -m "feat: add memory optimizer threshold config"
+git fetch origin
 git push -u origin feature/작업이름
 ```
 
 ### 3) 다른 컴퓨터에서 해당 브랜치 이어받기 (PC 2)
+로컬 변경이 없고 해당 원격 브랜치를 확인한 경우:
 ```powershell
 git fetch origin
 git switch feature/작업이름
-git pull origin feature/작업이름
+git merge --ff-only origin/feature/작업이름
 ```
 
 ### 4) 작업 완료 후 메인 브랜치 병합
+깨끗한 working tree에서 원격 최신 상태를 확인하고 검토된 작업 브랜치를 병합합니다.
 ```powershell
+git fetch origin
 git switch main
-git pull origin main
-git merge feature/작업이름
-git push origin main
+git merge --ff-only origin/main
+git merge --no-commit --no-ff feature/작업이름
+```
 
-# 로컬 및 원격 작업 브랜치 정리 (선택)
+충돌이 있으면 기존 변경을 보존하며 수동 해결합니다. **병합 결과에서** 4절의 Release build·전체 test·staged/unstaged diff 검토를 다시 수행합니다. 모두 성공한 뒤 병합을 commit하고, 원격 변경이 없음을 재확인한 후 `git push origin main`을 실행합니다.
+
+로컬 및 원격 작업 브랜치는 push와 병합 완료를 확인한 후에만 선택적으로 정리합니다.
+```powershell
 git branch -d feature/작업이름
 git push origin --delete feature/작업이름
 ```
@@ -194,26 +218,30 @@ git push origin --delete feature/작업이름
    * 파일 경로는 `C:\Users\PC\...`와 같이 특정 컴퓨터 계정의 절대 경로를 하드코딩하지 말고, `AppContext.BaseDirectory` 또는 상대 경로(`Path.Combine(...)`)를 사용하십시오.
 ---
 
-## 7. 실시간 자동 동기화 워처 (Git Auto-Sync Watcher)
+## 7. Legacy 변경 감지 워처 (선택적/비권장)
 
-프로젝트 내 [`Scripts/git-watch-sync.ps1`](file:///c:/Users/BIGROOM/Desktop/벨로체/Scripts/git-watch-sync.ps1) 스크립트를 실행해 두면, 파일 수정 시 **2초 디바운스 후 자동으로 `git add`, `git commit`, `git push`**를 수행합니다.
+[`Scripts/git-watch-sync.ps1`](../Scripts/git-watch-sync.ps1)은 과거에 2초 디바운스 후 `pull --rebase`, `git add -A`, commit, `origin/main` push까지 수행했습니다. 이 방식은 편집 중인 중간 상태나 테스트 전 코드를 commit/push하고, 생성물까지 stage하며, 여러 PC의 watcher가 충돌할 수 있으므로 **Codex의 기본 개발 방식으로 사용하지 않습니다**.
+
+현재 스크립트는 안전을 위해 **변경 감지만 수행**합니다. pull, stage, commit, push 또는 working tree 변경을 하지 않습니다. 일반 작업에서는 위의 검증 기반 workflow를 사용하십시오.
 
 ### 1) 실행 방법 (PowerShell)
 ```powershell
-# 백그라운드 또는 별도 PowerShell 창에서 실행
-.\Scripts\git-watch-sync.ps1
+# 현재 저장소의 상태를 한 번 확인
+.\Scripts\git-watch-sync.ps1 -Once
+
+# 지정 저장소를 계속 감시 (Ctrl+C로 종료)
+.\Scripts\git-watch-sync.ps1 -RepoPath "C:\Work\veloce" -IntervalSeconds 2
 ```
 
-* **동작 방식**:
-  1. 2초 주기로 `git status --porcelain` 감시
-  2. 파일 변경 감지 시 2초간 추가 수정 대기 (Debounce)
-  3. `git pull --rebase origin main` 자동 수신
-  4. `git add -A` 및 `auto: real-time sync <시간>` 커밋 생성
-  5. `git push origin main` 자동 반영
-  6. `Scripts/git-watch-sync.log`에 작업 로그 기록
-  7. 뮤텍스(`Global\VeloceGitWatchSync_Mutex`)를 통해 중복 실행 자동 방지
+* **현재 동작 방식**:
+  1. 기본 경로는 스크립트의 상위 저장소이며, `-RepoPath`로 다른 경로를 지정할 수 있음
+  2. 즉시 상태를 확인하고 이후 지정 간격(1~86400초)으로 staged/unstaged/untracked 목록을 확인
+  3. 상태 목록이 바뀔 때만 콘솔에 출력 (`git status` 기반이므로 같은 파일 내부의 모든 편집을 알리는 도구는 아님)
+  4. `git --no-optional-locks`로 index 갱신도 방지하며, 로그 파일·Git 이력·working tree·호출자의 작업 경로를 변경하지 않음
+  5. 경로/Git 오류 시 중단하며 `-Once`는 한 번 확인한 뒤 종료
 
-### 2) ⚠️ 멀티 PC 작업 시 주의사항
-* **1대 컴퓨터에서만 실행 권장**:
-  * 데스크톱 PC와 노트북에서 이 워처를 **동시에 실행해 두면**, 양쪽에서 거의 동시에 push를 시도하다 리베이스/푸시 충돌(Conflict)이 발생할 수 있습니다.
-  * **현재 작업 중인 컴퓨터 1대에서만 실행**하고, 다른 컴퓨터로 넘어갈 때는 기존 컴퓨터의 워처를 종료(창 닫기)한 후 새 컴퓨터에서 실행하십시오.
+### 2) 이전 자동화 스크립트 주의사항
+
+파일을 수정해도 이미 실행 중인 구버전 watcher 프로세스는 바뀌지 않습니다. 기존 watcher를 종료하고, 작업 스케줄러/시작프로그램 등에 등록된 자동 실행도 확인하십시오.
+
+`Scripts/git-autosync.ps1`도 검증 없이 `git add -A`, commit, push를 수행하는 legacy 도구이므로 일상 개발이나 Codex 세션에서는 실행하지 않습니다. 별도 PC로 이동할 때는 watcher 대신 모든 변경을 검증·push한 뒤, 새 PC에서 `git status`와 `git fetch origin`부터 시작합니다.

@@ -1,77 +1,51 @@
-# Veloce Real-Time Git Watcher & Auto-Sync
+# Veloce Legacy Git Change Watcher (detection only)
 [CmdletBinding()]
 param (
     [string]$RepoPath = "",
-    [int]$IntervalSeconds = 2
+    [ValidateRange(1, 86400)]
+    [int]$IntervalSeconds = 2,
+    [switch]$Once
 )
 
 if ([string]::IsNullOrWhiteSpace($RepoPath)) {
-    if ($PSScriptRoot) {
-        $RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+    $RepoPath = if ($PSScriptRoot) {
+        Join-Path $PSScriptRoot ".."
     } else {
-        $RepoPath = (Get-Location).Path
+        (Get-Location).Path
     }
 }
 
-
-# Single-Instance Mutex
-$mutexName = "Global\VeloceGitWatchSync_Mutex"
-$mutex = $null
-$isNewInstance = $false
-try {
-    $mutex = New-Object System.Threading.Mutex($true, $mutexName, [ref]$isNewInstance)
-    if (-not $isNewInstance) {
-        exit 0
-    }
-} catch {}
-
-Set-Location $RepoPath
-$logFile = Join-Path $RepoPath "Scripts\git-watch-sync.log"
-
-function Write-SyncLog([string]$msg) {
-    $time = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $line = "[$time] $msg"
-    try {
-        Add-Content -Path $logFile -Value $line -Encoding utf8 -ErrorAction SilentlyContinue
-    } catch {}
+$resolvedRepoPath = (Resolve-Path -LiteralPath $RepoPath -ErrorAction Stop).ProviderPath
+Get-Command git -CommandType Application -ErrorAction Stop | Out-Null
+$insideWorkTree = & git --no-optional-locks -C $resolvedRepoPath rev-parse --is-inside-work-tree 2>&1
+if ($LASTEXITCODE -ne 0 -or "$insideWorkTree" -ne "true") {
+    throw "RepoPath must be inside a Git working tree: $resolvedRepoPath"
 }
 
-Write-SyncLog "=== Veloce Real-Time Git Watcher Started (Interval: ${IntervalSeconds}s) ==="
+Write-Warning @"
+This legacy watcher is detection-only. It does not pull, stage, commit, or push.
+Use the validated Codex workflow in Docs/DEVELOPMENT_SETUP.md for repository changes.
+"@
 
-try {
-    while ($true) {
-        Start-Sleep -Seconds $IntervalSeconds
-        
-        $status = & git status --porcelain 2>&1
-        $realChanges = @($status | Where-Object { $_ -notmatch 'git-watch-sync\.log' -and $_.Trim() -ne '' })
-        
-        if ($realChanges.Count -gt 0) {
-            Write-SyncLog "Change detected ($($realChanges.Count) items). Debouncing 2s..."
-            Start-Sleep -Seconds 2
-            
-            # 1. Pull latest from remote
-            & git pull --rebase origin main 2>&1 | Out-Null
-            
-            # 2. Stage all
-            & git add -A
-            
-            # 3. Commit
-            $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-            $commitMsg = "auto: real-time sync $timestamp"
-            & git commit -m $commitMsg 2>&1 | Out-Null
-            
-            # 4. Push
-            $pushOut = & git push origin main 2>&1
-            if ($LASTEXITCODE -eq 0) {
-                Write-SyncLog "Real-time Push SUCCESS ($commitMsg)"
-            } else {
-                Write-SyncLog "Push notice: $($pushOut -join ' ')"
-            }
+$lastStatus = $null
+while ($true) {
+    # Disable Git's optional index refresh writes as well as explicit mutations.
+    $status = (& git --no-optional-locks -C $resolvedRepoPath status --porcelain=v1 --untracked-files=all 2>&1) -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "git status failed: $status"
+    }
+
+    if ($status -ne $lastStatus) {
+        $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+        if ([string]::IsNullOrWhiteSpace($status)) {
+            Write-Host "[$timestamp] Working tree is clean." -ForegroundColor DarkGray
+        } else {
+            Write-Host "[$timestamp] Changes detected (no Git write performed):" -ForegroundColor Yellow
+            Write-Host $status
         }
+        $lastStatus = $status
     }
-} finally {
-    if ($mutex) {
-        $mutex.ReleaseMutex()
-        $mutex.Dispose()
-    }
+
+    if ($Once) { break }
+    Start-Sleep -Seconds $IntervalSeconds
 }
