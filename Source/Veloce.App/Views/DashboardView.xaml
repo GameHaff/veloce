@@ -44,7 +44,7 @@
                             <TextBlock Text="{Binding CpuUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentCyanBrush}" 
                                        FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
                         </Grid>
-                        <ProgressBar Value="{Binding CpuUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
+                        <ProgressBar Value="{Binding CpuUsage, Mode=OneWay}" Height="5" Maximum="100" Margin="0,0,0,8" 
                                      Foreground="{DynamicResource AccentCyanBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
                         <TextBlock Text="{Binding CpuDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -62,7 +62,7 @@
                             <TextBlock Text="{Binding RamUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentGreenBrush}" 
                                        FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
                         </Grid>
-                        <ProgressBar Value="{Binding RamUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
+                        <ProgressBar Value="{Binding RamUsage, Mode=OneWay}" Height="5" Maximum="100" Margin="0,0,0,8" 
                                      Foreground="{DynamicResource AccentGreenBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
                         <TextBlock Text="{Binding RamDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -80,7 +80,7 @@
                             <TextBlock Text="{Binding GpuUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentOrangeBrush}" 
                                        FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
                         </Grid>
-                        <ProgressBar Value="{Binding GpuUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
+                        <ProgressBar Value="{Binding GpuUsage, Mode=OneWay}" Height="5" Maximum="100" Margin="0,0,0,8" 
                                      Foreground="{DynamicResource AccentOrangeBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
                         <TextBlock Text="{Binding GpuDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -108,17 +108,17 @@
                         <WrapPanel Margin="16,0,0,0">
                             <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_PowerPlan], Mode=OneWay, FallbackValue='전원 계획'}" />: <Run Text="{Binding CurrentPowerPlanDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" />
+                                    <Run Text="{Binding Loc[Dash_Hero_PowerPlan], Mode=OneWay, FallbackValue='전원 계획'}" />: <Run Text="{Binding CurrentPowerPlanDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" />
                                 </TextBlock>
                             </Border>
                             <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_Priority], Mode=OneWay, FallbackValue='우선순위'}" />: <Run Text="{Binding GamePriorityDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" />
+                                    <Run Text="{Binding Loc[Dash_Hero_Priority], Mode=OneWay, FallbackValue='우선순위'}" />: <Run Text="{Binding GamePriorityDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" />
                                 </TextBlock>
                             </Border>
                             <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_Profile], Mode=OneWay, FallbackValue='프로필'}" />: <Run Text="{Binding ProfileDisplay}" Foreground="{DynamicResource AccentOrangeBrush}" FontWeight="Bold" />
+                                    <Run Text="{Binding Loc[Dash_Hero_Profile], Mode=OneWay, FallbackValue='프로필'}" />: <Run Text="{Binding ProfileDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontWeight="Bold" />
                                 </TextBlock>
                             </Border>
                         </WrapPanel>

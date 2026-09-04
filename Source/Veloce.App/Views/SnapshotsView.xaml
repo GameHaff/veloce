@@ -41,7 +41,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2">
-                                                    <Run Text="{Binding TargetName}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue}" /> → <Run Text="{Binding TargetValue}" Foreground="{DynamicResource AccentGreenBrush}" />
+                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding TargetValue, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" />
                                                 </TextBlock>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
