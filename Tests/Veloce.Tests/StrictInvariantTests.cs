@@ -73,6 +73,7 @@ namespace Veloce.Tests
 
     public class MockSnapshotEngine : SnapshotEngine
     {
+        public MockSnapshotEngine(string storagePath) : base(storagePath) { }
         public int SaveCalls { get; set; } = 0;
         public Func<int, bool> SaveBehavior { get; set; } = _ => true;
 
@@ -88,12 +89,12 @@ namespace Veloce.Tests
         }
     }
 
-    public class StrictInvariantTests
+    public class StrictInvariantTests : IsolatedTest
     {
         [Fact]
         public async Task TestA_Opt1Succeeds_Opt2Fails_Opt1Restored()
         {
-            var mockSnap = new MockSnapshotEngine();
+            var mockSnap = new MockSnapshotEngine(SnapshotPath);
 
             var opt1 = new FakeResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
             var opt2 = new FakeResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
@@ -111,7 +112,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestB_Opt1Succeeds_SaveFails_Opt1Restored()
         {
-            var mockSnap = new MockSnapshotEngine();
+            var mockSnap = new MockSnapshotEngine(SnapshotPath);
             mockSnap.SaveBehavior = calls => calls != 2;
 
             var opt1 = new FakeResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
@@ -131,7 +132,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestC_Opt1Succeeds_RestoreFails_RecoveryRequired()
         {
-            var mockSnap = new MockSnapshotEngine();
+            var mockSnap = new MockSnapshotEngine(SnapshotPath);
 
             var opt1 = new FakeResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
             var opt2 = new FakeResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
@@ -148,7 +149,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestD_RestoreReportsVerifyFailure_RecoveryRequired()
         {
-            var mockSnap = new MockSnapshotEngine();
+            var mockSnap = new MockSnapshotEngine(SnapshotPath);
 
             var opt1 = new FakeResourceOptimizer { Id = "Opt1", SucceedOnApply = true, ForceVerifyFailure = true };
             var opt2 = new FakeResourceOptimizer { Id = "Opt2", SucceedOnApply = false };

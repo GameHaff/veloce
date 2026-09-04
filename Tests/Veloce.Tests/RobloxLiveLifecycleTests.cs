@@ -16,7 +16,7 @@ using Xunit.Abstractions;
 
 namespace Veloce.Tests
 {
-    public class RobloxLiveLifecycleTests
+    public class RobloxLiveLifecycleTests : IsolatedTest
     {
         private readonly ITestOutputHelper _output;
 
@@ -25,7 +25,8 @@ namespace Veloce.Tests
             _output = output;
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem()
         {
             string robloxDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Roblox\Versions");
@@ -53,7 +54,7 @@ namespace Veloce.Tests
             Thread.Sleep(300);
 
             // 1. Setup Engine components
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(StorageRoot);
             var profile = new GameProfile
             {
                 Name = "Roblox Player",
@@ -70,7 +71,7 @@ namespace Veloce.Tests
             repo.AddOrUpdateProfile(profile);
 
             var stateMachine = new VeloceStateMachine();
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var boostEngine = new BoostEngine(snapshotEngine);
 
             var powerOpt = boostEngine.Optimizers.OfType<PowerPlanOptimizer>().First();

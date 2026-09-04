@@ -32,14 +32,32 @@ namespace Veloce.Core.Configuration
 
     public static class ConfigurationManager
     {
-        private static readonly string ConfigPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "config.json");
+        private static ConfigurationStore _store = new();
+        public static AppConfig Current => _store.Current;
+        public static AppConfig Load() => _store.Load();
+        public static void Save(AppConfig config) => _store.Save(config);
+        public static ConfigurationStore ExchangeStore(ConfigurationStore store)
+        {
+            ArgumentNullException.ThrowIfNull(store);
+            return System.Threading.Interlocked.Exchange(ref _store, store);
+        }
+    }
 
-        private static AppConfig? _current;
-        public static AppConfig Current => _current ??= Load();
+    public class ConfigurationStore
+    {
+        private readonly string ConfigPath;
+        public ConfigurationStore() : this(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "config.json")) { }
+        public ConfigurationStore(string configPath)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+            ConfigPath = Path.GetFullPath(configPath);
+        }
 
-        public static AppConfig Load()
+        private AppConfig? _current;
+        public AppConfig Current => _current ??= Load();
+
+        public AppConfig Load()
         {
             try
             {
@@ -76,7 +94,7 @@ namespace Veloce.Core.Configuration
             return freshConfig;
         }
 
-        public static void Save(AppConfig config)
+        public void Save(AppConfig config)
         {
             try
             {

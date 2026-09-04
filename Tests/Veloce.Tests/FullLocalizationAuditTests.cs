@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class FullLocalizationAuditTests
+    public class FullLocalizationAuditTests : IsolatedTest
     {
         private static readonly HashSet<string> AllowedTechnicalTerms = new(StringComparer.OrdinalIgnoreCase)
         {

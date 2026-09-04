@@ -55,6 +55,30 @@ namespace Veloce.Management
 
     public class DebloatManager
     {
+        private readonly Func<string?> _queryPackages;
+        public DebloatManager() : this(QueryWindowsPackages) { }
+        public DebloatManager(Func<string?> queryPackages)
+        {
+            _queryPackages = queryPackages ?? throw new ArgumentNullException(nameof(queryPackages));
+        }
+
+        private static string? QueryWindowsPackages()
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -Command \"Get-AppxPackage | Select-Object Name, PackageFullName, Publisher | Format-List\"",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc == null) return null;
+            string output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(8000);
+            return output;
+        }
+
         public async Task<DebloatScanResult> ScanPackagesAsync()
         {
             return await Task.Run(() =>
@@ -63,21 +87,9 @@ namespace Veloce.Management
                 var list = new List<AppxPackageItem>();
                 try
                 {
-                    var psi = new ProcessStartInfo
+                    string? output = _queryPackages();
+                    if (output != null)
                     {
-                        FileName = "powershell.exe",
-                        Arguments = "-NoProfile -Command \"Get-AppxPackage | Select-Object Name, PackageFullName, Publisher | Format-List\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(8000);
-
                         var lines = output.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                         string currentName = "";
                         string currentFullName = "";

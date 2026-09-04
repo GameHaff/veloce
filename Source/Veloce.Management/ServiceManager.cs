@@ -51,6 +51,34 @@ namespace Veloce.Management
             "mpssvc", "BrokerInfrastructure", "LSM", "SamSs", "UserManager", "CoreMessagingRegistrar"
         };
 
+        private readonly Func<IEnumerable<WindowsServiceItem>> _queryServices;
+        public ServiceManager() : this(QueryWindowsServices) { }
+        public ServiceManager(Func<IEnumerable<WindowsServiceItem>> queryServices)
+        {
+            _queryServices = queryServices ?? throw new ArgumentNullException(nameof(queryServices));
+        }
+
+        private static IEnumerable<WindowsServiceItem> QueryWindowsServices()
+        {
+            var result = new List<WindowsServiceItem>();
+            foreach (var service in ServiceController.GetServices())
+            {
+                using (service)
+                {
+                    try
+                    {
+                        var item = new WindowsServiceItem { ServiceName = service.ServiceName };
+                        try { item.DisplayName = service.DisplayName; } catch { item.DisplayName = item.ServiceName; }
+                        try { item.Status = service.Status.ToString(); } catch { item.Status = "Unknown"; }
+                        try { item.StartType = service.StartType.ToString(); } catch { item.StartType = "Unknown"; }
+                        result.Add(item);
+                    }
+                    catch (Exception ex) { Logger.Warning($"Failed to read service: {ex.Message}", "ServiceManager"); }
+                }
+            }
+            return result;
+        }
+
         public Task<List<WindowsServiceItem>> GetAllServicesAsync()
         {
             return Task.Run(() =>
@@ -58,7 +86,7 @@ namespace Veloce.Management
                 var list = new List<WindowsServiceItem>();
                 try
                 {
-                    var services = ServiceController.GetServices();
+                    var services = _queryServices();
                     foreach (var s in services)
                     {
                         try
@@ -68,10 +96,10 @@ namespace Veloce.Management
                             try { dispName = s.DisplayName ?? svcName; } catch { dispName = svcName; }
                             
                             string status = "Unknown";
-                            try { status = s.Status.ToString(); } catch { }
+                            try { status = s.Status; } catch { }
                             
                             string startType = "Unknown";
-                            try { startType = s.StartType.ToString(); } catch { }
+                            try { startType = s.StartType; } catch { }
 
                             var risk = ClassifyService(svcName);
                             var exp = ExplanationMetadataRepository.GetServiceExplanation(svcName);

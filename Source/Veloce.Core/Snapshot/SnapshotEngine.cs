@@ -10,19 +10,24 @@ namespace Veloce.Core.Snapshot
 {
     public class SnapshotEngine
     {
-        private static readonly string SnapshotDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "Snapshots");
+        public string StorageDirectory { get; }
 
         private static readonly object FileLock = new();
 
-        public SnapshotEngine()
+        public SnapshotEngine() : this(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Snapshots"))
         {
+        }
+
+        public SnapshotEngine(string storageDirectory)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(storageDirectory);
+            StorageDirectory = Path.GetFullPath(storageDirectory);
             try
             {
-                if (!Directory.Exists(SnapshotDirectory))
+                if (!Directory.Exists(StorageDirectory))
                 {
-                    Directory.CreateDirectory(SnapshotDirectory);
+                    Directory.CreateDirectory(StorageDirectory);
                 }
             }
             catch (Exception ex)
@@ -52,7 +57,7 @@ namespace Veloce.Core.Snapshot
         {
             try
             {
-                string filePath = Path.Combine(SnapshotDirectory, $"{snapshot.Id}.json");
+                string filePath = Path.Combine(StorageDirectory, $"{snapshot.Id}.json");
                 string tempPath = filePath + ".tmp";
                 
                 string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
@@ -118,7 +123,7 @@ namespace Veloce.Core.Snapshot
         {
             try
             {
-                string filePath = Path.Combine(SnapshotDirectory, $"{id}.json");
+                string filePath = Path.Combine(StorageDirectory, $"{id}.json");
                 if (File.Exists(filePath))
                 {
                     string json;
@@ -142,9 +147,9 @@ namespace Veloce.Core.Snapshot
             var list = new List<SnapshotRecord>();
             try
             {
-                if (Directory.Exists(SnapshotDirectory))
+                if (Directory.Exists(StorageDirectory))
                 {
-                    var files = Directory.GetFiles(SnapshotDirectory, "*.json");
+                    var files = Directory.GetFiles(StorageDirectory, "*.json");
                     foreach (var file in files)
                     {
                         try
@@ -182,7 +187,7 @@ namespace Veloce.Core.Snapshot
         {
             try
             {
-                string filePath = Path.Combine(SnapshotDirectory, $"{id}.json");
+                string filePath = Path.Combine(StorageDirectory, $"{id}.json");
                 if (File.Exists(filePath))
                 {
                     lock (FileLock)

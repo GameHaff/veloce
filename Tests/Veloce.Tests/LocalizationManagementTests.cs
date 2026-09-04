@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class LocalizationManagementTests
+    public class LocalizationManagementTests : IsolatedTest
     {
         [Theory]
         [InlineData("Microsoft.XboxApp")]

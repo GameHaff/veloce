@@ -34,16 +34,28 @@ namespace Veloce.Core.Logging
 
         public static event Action<LogEntry>? LogAdded;
 
-        static Logger()
+        private static Action<LogEntry> _sink = WriteToDisk;
+        public static Action<LogEntry> ExchangeSink(Action<LogEntry> sink)
         {
-            try
+            ArgumentNullException.ThrowIfNull(sink);
+            return System.Threading.Interlocked.Exchange(ref _sink, sink);
+        }
+
+        private static void WriteToDisk(LogEntry entry)
+        {
+            Task.Run(() =>
             {
-                if (!Directory.Exists(LogDirectory))
+                try
                 {
-                    Directory.CreateDirectory(LogDirectory);
+                    lock (FileLock)
+                    {
+                        Directory.CreateDirectory(LogDirectory);
+                        string filePath = Path.Combine(LogDirectory, $"veloce_{DateTime.Now:yyyyMMdd}.log");
+                        File.AppendAllText(filePath, entry.ToString() + Environment.NewLine, Encoding.UTF8);
+                    }
                 }
-            }
-            catch { }
+                catch { }
+            });
         }
 
         public static void Info(string message, string source = "Veloce") => Log(LogLevel.Info, message, source);
@@ -61,19 +73,7 @@ namespace Veloce.Core.Logging
                 Source = source
             };
 
-            // Write to disk in thread-safe manner
-            Task.Run(() =>
-            {
-                try
-                {
-                    string filePath = Path.Combine(LogDirectory, $"veloce_{DateTime.Now:yyyyMMdd}.log");
-                    lock (FileLock)
-                    {
-                        File.AppendAllText(filePath, entry.ToString() + Environment.NewLine, Encoding.UTF8);
-                    }
-                }
-                catch { }
-            });
+            _sink(entry);
 
             LogAdded?.Invoke(entry);
         }

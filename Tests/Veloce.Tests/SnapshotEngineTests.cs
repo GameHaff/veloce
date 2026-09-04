@@ -6,12 +6,12 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class SnapshotEngineTests
+    public class SnapshotEngineTests : IsolatedTest
     {
         [Fact]
         public void CreateAndPersistSnapshot_SavesAndRetrievesAccurately()
         {
-            var engine = new SnapshotEngine();
+            var engine = new SnapshotEngine(SnapshotPath);
             var snap = engine.CreateSnapshot("MapleStory", "MapleStory.exe", PerformanceProfileType.Gaming);
 
             snap.Items.Add(new SnapshotItem

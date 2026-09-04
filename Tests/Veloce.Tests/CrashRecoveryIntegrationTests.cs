@@ -8,12 +8,13 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class CrashRecoveryIntegrationTests
+    public class CrashRecoveryIntegrationTests : IsolatedTest
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task CrashRecovery_DetectsUnfinishedSessionAndRestoresBaseline()
         {
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var recoveryEngine = new CrashRecoveryEngine(snapshotEngine);
             var boostEngine = new BoostEngine(snapshotEngine);
 

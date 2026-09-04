@@ -808,20 +808,8 @@ namespace Veloce.Core.Localization
                 return enFallbackVal;
             }
 
-            // Log missing key safely without exposing raw [KEY] on the UI
-            try
-            {
-                var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                var logDir = Path.Combine(appData, "Veloce", "Logs");
-                Directory.CreateDirectory(logDir);
-                File.AppendAllText(
-                    Path.Combine(logDir, "localization.log"),
-                    $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss UTC}] MissingKey: '{key}', Culture: '{_currentLanguage}'{Environment.NewLine}");
-            }
-            catch
-            {
-                // Ignore file write errors
-            }
+            Veloce.Core.Logging.Logger.Warning(
+                $"MissingKey: '{key}', Culture: '{_currentLanguage}'", "Localization");
 
             return key;
         }

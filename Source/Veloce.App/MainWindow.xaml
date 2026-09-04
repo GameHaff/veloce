@@ -9,10 +9,6 @@
         Background="{DynamicResource BgMainBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI Variable Display, Segoe UI, -apple-system, sans-serif">
 
-    <Window.DataContext>
-        <vm:MainViewModel />
-    </Window.DataContext>
-
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="224" />

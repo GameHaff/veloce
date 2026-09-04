@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class StateMachineTests
+    public class StateMachineTests : IsolatedTest
     {
         [Fact]
         public void InitialState_ShouldBeIdle()

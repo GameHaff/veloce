@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class LocalizationTests
+    public class LocalizationTests : IsolatedTest
     {
         [Fact]
         public void LocalizationManager_KoreanDictionary_ContainsAllCriticalKeys()

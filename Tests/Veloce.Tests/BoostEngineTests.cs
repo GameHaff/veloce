@@ -7,12 +7,12 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class BoostEngineTests
+    public class BoostEngineTests : IsolatedTest
     {
         [Fact]
         public void BoostEngine_ContainsAllOptimizersInPriorityOrder()
         {
-            var snapshots = new SnapshotEngine();
+            var snapshots = new SnapshotEngine(SnapshotPath);
             var engine = new BoostEngine(snapshots);
 
             Assert.Equal(6, engine.Optimizers.Count);
@@ -27,21 +27,21 @@ namespace Veloce.Tests
         [Fact]
         public async Task ManualBoostAndRestore_ExecutesCleanly()
         {
-            var snapshots = new SnapshotEngine();
-            var engine = new BoostEngine(snapshots);
-
+            var snapshots = new SnapshotEngine(SnapshotPath);
+            var resource = new FakeMutableResourceOptimizer();
+            var engine = new BoostEngine(snapshots, new IOptimizer[] { resource });
             var summary = await engine.BoostAsync("TestGame", "test", PerformanceProfileType.Safe);
-
-            var sb = new System.Text.StringBuilder();
-            foreach (var r in summary.Results) {
-                sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
-            }
-
-            string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "debug.log");
-            System.IO.File.WriteAllText(logPath, sb.ToString());
-
-            bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
-            snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(summary.Snapshot);
+            Assert.Equal(1, summary.AppliedCount);
+            Assert.Equal("B", resource.CurrentValue);
+            Assert.True(summary.Snapshot.IsActive);
+            Assert.True(await engine.RestoreSnapshotAsync(summary.Snapshot));
+            Assert.Equal("A", resource.CurrentValue);
+            var stored = snapshots.GetSnapshot(summary.Snapshot.Id);
+            Assert.NotNull(stored);
+            Assert.True(stored.IsRestored);
+            Assert.False(stored.IsActive);
+            Assert.False(stored.RecoveryRequired);
         }
     }
 }

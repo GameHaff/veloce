@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class StartupXamlTests
+    public class StartupXamlTests : IsolatedTest
     {
         private static readonly object _appLock = new();
 
@@ -65,7 +65,7 @@ namespace Veloce.Tests
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join(5000);
+            Assert.True(thread.Join(5000), "WPF test thread did not complete within 5 seconds.");
 
             if (ex != null)
             {
@@ -116,7 +116,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new DashboardView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -127,7 +127,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new BoostView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -138,7 +138,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new GamesView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -149,7 +149,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new OptimizerView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -160,7 +160,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new CleanerView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -171,7 +171,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new DebloatView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -182,7 +182,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new ServicesView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -193,7 +193,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new SecurityView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -204,7 +204,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new StartupView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -215,7 +215,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new SnapshotsView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -226,7 +226,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new LogsView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -237,7 +237,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var vm = new MainViewModel();
+                var vm = CreateViewModel();
                 var v = new SettingsView { DataContext = vm };
                 Assert.NotNull(v);
             });
@@ -248,7 +248,7 @@ namespace Veloce.Tests
         {
             RunInSta(() =>
             {
-                var w = new MainWindow();
+                var w = new MainWindow(CreateViewModel());
                 Assert.NotNull(w);
             });
         }

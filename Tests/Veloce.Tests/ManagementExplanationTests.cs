@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class ManagementExplanationTests
+    public class ManagementExplanationTests : IsolatedTest
     {
         [Fact]
         public void UnknownApp_ShowsNeedsReview()

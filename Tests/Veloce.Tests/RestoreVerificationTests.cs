@@ -8,12 +8,13 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class RestoreVerificationTests
+    public class RestoreVerificationTests : IsolatedTest
     {
-        [Fact(Skip = "Relies on real system mutations which will fail strictly on dev environments")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Relies on real system mutations which will fail strictly on dev environments")]
         public async Task RestoreCenter_RestoresAllSnapshotItemsAndUpdatesAuditState()
         {
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var boostEngine = new BoostEngine(snapshotEngine);
 
             // 1. Create and apply Boost

@@ -15,8 +15,12 @@ namespace Veloce.App
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
-        public MainWindow()
+        public MainWindow() : this(new MainViewModel()) { }
+
+        public MainWindow(MainViewModel viewModel)
         {
+            ArgumentNullException.ThrowIfNull(viewModel);
+            DataContext = viewModel;
             InitializeComponent();
             this.SourceInitialized += MainWindow_SourceInitialized;
             

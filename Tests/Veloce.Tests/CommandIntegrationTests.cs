@@ -12,12 +12,13 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class CommandIntegrationTests
+    public class CommandIntegrationTests : IsolatedTest
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task BoostCommand_ExecutesBackendOptimization_CreatesSnapshotAndVerifiesActiveState()
         {
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var boostEngine = new BoostEngine(snapshotEngine);
 
             var summary = await boostEngine.BoostAsync("TestCommandGame", "test_cmd.exe", PerformanceProfileType.Gaming);
@@ -32,7 +33,8 @@ namespace Veloce.Tests
             snapshotEngine.DeleteSnapshot(summary.Snapshot.Id);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task CleanerCommand_ScansAndComputesCleanableStorage()
         {
             var cleanerEngine = new CleanerEngine();
@@ -45,10 +47,11 @@ namespace Veloce.Tests
             Assert.True(totalBytes >= 0);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public void GameProfileCommand_AddsDeletesAndPersistsProfiles()
         {
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(StorageRoot);
             string testId = Guid.NewGuid().ToString("N");
             var profile = new GameProfile
             {
@@ -80,7 +83,8 @@ namespace Veloce.Tests
             Assert.Null(deleted);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public void SettingsCommand_SavesAndLoadsConfigurationAccurately()
         {
             var config = ConfigurationManager.Current;

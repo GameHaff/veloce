@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class LocalizationBindingTests
+    public class LocalizationBindingTests : IsolatedTest
     {
         [Fact]
         public void LocalizationManager_Indexer_IsReadOnly()
@@ -158,7 +158,7 @@ namespace Veloce.Tests
                     Veloce.App.App.IsSafeMode = true;
                     StartupXamlTests.EnsureTestAppResources();
 
-                    var mainWindow = new MainWindow();
+                    var mainWindow = new MainWindow(CreateViewModel());
                     var vm = mainWindow.DataContext as MainViewModel;
                     Assert.NotNull(vm);
 
@@ -194,7 +194,7 @@ namespace Veloce.Tests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            thread.Join(8000);
+            Assert.True(thread.Join(8000), "WPF render thread did not complete within 8 seconds.");
 
             if (ex != null)
             {

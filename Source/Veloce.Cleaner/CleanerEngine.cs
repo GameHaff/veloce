@@ -21,6 +21,12 @@ namespace Veloce.Cleaner
             _modules.Add(new RecycleBinCleaner());
         }
 
+        public CleanerEngine(IEnumerable<ICleanerModule> modules)
+        {
+            ArgumentNullException.ThrowIfNull(modules);
+            _modules.AddRange(modules);
+        }
+
         public async Task<List<CleanerCategoryResult>> ScanAllAsync()
         {
             Logger.Info("Scanning cleanable temporary storage...", "Cleaner");

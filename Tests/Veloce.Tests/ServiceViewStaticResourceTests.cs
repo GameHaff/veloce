@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class ServiceViewStaticResourceTests
+    public class ServiceViewStaticResourceTests : IsolatedTest
     {
         [Fact]
         public void InverseBoolConverter_InvertsCorrectly()
@@ -19,12 +19,12 @@ namespace Veloce.Tests
         }
     }
 
-    public class ServiceDrawerTests
+    public class ServiceDrawerTests : IsolatedTest
     {
         [Fact]
         public void OpenItemDrawer_WithServiceItem_PopulatesCorrectly()
         {
-            var vm = new MainViewModel();
+            var vm = CreateViewModel();
             var service = new WindowsServiceItem
             {
                 ServiceName = "WSearch",
@@ -46,21 +46,23 @@ namespace Veloce.Tests
         [Fact]
         public void OpenItemDrawer_WithNullItem_DoesNotCrash()
         {
-            var vm = new MainViewModel();
+            var vm = CreateViewModel();
             vm.OpenItemDrawer(null);
             Assert.False(vm.IsDrawerOpen);
         }
     }
 
-    public class ServiceErrorSuppressionTests
+    public class ServiceErrorSuppressionTests : IsolatedTest
     {
         [Fact]
         public async Task ServiceManager_GetAllServicesAsync_DoesNotThrow()
         {
-            var mgr = new ServiceManager();
+            var mgr = TestInventory.Services();
             var result = await mgr.GetAllServicesAsync();
             Assert.NotNull(result);
             Assert.NotEmpty(result);
+            Assert.Equal("RpcSs", Assert.Single(result).ServiceName);
+            Assert.True(result[0].IsProtected);
         }
     }
 }

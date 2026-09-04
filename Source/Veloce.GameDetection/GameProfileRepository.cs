@@ -10,16 +10,22 @@ namespace Veloce.GameDetection
 {
     public class GameProfileRepository
     {
-        private static readonly string StorageDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce");
-        private static readonly string StoragePath = Path.Combine(StorageDir, "games.json");
-        private static readonly string LegacyStoragePath = Path.Combine(StorageDir, "game_profiles.json");
+        private readonly string StorageDir;
+        private readonly string StoragePath;
+        private readonly string LegacyStoragePath;
 
         private readonly List<GameProfile> _profiles = new();
         private readonly object _lock = new();
 
-        public GameProfileRepository()
+        public GameProfileRepository() : this(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce")) { }
+
+        public GameProfileRepository(string storageDirectory)
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(storageDirectory);
+            StorageDir = Path.GetFullPath(storageDirectory);
+            StoragePath = Path.Combine(StorageDir, "games.json");
+            LegacyStoragePath = Path.Combine(StorageDir, "game_profiles.json");
             LoadProfiles();
         }
 

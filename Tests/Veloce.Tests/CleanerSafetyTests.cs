@@ -7,12 +7,12 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class CleanerSafetyTests
+    public class CleanerSafetyTests : IsolatedTest
     {
         [Fact]
         public async Task TempCleaner_ScansWithoutExceptions()
         {
-            var cleaner = new TempCleaner();
+            var cleaner = new TempCleaner(StorageRoot);
             var result = await cleaner.ScanAsync();
 
             Assert.NotNull(result);
@@ -24,7 +24,11 @@ namespace Veloce.Tests
         [Fact]
         public async Task CleanerEngine_AggregatesAllModules()
         {
-            var engine = new CleanerEngine();
+            var engine = new CleanerEngine(new ICleanerModule[]
+            {
+                new FakeCleanerModule("User Temp Files"), new FakeCleanerModule("Windows Temp"),
+                new FakeCleanerModule("Shader Cache"), new FakeCleanerModule("Recycle Bin")
+            });
             Assert.Equal(4, engine.Modules.Count);
 
             var scanResults = await engine.ScanAllAsync();

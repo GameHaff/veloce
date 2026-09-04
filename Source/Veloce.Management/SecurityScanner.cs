@@ -58,7 +58,7 @@ namespace Veloce.Management
             ("FGrid Service", "FGrid", "fgridsvc", @"C:\Program Files\FGrid", "unins000.exe", "Grid computing distribution service")
         };
 
-        public Task<List<DetectedSecurityModule>> ScanModulesAsync()
+        public virtual Task<List<DetectedSecurityModule>> ScanModulesAsync()
         {
             return Task.Run(() =>
             {

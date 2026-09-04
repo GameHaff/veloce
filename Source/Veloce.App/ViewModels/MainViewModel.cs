@@ -427,8 +427,15 @@ namespace Veloce.App.ViewModels
 
 public ICommand SwitchLanguageCommand { get; }
 
-        public MainViewModel()
+        public MainViewModel() : this(work => { _ = Task.Run(async () =>
         {
+            await Task.Delay(100);
+            await work();
+        }); }) { }
+
+        public MainViewModel(Action<Func<Task>> scheduleInitialization)
+        {
+            ArgumentNullException.ThrowIfNull(scheduleInitialization);
             // Register Cross-Thread Collection Synchronization
             BindingOperations.EnableCollectionSynchronization(Games, _gamesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredGames, _filteredGamesLock);
@@ -502,11 +509,7 @@ public ICommand SwitchLanguageCommand { get; }
             SwitchLanguageCommand = new RelayCommand(p => SwitchLanguage(p?.ToString() ?? "ko-KR"));
 
             // Launch non-blocking background initialization after UI First Paint
-            Task.Run(async () =>
-            {
-                await Task.Delay(100);
-                await InitializeAsync();
-            });
+            scheduleInitialization(InitializeAsync);
         }
 
         private async Task InitializeAsync()

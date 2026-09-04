@@ -33,6 +33,12 @@ namespace Veloce.GameDetection.Discovery
             };
         }
 
+        public GameDiscoveryEngine(IEnumerable<IGameScanner> scanners)
+        {
+            ArgumentNullException.ThrowIfNull(scanners);
+            _scanners = scanners.ToList();
+        }
+
         public async Task<List<GameProfile>> DiscoverAllGamesAsync(
             IProgress<DiscoveryProgress>? progress = null,
             CancellationToken ct = default)

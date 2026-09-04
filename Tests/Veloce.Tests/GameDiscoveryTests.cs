@@ -11,15 +11,20 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class GameDiscoveryTests
+    public class GameDiscoveryTests : IsolatedTest
     {
         [Fact]
         public async Task GameDiscoveryEngine_ExecutesAllScannersWithoutExceptions()
         {
-            var engine = new GameDiscoveryEngine();
+            string executable = Path.Combine(StorageRoot, "fixture.exe");
+            File.WriteAllText(executable, "fixture");
+            var scanner = new FakeGameScanner(executable);
+            var engine = new GameDiscoveryEngine(new IGameScanner[] { scanner });
             var discovered = await engine.DiscoverAllGamesAsync();
 
             Assert.NotNull(discovered);
+            Assert.Single(discovered);
+            Assert.Equal(1, scanner.ScanCalls);
             foreach (var game in discovered)
             {
                 Assert.False(string.IsNullOrEmpty(game.Name));
@@ -32,10 +37,13 @@ namespace Veloce.Tests
         [Fact]
         public void GameDiscoveryEngine_MergeDiscovered_PreservesManualProfilesAndUserPreferences()
         {
-            var engine = new GameDiscoveryEngine();
-            var repo = new GameProfileRepository();
+            string executable = Path.Combine(StorageRoot, "fixture.exe");
+            File.WriteAllText(executable, "fixture");
+            var scanner = new FakeGameScanner(executable);
+            var engine = new GameDiscoveryEngine(new IGameScanner[] { scanner });
+            var repo = new GameProfileRepository(StorageRoot);
 
-            string testPath = Path.Combine(Path.GetTempPath(), "Veloce_Discovery_MockGame.exe");
+            string testPath = Path.Combine(StorageRoot, "Veloce_Discovery_MockGame.exe");
             File.WriteAllText(testPath, "mock binary");
 
             try
@@ -90,7 +98,7 @@ namespace Veloce.Tests
         [Fact]
         public void GameProfile_IsExecutableFound_DynamicallyDetectsMissingFiles()
         {
-            string missingPath = @"C:\NonExistentDirectory\FakeGame_12345.exe";
+            string missingPath = Path.Combine(StorageRoot, "missing.exe");
             var profile = new GameProfile
             {
                 Name = "Missing Game",

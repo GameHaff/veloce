@@ -11,9 +11,10 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class GameDiscoveryLiveVerificationTests
+    public class GameDiscoveryLiveVerificationTests : IsolatedTest
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task LiveEnvironment_ScanEachLauncher_CollectMetrics()
         {
             var steamScanner = new SteamScanner();
@@ -38,7 +39,8 @@ namespace Veloce.Tests
             Assert.NotNull(eaGames);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task FalsePositiveFilter_ExcludesInstallersAndCrashHandlers()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "Veloce_FalsePositive_Test");
@@ -76,7 +78,8 @@ namespace Veloce.Tests
             }
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task ScanCancellation_AbortsGracefullyWithCancellationToken()
         {
             var engine = new GameDiscoveryEngine();
@@ -88,7 +91,8 @@ namespace Veloce.Tests
             Assert.Empty(discovered);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public void MissingExecutable_DetectsAndSupportsRecovery()
         {
             string tempExe = Path.Combine(Path.GetTempPath(), "Veloce_MissingTest.exe");

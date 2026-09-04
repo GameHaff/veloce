@@ -9,13 +9,14 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class ProcessPriorityIntegrationTests
+    public class ProcessPriorityIntegrationTests : IsolatedTest
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass()
         {
             var optimizer = new ProcessPriorityOptimizer();
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var currentProc = Process.GetCurrentProcess();
             currentProc.PriorityClass = ProcessPriorityClass.Normal;
 

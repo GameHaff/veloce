@@ -48,11 +48,15 @@ namespace Veloce.Management
     {
         private const string RunRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string DisabledRunKey = @"Software\Veloce\DisabledStartup";
-        private static readonly string DisabledFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "DisabledStartup");
+        private readonly string DisabledFolder;
 
-        public StartupManager()
+        public StartupManager() : this(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "DisabledStartup")) { }
+
+        public StartupManager(string disabledFolder)
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(disabledFolder);
+            DisabledFolder = Path.GetFullPath(disabledFolder);
             try
             {
                 if (!Directory.Exists(DisabledFolder))
@@ -63,7 +67,7 @@ namespace Veloce.Management
             catch { }
         }
 
-        public Task<List<StartupItem>> GetStartupItemsAsync()
+        public virtual Task<List<StartupItem>> GetStartupItemsAsync()
         {
             return Task.Run(() =>
             {

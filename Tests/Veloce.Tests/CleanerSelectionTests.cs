@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class CleanerSelectionTests
+    public class CleanerSelectionTests : IsolatedTest
     {
         [Fact]
         public void SelectSingleItem_CalculatesCorrectSize()
@@ -43,10 +43,16 @@ namespace Veloce.Tests
         [Fact]
         public async Task CleanOnlySelectedModules_LeavesUnselectedUntouched()
         {
-            var engine = new CleanerEngine();
+            var shader = new FakeCleanerModule("Shader Cache");
+            var temp = new FakeCleanerModule("User Temp Files");
+            var engine = new CleanerEngine(new ICleanerModule[] { shader, temp });
             // Clean only Shader Cache
             var summary = await engine.CleanSelectedAsync(new[] { "Shader Cache" });
             Assert.NotNull(summary);
+            Assert.Equal(1, shader.CleanCalls);
+            Assert.Equal(0, temp.CleanCalls);
+            Assert.Equal(2, summary.DeletedFiles);
+            Assert.Equal(20, summary.DeletedBytes);
         }
     }
 }

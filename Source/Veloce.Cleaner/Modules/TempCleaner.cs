@@ -7,6 +7,14 @@ namespace Veloce.Cleaner.Modules
 {
     public class TempCleaner : ICleanerModule
     {
+        private readonly string _directory;
+        public TempCleaner() : this(Path.GetTempPath()) { }
+        public TempCleaner(string directory)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+            _directory = Path.GetFullPath(directory);
+        }
+
         public string Name => "User Temp Files";
         public string Description => "Cleans temporary files and caches stored in user %TEMP% directory.";
 
@@ -16,7 +24,7 @@ namespace Veloce.Cleaner.Modules
             {
                 long bytes = 0;
                 int count = 0;
-                string tempDir = Path.GetTempPath();
+                string tempDir = _directory;
 
                 try
                 {
@@ -56,7 +64,7 @@ namespace Veloce.Cleaner.Modules
                 long deletedBytes = 0;
                 int deletedFiles = 0;
                 int failedFiles = 0;
-                string tempDir = Path.GetTempPath();
+                string tempDir = _directory;
 
                 if (Directory.Exists(tempDir))
                 {

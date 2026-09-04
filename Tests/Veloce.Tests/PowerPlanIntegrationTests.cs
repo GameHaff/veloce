@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 namespace Veloce.Tests
 {
-    public class PowerPlanIntegrationTests
+    public class PowerPlanIntegrationTests : IsolatedTest
     {
         private readonly ITestOutputHelper _output;
 
@@ -20,11 +20,12 @@ namespace Veloce.Tests
             _output = output;
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task PowerPlan_ApplyAndRestore_VerifiesActualSystemState()
         {
             var optimizer = new PowerPlanOptimizer();
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
 
             // Set initial scheme to Balanced
             Guid balanced = NativeMethods.GUID_TYPICAL_POWER_SAVINGS;

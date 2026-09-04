@@ -10,15 +10,16 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class GameLifecycleIntegrationTests
+    public class GameLifecycleIntegrationTests : IsolatedTest
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Trait("Category", "WindowsIntegration")]
+        [WindowsIntegrationFact("Opt-in Real System Mutation Test")]
         public async Task GameDetectionAndBoostLifecycle_ExecutesDeterministicStateTransitions()
         {
             var stateMachine = new VeloceStateMachine();
-            var snapshotEngine = new SnapshotEngine();
+            var snapshotEngine = new SnapshotEngine(SnapshotPath);
             var boostEngine = new BoostEngine(snapshotEngine);
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(StorageRoot);
 
             string testGameName = "LifecycleIntegrationTestGame";
             var currentProc = Process.GetCurrentProcess();

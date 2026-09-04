@@ -6,12 +6,12 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class GameProfileTests
+    public class GameProfileTests : IsolatedTest
     {
         [Fact]
         public void Repository_SeedsDefaultGamesAndMatchesProcessName()
         {
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(StorageRoot);
             var profiles = repo.GetAllProfiles();
             Assert.NotEmpty(profiles);
 
@@ -25,7 +25,7 @@ namespace Veloce.Tests
         [Fact]
         public void Repository_CanAddCustomGameProfile()
         {
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(StorageRoot);
             var custom = new GameProfile
             {
                 Name = "TestGameCustom",

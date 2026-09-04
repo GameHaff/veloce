@@ -11,6 +11,13 @@ namespace Veloce.Optimization.Optimizers
 {
     public class ProcessPriorityOptimizer : IOptimizer
     {
+        private readonly IProcessPriorityBackend _backend;
+        public ProcessPriorityOptimizer() : this(new WindowsProcessPriorityBackend()) { }
+        public ProcessPriorityOptimizer(IProcessPriorityBackend backend)
+        {
+            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        }
+
         public string Id => "ProcessPriority";
         public string Name => LocalizationManager.Instance["Opt_ProcessPriority"];
         public string Description => LocalizationManager.Instance["Opt_ProcessPriority_Desc"];
@@ -38,12 +45,12 @@ namespace Veloce.Optimization.Optimizers
             try
             {
                 uint beforePriorityClass = NativeMethods.NORMAL_PRIORITY_CLASS;
-                IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
+                IntPtr hProc = _backend.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
                 if (hProc != IntPtr.Zero)
                 {
                     try
                     {
-                        beforePriorityClass = NativeMethods.GetPriorityClass(hProc);
+                        beforePriorityClass = _backend.GetPriorityClass(hProc);
                         uint targetPriorityClass = profile switch
                         {
                             PerformanceProfileType.Aggressive => NativeMethods.HIGH_PRIORITY_CLASS,
@@ -55,8 +62,8 @@ namespace Veloce.Optimization.Optimizers
                         string beforeStr = PriorityToString(beforePriorityClass);
                         string targetStr = PriorityToString(targetPriorityClass);
 
-                        bool success = NativeMethods.SetPriorityClass(hProc, targetPriorityClass);
-                        uint afterPriority = NativeMethods.GetPriorityClass(hProc);
+                        bool success = _backend.SetPriorityClass(hProc, targetPriorityClass);
+                        uint afterPriority = _backend.GetPriorityClass(hProc);
                         string afterStr = PriorityToString(afterPriority);
 
                         string? execPath = null;
@@ -91,7 +98,7 @@ namespace Veloce.Optimization.Optimizers
                     }
                     finally
                     {
-                        NativeMethods.CloseHandle(hProc);
+                        _backend.CloseHandle(hProc);
                     }
                 }
                 else
@@ -139,13 +146,13 @@ namespace Veloce.Optimization.Optimizers
                 {
                     try
                     {
-                        var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
+                        using var targetProc = _backend.FindProcess(item.TargetProcessId.Value);
                         if (targetProc.HasExited)
                         {
                             return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Process has already exited naturally.", Duration = sw.Elapsed });
                         }
 
-                        var startTime = GetProcessStartTimeSafe(targetProc);
+                        var startTime = targetProc.StartTime;
                         if (startTime == null || item.TargetStartTime.Value != startTime.Value)
                         {
                             return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process start time mismatch.", Duration = sw.Elapsed });
@@ -154,7 +161,7 @@ namespace Veloce.Optimization.Optimizers
                         string? mainModulePath = null;
                         try
                         {
-                            mainModulePath = targetProc.MainModule?.FileName;
+                            mainModulePath = targetProc.ExecutablePath;
                         }
                         catch { }
 
@@ -164,18 +171,18 @@ namespace Veloce.Optimization.Optimizers
                         }
 
                         uint originalPriority = StringToPriority(item.BeforeValue);
-                        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
+                        IntPtr hProc = _backend.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
                         if (hProc != IntPtr.Zero)
                         {
                             try
                             {
-                                bool success = NativeMethods.SetPriorityClass(hProc, originalPriority);
+                                bool success = _backend.SetPriorityClass(hProc, originalPriority);
                                 if (!success)
                                 {
                                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to restore priority.", Duration = sw.Elapsed });
                                 }
                                 
-                                uint afterPriority = NativeMethods.GetPriorityClass(hProc);
+                                uint afterPriority = _backend.GetPriorityClass(hProc);
                                 if (afterPriority != originalPriority)
                                 {
                                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restored priority mismatch.", Duration = sw.Elapsed });
@@ -191,7 +198,7 @@ namespace Veloce.Optimization.Optimizers
                             }
                             finally
                             {
-                                NativeMethods.CloseHandle(hProc);
+                                _backend.CloseHandle(hProc);
                             }
                         }
                         else
