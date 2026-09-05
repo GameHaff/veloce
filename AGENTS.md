@@ -45,7 +45,7 @@ git status
 - restore는 optimizer 등록 순서에만 의존하지 말고 **실제로 수행한 변경의 역순**으로 처리한다. 부분 변경·검증 실패 항목도 변경 여부를 잃지 않아야 한다.
 - restore 이후 실제 시스템 값을 다시 확인한다. 복원할 수 없는 optimization을 자동 실행하거나 복원 가능하다고 표시하지 않는다.
 - persistence failure를 로그·결과·UI에서 숨기지 않는다. 메모리와 디스크 상태가 다르면 명시하고, Save 실패나 rollback 실패를 성공으로 표시하지 않는다.
-- `RecoveryRequired`를 임의로 false로 바꾸지 않는다. 필요한 restore 검증과 상태 저장에 성공한 경우에만 해제한다. 정상 active session, unrestored session, 비정상 종료, rollback failure, persistence failure를 구분한다.
+- `RecoveryRequired`를 임의로 false로 바꾸지 않는다. 필요한 시스템 restore 검증에 성공한 경우에만 해제한다. 복원은 성공했지만 상태 저장이 실패했다면 `IsRestored=true`, `RecoveryRequired=false`, `PersistenceFailed=true`를 독립적으로 보존하고 UI 완료로 표시하지 않는다. 정상 active session, unrestored session, 비정상 종료, rollback failure, persistence failure를 구분한다.
 - 프로세스를 PID만으로 식별하지 않는다. PID와 StartTime, executable identity/path를 확인하고 조회 실패나 PID 재사용에서 안전하게 중단한다.
 - Registry 값의 부재를 임의의 기본값으로 바꾸어 저장하지 않는다. 원래 값이 없었으면 복원 시 값 삭제가 필요할 수 있다. key/value kind와 대상 hive도 보존한다.
 

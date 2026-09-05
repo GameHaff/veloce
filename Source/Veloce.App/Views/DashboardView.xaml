@@ -28,6 +28,10 @@
                 </Grid>
             </Border>
 
+            <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="{Binding RecoveryStatusMessage, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <Button Content="복구 및 저장 재시도" Command="{Binding RecoverCrashSessionCommand}" IsEnabled="{Binding HasUnfinishedSessions}" HorizontalAlignment="Left" />
+            </StackPanel>
             <!-- 2. SYSTEM STATUS: 3 Big Metric Cards -->
             <TextBlock Text="{Binding Loc[Dash_LiveTelemetry], Mode=OneWay, FallbackValue='실시간 시스템 상태'}" 
                        Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,8" />

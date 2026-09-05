@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -219,6 +220,46 @@ namespace Veloce.Tests
                 var v = new SnapshotsView { DataContext = vm };
                 Assert.NotNull(v);
             });
+        }
+
+        [Fact]
+        public void SnapshotsView_RecoveryRowShowsIndependentFailureState()
+        {
+            RunInSta(() =>
+            {
+                var vm = CreateViewModel();
+                var record = new Veloce.Core.Models.SnapshotRecord
+                {
+                    GameName = "Recovery fixture", ProcessName = "fake.exe",
+                    IsRestored = true, IsActive = false, PersistenceFailed = true,
+                    RecoveryReasons = Veloce.Core.Models.RecoveryReason.PersistenceFailed
+                };
+                var row = new SnapshotStatusViewModel(record);
+                vm.SnapshotDetails.Add(row);
+                var view = new SnapshotsView { DataContext = vm };
+                view.Measure(new Size(1000, 800));
+                view.Arrange(new Rect(0, 0, 1000, 800));
+                view.UpdateLayout();
+                var texts = Descendants<TextBlock>(view).Select(t => t.Text).ToList();
+                Assert.Contains("Recovery fixture", texts);
+                Assert.Contains("fake.exe", texts);
+                Assert.Contains("시스템 복원됨", texts);
+                Assert.Contains("시스템 복구 필요: 아니요", texts);
+                Assert.Contains(row.PersistenceDisplay, texts);
+                Assert.Contains(row.ReasonDisplay, texts);
+                Assert.Contains(Descendants<Button>(view), b => ReferenceEquals(b.CommandParameter, record) &&
+                    ReferenceEquals(b.Command, vm.RestoreSnapshotCommand));
+            });
+        }
+
+        private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var nested in Descendants<T>(child)) yield return nested;
+            }
         }
 
         [Fact]

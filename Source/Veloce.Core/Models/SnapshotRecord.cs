@@ -23,6 +23,21 @@ namespace Veloce.Core.Models
         public bool IsMutated { get; set; } = false;
     }
 
+    [Flags]
+    public enum RecoveryReason
+    {
+        None = 0,
+        OwnerEnded = 1,
+        ApplyFailed = 2,
+        RollbackFailed = 4,
+        RestoreFailed = 8,
+        PersistenceFailed = 16,
+        MissingOptimizer = 32,
+        IncompleteMutationJournal = 64,
+        LegacyUnknown = 128,
+        OwnerUnknown = 256
+    }
+
     public class SnapshotRecord
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -36,5 +51,10 @@ namespace Veloce.Core.Models
         public bool IsActive { get; set; } = true;
         public bool RecoveryRequired { get; set; } = false;
         public bool IsPersisted { get; set; } = false;
+        public RecoveryReason RecoveryReasons { get; set; }
+        public bool PersistenceFailed { get; set; }
+        public int? OwnerProcessId { get; set; }
+        public DateTime? OwnerStartTimeUtc { get; set; }
+        public string? OwnerExecutablePath { get; set; }
     }
 }

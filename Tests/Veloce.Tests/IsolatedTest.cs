@@ -13,23 +13,27 @@ public abstract class IsolatedTest : IDisposable
     private readonly TestDirectory _directory = new();
     private readonly ConfigurationStore _previousConfig;
     private readonly Action<LogEntry> _previousSink;
+    private readonly bool _previousSafeMode;
     protected string StorageRoot => _directory.Path;
     protected string SnapshotPath => System.IO.Path.Combine(StorageRoot, "Snapshots");
     protected ConcurrentQueue<LogEntry> CapturedLogs { get; } = new();
 
     protected IsolatedTest()
     {
+        _previousSafeMode = Veloce.App.App.IsSafeMode;
+        Veloce.App.App.IsSafeMode = false;
         _previousSink = Logger.ExchangeSink(CapturedLogs.Enqueue);
         _previousConfig = ConfigurationManager.ExchangeStore(
             new ConfigurationStore(System.IO.Path.Combine(StorageRoot, "config.json")));
     }
 
-    protected static MainViewModel CreateViewModel() => new(_ => { });
+    protected static MainViewModel CreateViewModel() => new(_ => { }, dispatch: action => action());
 
     public void Dispose()
     {
         ConfigurationManager.ExchangeStore(_previousConfig);
         Logger.ExchangeSink(_previousSink);
+        Veloce.App.App.IsSafeMode = _previousSafeMode;
         _directory.Dispose();
     }
 }

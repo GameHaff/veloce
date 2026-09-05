@@ -160,6 +160,23 @@ namespace Veloce.Tests
         }
 
         [Fact]
+        public async Task FinalPersistenceFailure_RemainsIndependentFromRecoveryRequirement()
+        {
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => call != 4 };
+            var resource = New("A");
+            var summary = await new BoostEngine(store, new[] { resource }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+
+            Assert.Equal("B", resource.CurrentValue);
+            Assert.True(summary.PersistenceFailed);
+            Assert.False(summary.IsSuccessful);
+            Assert.True(summary.Snapshot!.IsActive);
+            Assert.False(summary.Snapshot.IsRestored);
+            Assert.False(summary.Snapshot.RecoveryRequired);
+            Assert.True(summary.Snapshot.PersistenceFailed);
+            Assert.Equal(RecoveryReason.PersistenceFailed, summary.Snapshot.RecoveryReasons);
+        }
+
+        [Fact]
         public async Task RollbackFailure_SetsRecoveryRequired()
         {
             var a = New("A"); a.SucceedOnRestore = false;
@@ -176,7 +193,9 @@ namespace Veloce.Tests
             var a = New("A"); var b = New("B"); b.SucceedOnApply = false;
             var summary = await new BoostEngine(store, new IOptimizer[] { a, b }).BoostAsync("T", "t", PerformanceProfileType.Safe);
             Assert.Equal("A", a.CurrentValue);
-            Assert.True(summary.PersistenceFailed); Assert.True(summary.Snapshot!.IsRestored); Assert.True(summary.Snapshot.RecoveryRequired);
+            Assert.True(summary.PersistenceFailed); Assert.True(summary.Snapshot!.IsRestored); Assert.False(summary.Snapshot.RecoveryRequired);
+            Assert.True(summary.Snapshot.PersistenceFailed);
+            Assert.Equal(RecoveryReason.PersistenceFailed, summary.Snapshot.RecoveryReasons);
             Assert.False(summary.IsSuccessful);
         }
 

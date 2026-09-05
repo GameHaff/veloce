@@ -25,7 +25,7 @@ public class SnapshotIsolationTests : IsolatedTest
         Assert.Equal(Path.GetFullPath(SnapshotPath), store.StorageDirectory);
         Assert.True(File.Exists(Path.Combine(SnapshotPath, summary.Snapshot.Id + ".json")));
         var reopened = new SnapshotEngine(SnapshotPath);
-        var recovery = new CrashRecoveryEngine(reopened);
+        var recovery = new CrashRecoveryEngine(reopened, _ => SessionOwnerState.Ended); // Simulate the owner ending before reopen.
         Assert.True(recovery.HasUnfinishedSessions(out var sessions));
         var saved = Assert.Single(sessions);
         Assert.Equal(summary.Snapshot.Id, saved.Id);

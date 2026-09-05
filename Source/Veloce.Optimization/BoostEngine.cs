@@ -68,7 +68,7 @@ namespace Veloce.Optimization
 
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
             summary.Snapshot = snapshot;
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            if (!Persist(snapshot))
             {
                 summary.PersistenceFailed = true; summary.FailedCount++;
                 snapshot.IsActive = false; snapshot.IsRestored = true;
@@ -111,7 +111,7 @@ namespace Veloce.Optimization
                     return summary;
                 }
 
-                if (!_snapshotEngine.SaveSnapshot(snapshot))
+                if (!Persist(snapshot))
                 {
                     summary.PersistenceFailed = true;
                     AddResult(summary, Failed(optimizer.Name, "BeforeValue persistence failed; mutation was not attempted"));
@@ -129,7 +129,7 @@ namespace Veloce.Optimization
                     result = Failed(optimizer.Name, "Optimizer reported success without recording the mutation");
                 AddResult(summary, result);
 
-                if (!_snapshotEngine.SaveSnapshot(snapshot))
+                if (!Persist(snapshot))
                 {
                     summary.PersistenceFailed = true;
                     Logger.Error($"Post-mutation persistence failed after {optimizer.Name}; rolling back applied changes.", "BoostEngine");
@@ -144,10 +144,9 @@ namespace Veloce.Optimization
                 }
             }
 
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            if (!Persist(snapshot))
             {
                 summary.PersistenceFailed = true;
-                snapshot.RecoveryRequired = true;
                 Logger.Error("Final snapshot persistence failed; last durable per-optimizer state remains on disk.", "BoostEngine");
             }
             Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
@@ -157,15 +156,26 @@ namespace Veloce.Optimization
         public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
         {
             ArgumentNullException.ThrowIfNull(snapshot);
+            if (snapshot.IsRestored && !snapshot.RecoveryRequired)
+                return Persist(snapshot); // Retry only the failed save; never repeat a verified system restore.
             var mutated = snapshot.Items.Where(i => i.IsMutated || i.MutationMayHaveOccurred).ToList();
             var order = new List<IOptimizer>();
-            bool allTargetsResolved = true;
+            bool allTargetsResolved = !(snapshot.RecoveryReasons.HasFlag(RecoveryReason.LegacyUnknown) &&
+                (mutated.Count == 0 || snapshot.RecoveryReasons.HasFlag(RecoveryReason.IncompleteMutationJournal)));
+            if (!allTargetsResolved) snapshot.RecoveryReasons |= RecoveryReason.IncompleteMutationJournal;
             foreach (var item in mutated)
             {
+                if (!item.IsRestorable || !item.BeforeValueCaptured)
+                {
+                    allTargetsResolved = false;
+                    snapshot.RecoveryReasons |= RecoveryReason.IncompleteMutationJournal;
+                    continue;
+                }
                 var optimizer = _optimizers.FirstOrDefault(o => string.Equals(o.Id, item.Category, StringComparison.Ordinal));
                 if (optimizer == null)
                 {
                     allTargetsResolved = false;
+                    snapshot.RecoveryReasons |= RecoveryReason.MissingOptimizer;
                     Logger.Error($"No optimizer is registered to restore snapshot category '{item.Category}'.", "BoostEngine");
                 }
                 else if (!order.Contains(optimizer)) order.Add(optimizer);
@@ -177,11 +187,12 @@ namespace Veloce.Optimization
 
         private async Task RollbackAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, BoostSummary summary)
         {
-            var outcome = await RestoreInReverseAsync(snapshot, applied);
+            if (summary.FailedCount > 0) snapshot.RecoveryReasons |= RecoveryReason.ApplyFailed;
+            var outcome = await RestoreInReverseAsync(snapshot, applied, failureReason: RecoveryReason.RollbackFailed);
             if (!outcome.PersistenceSucceeded) summary.PersistenceFailed = true;
         }
 
-        private async Task<(bool SystemRestored, bool PersistenceSucceeded)> RestoreInReverseAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, bool allTargetsResolved = true)
+        private async Task<(bool SystemRestored, bool PersistenceSucceeded)> RestoreInReverseAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, bool allTargetsResolved = true, RecoveryReason failureReason = RecoveryReason.RestoreFailed)
         {
             bool restored = allTargetsResolved;
             foreach (var optimizer in applied.Reverse())
@@ -193,17 +204,31 @@ namespace Veloce.Optimization
                 }
                 catch (Exception ex) { restored = false; Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine"); }
             }
+            if (restored) snapshot.RecoveryReasons = RecoveryReason.None;
+            else snapshot.RecoveryReasons |= failureReason;
             snapshot.IsRestored = restored;
             snapshot.RestoredAt = restored ? DateTime.UtcNow : null;
             snapshot.IsActive = !restored;
             snapshot.RecoveryRequired = !restored;
-            bool persisted = _snapshotEngine.SaveSnapshot(snapshot);
+            bool persisted = Persist(snapshot);
             if (!persisted)
             {
-                snapshot.RecoveryRequired = true;
                 Logger.Error("Failed to persist restore/recovery state; in-memory recovery state retained.", "BoostEngine");
             }
             return (restored, persisted);
+        }
+
+        private bool Persist(SnapshotRecord snapshot)
+        {
+            snapshot.PersistenceFailed = false;
+            snapshot.RecoveryReasons &= ~RecoveryReason.PersistenceFailed;
+            if (_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                _snapshotEngine.ForgetPersistenceFailure(snapshot.Id);
+                return true;
+            }
+            _snapshotEngine.RememberPersistenceFailure(snapshot);
+            return false;
         }
 
         private static void AddResult(BoostSummary summary, OptimizationResult result)

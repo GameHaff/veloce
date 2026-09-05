@@ -18,7 +18,7 @@
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding Snapshots}">
+            <ItemsControl ItemsSource="{Binding SnapshotDetails}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
@@ -37,6 +37,12 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8" />
 
+                                    <TextBlock Text="{Binding ProcessName, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding StateDisplay, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding RecoveryDisplay, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding ReasonDisplay, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding PersistenceDisplay, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <Expander Header="세부 상태 확인" Foreground="{DynamicResource TextPrimaryBrush}">
                                     <ItemsControl ItemsSource="{Binding Items}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -46,11 +52,12 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    </Expander>
                                 </StackPanel>
 
-                                <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreBtn], Mode=OneWay, FallbackValue='ROLLBACK'}" 
+                                <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="복구 / 저장 재시도"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSnapshotCommand}" 
-                                        CommandParameter="{Binding}" Height="32" Padding="14,0" VerticalAlignment="Top" />
+                                        CommandParameter="{Binding Record}" Height="32" Padding="14,0" VerticalAlignment="Top" />
                             </Grid>
                         </Border>
                     </DataTemplate>

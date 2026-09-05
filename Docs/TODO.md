@@ -4,7 +4,43 @@
 
 최초 변경은 개발 규칙과 감사 문서 작성이었다. 아래 감사 근거는 당시 상태이며, 후속 해결 여부는 바로 아래 현재 상태와 각 항목의 상태 표시를 따른다. 코드로 확인한 사실, 영향에 대한 추론, 아직 수행하지 않은 검증을 구분한다. 사용자 production snapshot을 열거나 삭제해서 테스트하지 않는다.
 
-## Durable mutation transaction 구현 및 검증 — 2026-09-05 (현재 상태)
+## Recovery 상태와 lifecycle 실패 전파 — 2026-09-05 (최신 상태)
+
+시작 HEAD: `5d2f08fd833bf635e2e269b8b7b31b53c909186a`, branch: `codex/safe-git-workflow`. 이 절이 아래 이전 감사/검증 기록보다 우선한다.
+
+### 완료한 구현과 결정
+
+- **P1-06의 상태 분류와 UI 실패 전파 구현:** SnapshotRecord에 additive `RecoveryReasons` flags, `PersistenceFailed`, owner PID/StartTime UTC/executable path를 추가했다. 기존 필드, durable token, BeforeValue 저장 순서, 실제 mutation stack 역순 rollback은 유지한다.
+- `RecoveryRequired`는 미해결 시스템 복원을, `PersistenceFailed`는 마지막 저장 실패를 나타낸다. rollback/restore 검증 성공 후 저장만 실패하면 IsRestored=true, IsActive=false, RecoveryRequired=false, PersistenceFailed=true다. UI는 완료/Idle로 전환하지 않으며 재시도는 저장만 수행한다. 복원 자체도 실패하면 두 failure를 함께 유지한다. BoostSummary.PersistenceFailed는 해당 실행 중 발생한 저장 실패도 계속 보고한다.
+- 원인은 적용 실패, rollback 실패, restore 실패, 저장 실패, optimizer 누락, 불완전 journal, owner 종료/조회 불가, legacy 원인 미확인으로 구분한다. 성공한 시스템 복원은 해결된 reason을 지우고 저장 실패는 별도로 다시 기록한다. 누락 optimizer와 BeforeValue/복원 정보가 없는 journal은 성공 처리하지 않는다.
+- startup은 owner PID + StartTime + executable path를 확인한다. 살아 있는 동일 owner의 정상 active 기록은 recovery 대상이 아니다. owner 종료는 **미복원 상태로 소유 프로세스 종료**이지 확정 crash가 아니다. 접근 실패는 조회 불가, 새 필드 없는 legacy는 원인 미확인이다. 조회 과정에서 원본 JSON을 자동 migration/save하지 않는다.
+- `SnapshotEngine.GetAllSnapshots`는 현재 instance의 저장 실패 메모리를 같은 ID의 오래된 disk record 위에 반영한다. GetSnapshot은 durable disk 조회 의미를 유지한다. 디스크 쓰기 자체가 실패하므로 새 failure를 재시작 후에도 반드시 저장할 수 있다고 보장하지 않는다.
+- MainViewModel의 자동/수동 Boost, 게임 종료 Restore, 개별 snapshot/전체/복구 command는 Task 결과를 확인하는 공통 경로를 사용한다. VM 내부 gate로 transaction을 직렬화한다. 실패 시 Error/RecoveryRequired 및 오류 안내를 유지한다. optimizer 단위 복구 버튼도 관련 snapshot 전체를 복원하여 다른 item을 잘못 완료 처리하지 않는다.
+- SnapshotsView는 게임/프로세스/생성 시각/현재 상태/복구 필요/한국어 reason/저장 실패와 상세 item을 표시한다. Dashboard에서 확인 필요 세션 수와 복구·저장 재시도를 안내한다. 미복원 snapshot dismiss는 거절한다.
+- 모든 복구 후보를 최신 순으로 표시/처리한다. 같은 이름의 최신 한 건만 골라 오래된 실패를 숨기지 않는다. 이미 정상 복원된 기록은 복구 후보에서 제외한다. 관련 없는 정상 active session이 남으면 정상 Idle 대신 active 상태를 유지한다.
+- AGENTS.md는 시스템 복원과 저장 성공을 독립적으로 표현한다는 사용자 요구에 맞춰 해당 문장만 정정했다.
+
+### 검증 상태
+
+| 검증 | 결과 |
+| --- | --- |
+| `dotnet restore Veloce.sln` | exit 0 |
+| `dotnet build Veloce.sln -c Release --no-restore` | exit 0, 오류 0; 전체 재컴파일 기존 경고 17, 마지막 증분 build 기존 경고 3 |
+| `dotnet test Tests/Veloce.Tests -c Release --no-build` | exit 0, **총 146 / Passed 132 / Failed 0 / Skipped 14** |
+| baseline 대비 | 총 125 → 146, recovery/lifecycle/WPF 회귀 case 21개 추가, 새 Skip 0 |
+
+추가 회귀: restored 제외, live/ended/unknown/부분 identity owner 및 PID reuse, legacy JSON 보존, rollback reason reload, rollback+save failure, missing optimizer core/UI, 자동 Boost/Restore 실패, 복원 성공+저장 실패 재시도, startup 성공/실패, 여러 snapshot, legacy 빈 journal/BeforeValue 누락, 실제 WPF 복구 행의 독립 상태 및 command binding. fixture storage/fake optimizer를 사용했으며 `VELOCE_WINDOWS_INTEGRATION` opt-in이 없는 기본 suite만 실행했다. production LocalAppData, Registry, Power Plan, BCD 등 native Windows mutation은 실행하지 않았다.
+
+첫 전체 실행은 WPF fixture가 남긴 SafeMode와 종료된 Dispatcher 때문에 recovery 테스트 7개가 순서 의존적으로 실패했다. IsolatedTest가 SafeMode를 복구하고 ViewModel의 UI dispatch를 명시적으로 주입하도록 고쳤다. 이후 추가 owner test fixture의 저장 누락 1건도 수정했으며, assertion/제품 실패를 숨기지 않고 위 최종 전체 결과로 재검증했다.
+
+### 남은 제한과 다음 작업
+
+- schema version/migration/quarantine, 손상/미래 버전 record의 엄격한 유효성 검증은 P2-01 미완료다. 기록되지 않은 과거 mutation의 BeforeValue를 추측하지 않는다. 일부 기존 optimizer의 Skipped 반환은 이미 baseline/프로세스 종료와 잘못된 입력을 함께 표현하므로 더 명시적인 restore 결과 계약과 VM 검증이 필요하다.
+- 여러 snapshot의 최신순 처리는 동일 resource의 겹친 journal을 해결하는 전역 transaction이 아니다. 최신 복원이 실패한 뒤 오래된 snapshot도 적용될 수 있다. 같은 optimizer 다회/다중 item, 프로세스 간 동시 쓰기/복구 ownership arbitration은 미구현이다. P1-04/P2-01 후속 범위다.
+- owner 종료와 crash를 확정 구분하는 clean-shutdown marker는 없으며, 정확히 확인할 수 없는 원인을 UI에서 단정하지 않는다. singleton IPC(P1-05)와 앱 종료 시 cancel/await/dispose(P2-02)는 구현하지 않았다.
+- 실제 Windows VM에서 권한/단일 파일 배포/강제 종료 후 복구(P1-07), installer/release packaging은 실행·구현하지 않았다.
+
+## Durable mutation transaction 구현 및 검증 — 2026-09-05 (이전 완료 기록)
 
 작업 시작 HEAD는 `cbe68fe1bd67a6817f74db4615e32585087556b1`이다. **P1-03의 제품 transaction 핵심과 P1-04의 현재 production optimizer 1회 실행 경로를 해결했다.** 아래 최초 감사의 줄 번호와 구현 설명은 당시 코드에 대한 기록이며 이 절의 상태가 우선한다.
 
@@ -222,7 +258,7 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 - [x] 자동 Boost와 수동 단일 Apply/Restore가 같은 transaction 경로를 사용한다.
 - [x] mutation 전 durable record, post-mutation 저장 실패, rollback 저장 실패와 crash용 intent reload를 fault injection으로 검증한다. 실제 프로세스 crash는 P1-07에서 검증한다.
 - [x] 초기·중간·최종·rollback 저장 실패를 summary와 수동 UI에 전파한다.
-- [ ] 자동 game lifecycle UI가 summary/restore 실패 후 성공 상태로 전환되는 문제는 P1-06에서 해결한다.
+- [x] 자동 game lifecycle summary/restore 실패 전파는 최신 P1-06 구현으로 해결했다.
 
 ### P1-04. 부분 변경, restore 순서, Registry baseline 손실 — 현재 production 1회 실행 경로 해결
 
@@ -251,6 +287,8 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 
 ### P1-06. Crash Recovery 상태 판정과 UI 성공 표시
 
+**현재:** 아래는 최초 감사 근거다. 최신 상태/owner/reason/UI 구현은 문서 상단을 따른다. 실제 VM 검증은 P1-07에 남는다.
+
 `SnapshotEngine.GetActiveUnrestoredSnapshots`(:176)는 `IsActive && !IsRestored`만 검사한다. `CrashRecoveryEngine.HasUnfinishedSessions`는 이를 이전 실행의 unfinished session으로 로그하며, MainViewModel 초기화(:550)는 하나라도 있으면 RecoveryRequired 상태로 전환한다. session owner/process lifetime/schema/recovery reason을 사용하지 않는다.
 
 SnapshotRecord는 GameName, ProcessName, CreatedAt, IsActive, IsRestored, RecoveryRequired, IsPersisted를 가진다. BoostSummary에는 PersistenceFailed가 있고 BoostEngine의 rollback/저장 실패 처리도 일부 존재한다. 그러나 정상 active session, 이전 unrestored session, 실제 crash, rollback failure, persistence failure가 조회 모델에서 구분되지 않는다. `BoostEngineFailureTests.TestD`는 메모리의 RecoveryRequired=true가 저장 실패 때문에 디스크에는 false로 남는 경우를 이미 검증한다.
@@ -259,10 +297,10 @@ SnapshotRecord는 GameName, ProcessName, CreatedAt, IsActive, IsRestored, Recove
 
 SnapshotsView에는 GameName·CreatedAt·항목 값·restore 버튼이 이미 있다. ProcessName·RecoveryRequired·recovery reason 표시와 복원 실패에 맞는 action 상태는 부족하다.
 
-- [ ] 상태 및 reason, owner session/process identity, 마지막 persistence 결과를 모델링하고 정상 live session을 crash로 판정하지 않게 한다.
-- [ ] disk/memory 불일치 시 안전하게 안내하고 실패를 성공 배너/로그로 덮지 않는다.
-- [ ] 기존 GameName/CreatedAt/restore action을 보존하고 ProcessName, RecoveryRequired, reason, 복원 가능 여부/실패 이유를 추가한다.
-- [ ] recovery dismiss의 확인·감사·저장 실패 정책을 정의한다. IsActive=false만으로 미복원 위험을 숨기지 않는다.
+- [x] 상태 및 reason, owner session/process identity, 마지막 persistence 결과를 모델링하고 정상 live session을 crash로 판정하지 않게 한다.
+- [x] disk/memory 불일치 시 안전하게 안내하고 실패를 성공 배너/로그로 덮지 않는다.
+- [x] 기존 GameName/CreatedAt/restore action을 보존하고 ProcessName, RecoveryRequired, reason, 복원 가능 여부/실패 이유를 추가한다.
+- [ ] unresolved snapshot dismiss는 거부하고 저장 반환값을 확인하도록 했지만, 향후 dismiss UI를 추가한다면 사용자 확인·감사 로그 정책을 별도로 정의한다. IsActive=false만으로 미복원 위험을 숨기지 않는다.
 
 ### P1-07. 실제 Crash / Restart Recovery 수동 검증 — 미실행 release gate
 
@@ -297,9 +335,11 @@ SnapshotRecord에 SchemaVersion이 없다. `SnapshotEngine.MigrateLegacySnapshot
 
 - [ ] versioned schema와 단계별 migration, forward-version 거부, immutable 원본 보존 및 손상 파일 격리 도입.
 - [ ] path traversal/absolute ID 거부, 프로세스 간 저장 충돌 및 atomic replace 회복 검증.
-- [ ] legacy process identity 부족을 임의 PID 복원으로 우회하지 않고 복원 불가 reason을 보존.
+- [x] legacy process identity 부족을 임의 PID 복원으로 우회하지 않고 LegacyUnknown/IncompleteMutationJournal reason을 보존한다. 전체 schema 검증은 위 미완료 항목이다.
 
 ### P2-02. async lifecycle, cancellation, IDisposable 소유권
+
+현재 Boost/Restore 경로는 Task + VM gate로 직렬화하고 실패를 전파한다. 아래 최초 감사의 background task 전체 수명·취소·dispose 문제는 여전히 남아 있다.
 
 MainViewModel의 OnGameStarted/OnGameExited는 async void이며 catch는 있지만 동시에 실행되는 start/exit의 순서·취소를 통제하지 않는다. RelayCommand는 Action을 받으므로 async lambda도 await 가능한 command 계약이 아니다. 초기화(:505), preload(:577), 저장 알림(:1438)의 Task.Run을 추적하지 않는다.
 
@@ -396,11 +436,11 @@ BoostEngineFailureTests.cs에는 UTF-8로 해석되지 않는 주석 바이트�
 
 ## 다음 개발 작업 TOP 5
 
-1. P1-06/P2-01: recovery reason/schema와 자동 lifecycle UI의 persistence/restore 실패 전파.
-2. P1-05: single-instance IPC와 hidden/minimized 기존 창 활성화.
-3. P1-04/P2-01: 동일 optimizer 다회·다중 item journal과 versioned backward-compatible schema.
-4. P1-07: 별도 Windows VM의 baseline/cleanup harness 보강 후 실제 Boost → crash → restart → restore를 배포 형태별 검증.
-5. P2-02/P2-03/P2-04: production background task·preload 취소·Process/PowerShell 수명과 오류 처리 보강. Config/Logger singleton의 병렬 테스트 제약도 후속 instance DI로 줄인다.
+1. P1-04/P2-01: 겹치는 snapshot/resource 복원 충돌과 동일 optimizer 다회·다중 item journal 계약.
+2. P1-05: single-instance IPC와 hidden/minimized 기존 창 활성화, live owner 동시 복구 방지.
+3. P2-01: versioned schema, legacy/손상 record 검증, 안전한 restore 결과 계약 및 파일 경로 방어.
+4. P1-07: 별도 disposable Windows VM에서 실제 Boost → crash → restart → restore 검증.
+5. P2-02/P2-03/P2-04: background task 종료 대기·취소·dispose, Process/PowerShell 수명과 오류 처리.
 
 ## 최초 문서 감사의 검증 기록 (격리 구현 전 기록)
 

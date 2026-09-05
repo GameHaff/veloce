@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
+using Veloce.Core.Recovery;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -13,6 +15,17 @@ namespace Veloce.Core.Snapshot
         public string StorageDirectory { get; }
 
         private static readonly object FileLock = new();
+        private readonly ConcurrentDictionary<string, SnapshotRecord> _unsaved = new();
+
+        public void RememberPersistenceFailure(SnapshotRecord snapshot)
+        {
+            snapshot.IsPersisted = false;
+            snapshot.PersistenceFailed = true;
+            snapshot.RecoveryReasons |= RecoveryReason.PersistenceFailed;
+            _unsaved[snapshot.Id] = snapshot;
+        }
+
+        public void ForgetPersistenceFailure(string id) => _unsaved.TryRemove(id, out _);
 
         public SnapshotEngine() : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Snapshots"))
@@ -49,6 +62,7 @@ namespace Veloce.Core.Snapshot
                 IsRestored = false
             };
 
+            SessionOwner.Capture(snapshot);
             Logger.Info($"Created new snapshot [{snapshot.Id}] for game '{gameName}' ({profileType})", "SnapshotEngine");
             return snapshot;
         }
@@ -60,6 +74,8 @@ namespace Veloce.Core.Snapshot
                 string filePath = Path.Combine(StorageDirectory, $"{snapshot.Id}.json");
                 string tempPath = filePath + ".tmp";
                 
+                snapshot.PersistenceFailed = false;
+                snapshot.RecoveryReasons &= ~RecoveryReason.PersistenceFailed;
                 string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
                 
                 lock (FileLock)
@@ -74,12 +90,13 @@ namespace Veloce.Core.Snapshot
                 }
                 
                 snapshot.IsPersisted = true;
+                ForgetPersistenceFailure(snapshot.Id);
                 Logger.Info($"Snapshot [{snapshot.Id}] persisted to disk ({snapshot.Items.Count} items)", "SnapshotEngine");
                 return true;
             }
             catch (Exception ex)
             {
-                snapshot.IsPersisted = false;
+                RememberPersistenceFailure(snapshot);
                 Logger.Error($"Failed to save snapshot [{snapshot.Id}]: {ex.Message}", "SnapshotEngine");
                 return false;
             }
@@ -91,29 +108,11 @@ namespace Veloce.Core.Snapshot
             
             snap.IsPersisted = true;
 
-            bool isLegacy = false;
-            bool isSafeToMigrate = true;
-            foreach (var item in snap.Items)
+            if (!snap.IsRestored && snap.Items.Any(i => i.Category == "ProcessPriority" &&
+                (i.TargetProcessId == null || i.TargetStartTime == null || string.IsNullOrWhiteSpace(i.TargetExecutablePath))))
             {
-                if (item.Category == "ProcessPriority" && item.TargetProcessId == null)
-                {
-                    isLegacy = true;
-                    isSafeToMigrate = false;
-                }
-            }
-
-            if (isLegacy)
-            {
-                if (!isSafeToMigrate && !snap.IsRestored)
-                {
-                    snap.RecoveryRequired = true;
-                    Logger.Warning($"Loaded unrecoverable legacy v1.0.8 snapshot [{snap.Id}]. Marked for safe recovery without modifying disk record.", "SnapshotEngine");
-                }
-                else if (isSafeToMigrate)
-                {
-                    Logger.Info($"Safely migrating legacy snapshot [{snap.Id}] to v1.0.9 format.", "SnapshotEngine");
-                    SaveSnapshot(snap);
-                }
+                snap.RecoveryRequired = true;
+                snap.RecoveryReasons |= RecoveryReason.LegacyUnknown | RecoveryReason.IncompleteMutationJournal;
             }
 
             return snap;
@@ -175,6 +174,12 @@ namespace Veloce.Core.Snapshot
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
 
+            // Keep the actual in-memory restore outcome visible when disk still contains old state.
+            foreach (var pending in _unsaved.Values)
+            {
+                list.RemoveAll(s => s.Id == pending.Id);
+                list.Add(pending);
+            }
             return list.OrderByDescending(s => s.CreatedAt).ToList();
         }
 
