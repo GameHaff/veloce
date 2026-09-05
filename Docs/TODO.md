@@ -8,10 +8,10 @@
 
 작업 시작 HEAD: `c188b39aa182a3a840d44aca43d526ba45d1eeae` (`fix: make single-instance shutdown nonblocking`). 이 절은 장시간 안정성 작업의 재개 지점이다.
 
-- **Checkpoint 1 — COMPLETE (커밋 대기):** Prepare 단계에서 SnapshotItem에 deterministic resource identity를 기록하고 durable 저장한다. 더 최신 active snapshot이 같은 resource를 보유하면 오래된 restore를 `SupersededResource` reason으로 차단한다. 최신 snapshot이 먼저 복원된 뒤에만 이전 snapshot을 복원할 수 있다. item-level restore 계약을 구현한 optimizer는 반복 item을 실제 기록 역순으로 받으며, 계약 없는 중복 item은 복원 없이 `IncompleteMutationJournal`로 차단한다. identity 없는 legacy record는 추측 복원하지 않는다.
-- **Checkpoint 1 검증:** Release build 성공. 전체 기본 suite `165 total / 151 passed / 0 failed / 14 skipped`; 새 Skip 0. `SnapshotArbitrationTests` 6개를 추가했다. fake/temp snapshot storage만 사용했으며 실제 Windows mutation은 실행하지 않았다.
+- **Checkpoint 1 — COMPLETE:**** Prepare 단계에서 SnapshotItem에 deterministic resource identity를 기록하고 durable 저장한다. 더 최신 active snapshot이 같은 resource를 보유하면 오래된 restore를 `SupersededResource` reason으로 차단한다. 최신 snapshot이 먼저 복원된 뒤에만 이전 snapshot을 복원할 수 있다. item-level restore 계약을 구현한 optimizer는 반복 item을 실제 기록 역순으로 받으며, 계약 없는 중복 item은 복원 없이 `IncompleteMutationJournal`로 차단한다. identity 없는 legacy record는 추측 복원하지 않는다.
+- **Checkpoint 1 commit:** `771befc fix: arbitrate overlapping snapshot restores` (origin push 완료).`r`n- **Checkpoint 1 검증:** Release build 성공. 전체 기본 suite `165 total / 151 passed / 0 failed / 14 skipped`; 새 Skip 0. `SnapshotArbitrationTests` 6개를 추가했다. fake/temp snapshot storage만 사용했으며 실제 Windows mutation은 실행하지 않았다.
 - **다음 시작 checkpoint:** Checkpoint 2 — versioned schema, migration, corrupt/future record quarantine 및 storage filename validation.
-- **미커밋 변경:** Checkpoint 1 source/test/docs만 있으며, 검증 및 diff 검토 후 explicit stage로 checkpoint commit/push 한다. standalone publish/smoke test는 모든 checkpoint 완료 후 최종 HEAD에서 한 번 수행한다.
+- **현재 working tree:** clean. standalone publish/smoke test는 모든 checkpoint 완료 후 최종 HEAD에서 한 번 수행한다.
 
 ## Recovery 상태와 lifecycle 실패 전파 — 2026-09-05 (최신 상태)
 
