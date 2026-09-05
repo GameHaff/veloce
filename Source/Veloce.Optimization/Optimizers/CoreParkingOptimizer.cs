@@ -46,114 +46,48 @@ namespace Veloce.Optimization.Optimizers
             return Task.FromResult("Dynamic Core Parking");
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public Task<OptimizationPreparation> PrepareAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var sw = Stopwatch.StartNew();
             try
             {
-                uint res = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr guidPtr);
-                if (res != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerGetActiveScheme failed with code {res}", Duration = sw.Elapsed });
-                }
-                if (guidPtr == IntPtr.Zero)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Active scheme inaccessible", Duration = sw.Elapsed });
-                }
-
-                Guid activeGuid;
-                try
-                {
-                    activeGuid = Marshal.PtrToStructure<Guid>(guidPtr);
-                }
-                finally
-                {
-                    NativeMethods.LocalFree(guidPtr);
-                }
-
-                Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
+                uint res = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr ptr);
+                if (res != 0 || ptr == IntPtr.Zero) return Task.FromResult(FailedPreparation(snapshot, $"PowerGetActiveScheme failed with code {res}"));
+                Guid scheme;
+                try { scheme = Marshal.PtrToStructure<Guid>(ptr); } finally { NativeMethods.LocalFree(ptr); }
+                Guid subgroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
                 Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
-
-                // Query BEFORE
-                uint beforeVal = 100;
-                uint readRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out beforeVal);
-                if (readRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readRes}", Duration = sw.Elapsed });
-                }
-
-                uint targetVal = 100;
-
-                if (beforeVal == targetVal)
-                {
-                    return Task.FromResult(new OptimizationResult
-                    {
-                        OptimizerName = Name,
-                        RiskLevel = RiskLevel,
-                        Status = OptimizerStatus.Skipped,
-                        BeforeValue = $"{beforeVal}%",
-                        TargetValue = $"{targetVal}%",
-                        ActualValue = $"{beforeVal}%",
-                        Message = "Core parking is already at target value",
-                        Duration = sw.Elapsed
-                    });
-                }
-
-                // Apply
-                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
-                if (writeRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
-                }
-                
-                uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
-                if (setRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerSetActiveScheme failed with code {setRes}", Duration = sw.Elapsed });
-                }
-
-                // Query ACTUAL
-                uint actualVal = beforeVal;
-                uint readActualRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out actualVal);
-                if (readActualRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readActualRes}", Duration = sw.Elapsed });
-                }
-
-                // Verify
-                bool isMutated = (actualVal != beforeVal);
-                bool success = (actualVal == targetVal);
-                OptimizerStatus status = success ? OptimizerStatus.Success : (isMutated ? OptimizerStatus.Failed : OptimizerStatus.Skipped);
-
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = "CoreParking",
-                    TargetName = $"MinCores_{activeGuid:D}",
-                    BeforeValue = beforeVal.ToString(),
-                    TargetValue = targetVal.ToString(),
-                    AfterActualValue = actualVal.ToString(),
-                    Status = status,
-                    IsRestorable = isMutated,
-                    IsMutated = isMutated
-                });
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = status,
-                    BeforeValue = $"{beforeVal}%",
-                    TargetValue = $"{targetVal}%",
-                    ActualValue = $"{actualVal}%",
-                    Message = success ? "All CPU cores unparked (100% active)" : (isMutated ? "Failed to fully unpark cores" : "Could not modify core parking"),
-                    Duration = sw.Elapsed
-                });
+                uint read = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out uint before);
+                if (read != 0) return Task.FromResult(FailedPreparation(snapshot, $"PowerReadACValueIndex failed with code {read}"));
+                if (before == 100) return Task.FromResult(OptimizationPreparation.Complete(Id, snapshot, new OptimizationResult
+                { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Skipped, BeforeValue = "100%", TargetValue = "100%", ActualValue = "100%", Message = "Core parking is already at target value", Duration = sw.Elapsed }));
+                var item = new SnapshotItem { Category = Id, TargetName = $"MinCores_{scheme:D}", BeforeValue = before.ToString(), TargetValue = "100", IsRestorable = true };
+                snapshot.Items.Add(item);
+                return Task.FromResult(OptimizationPreparation.Ready(Id, snapshot, item));
             }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = ex.Message, Duration = sw.Elapsed });
-            }
+            catch (Exception ex) { return Task.FromResult(FailedPreparation(snapshot, ex.Message)); }
         }
+        public Task<OptimizationResult> ApplyAsync(OptimizationPreparation preparation)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var item = preparation.RequireDurableItem(Id);
+                if (!item.TargetName.StartsWith("MinCores_") || !Guid.TryParse(item.TargetName["MinCores_".Length..], out Guid scheme) || !uint.TryParse(item.TargetValue, out uint target)) throw new InvalidOperationException("Prepared core parking target is invalid.");
+                Guid subgroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP; Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
+                uint write = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, target);
+                item.IsMutated = write == 0;
+                if (write != 0) { item.Status = OptimizerStatus.Failed; return Task.FromResult(FailedResult($"PowerWriteACValueIndex failed with code {write}", sw)); }
+                uint activate = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref scheme);
+                if (activate != 0) { item.Status = OptimizerStatus.Failed; return Task.FromResult(FailedResult($"PowerSetActiveScheme failed with code {activate}", sw)); }
+                uint read = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out uint actual);
+                item.AfterActualValue = actual.ToString(); bool success = read == 0 && actual == target; item.Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = item.Status, BeforeValue = item.BeforeValue + "%", TargetValue = target + "%", ActualValue = actual + "%", Message = success ? "All CPU cores unparked (100% active)" : "Failed to verify core parking", Duration = sw.Elapsed });
+            }
+            catch (Exception ex) { return Task.FromResult(FailedResult(ex.Message, sw)); }
+        }
+        private OptimizationPreparation FailedPreparation(SnapshotRecord snapshot, string message) => OptimizationPreparation.Complete(Id, snapshot, FailedResult(message, Stopwatch.StartNew()));
+        private OptimizationResult FailedResult(string message, Stopwatch sw) => new() { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed, Message = message, Duration = sw.Elapsed };
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {
@@ -164,7 +98,7 @@ namespace Veloce.Optimization.Optimizers
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No core parking snapshot", Duration = sw.Elapsed });
             }
 
-            if (!item.IsMutated)
+            if (!item.IsMutated && !item.MutationMayHaveOccurred)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Core parking was not mutated", Duration = sw.Elapsed });
             }

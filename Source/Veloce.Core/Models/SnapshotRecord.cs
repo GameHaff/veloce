@@ -11,6 +11,10 @@ namespace Veloce.Core.Models
         public DateTime? TargetStartTime { get; set; }
         public string? TargetExecutablePath { get; set; }
         public string BeforeValue { get; set; } = string.Empty;
+        public bool BeforeValueCaptured { get; set; }
+        public bool MutationMayHaveOccurred { get; set; }
+        public bool? BeforeValueExists { get; set; }
+        public string? BeforeValueKind { get; set; }
         public string TargetValue { get; set; } = string.Empty;
         public string? AfterActualValue { get; set; }
         public OptimizerStatus Status { get; set; } = OptimizerStatus.Success;

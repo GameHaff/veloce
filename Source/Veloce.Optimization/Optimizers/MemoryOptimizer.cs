@@ -20,89 +20,22 @@ namespace Veloce.Optimization.Optimizers
 
         public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic RAM Working Set");
 
-        public async Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public Task<OptimizationPreparation> PrepareAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
-            var sw = Stopwatch.StartNew();
-            int gamePid = gameProcess?.Id ?? -1;
-
-            try
+            return Task.FromResult(OptimizationPreparation.Complete(Id, snapshot, new OptimizationResult
             {
-                // Query BEFORE
-                string beforeValue = await QueryCurrentValueAsync();
+                OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Unsupported,
+                Message = "Working-set trimming is not reversible and is disabled from transactional execution."
+            }));
+        }
 
-                // Apply
-                int trimmedProcesses = 0;
-                var processes = Process.GetProcesses();
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        if (proc.Id <= 4 || proc.Id == gamePid || proc.ProcessName.Equals("Veloce", StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        // Only trim idle non-system processes
-                        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_INFORMATION, false, proc.Id);
-                        if (hProc != IntPtr.Zero)
-                        {
-                            try
-                            {
-                                if (NativeMethods.EmptyWorkingSet(hProc))
-                                {
-                                    trimmedProcesses++;
-                                }
-                            }
-                            finally
-                            {
-                                NativeMethods.CloseHandle(hProc);
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
-                // Query ACTUAL
-                string actualValue = $"{trimmedProcesses} processes trimmed";
-
-                // Verify
-                if (trimmedProcesses == 0)
-                {
-                    return new OptimizationResult
-                    {
-                        OptimizerName = Name,
-                        RiskLevel = RiskLevel,
-                        Status = OptimizerStatus.Skipped,
-                        BeforeValue = beforeValue,
-                        TargetValue = "Trimmed",
-                        ActualValue = actualValue,
-                        Message = "No background processes were trimmed",
-                        Duration = sw.Elapsed
-                    };
-                }
-
-                // Return Result
-                return new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Success,
-                    BeforeValue = beforeValue,
-                    TargetValue = "Trimmed",
-                    ActualValue = actualValue,
-                    Message = $"Cleaned working set for {trimmedProcesses} background processes",
-                    Duration = sw.Elapsed
-                };
-            }
-            catch (Exception ex)
+        public Task<OptimizationResult> ApplyAsync(OptimizationPreparation preparation)
+        {
+            return Task.FromResult(new OptimizationResult
             {
-                return new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                };
-            }
+                OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed,
+                Message = "No mutation is allowed without a reversible durable preparation."
+            });
         }
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)

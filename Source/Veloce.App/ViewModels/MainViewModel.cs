@@ -1288,22 +1288,26 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         public async Task ApplySingleOptimizerAsync(IOptimizer? opt)
         {
             if (opt == null || _snapshotEngine == null) return;
-            var snapshot = _snapshotEngine.CreateSnapshot("ManualApply", opt.Id, PerformanceProfileType.Gaming);
-            var res = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
-            _snapshotEngine.SaveSnapshot(snapshot);
+            var engine = new BoostEngine(_snapshotEngine, new[] { opt });
+            var summary = await engine.ExecuteSingleAsync(opt, PerformanceProfileType.Gaming);
             ReloadSnapshots();
-            AddLog($"[Optimizer] {opt.Name} applied: {res.Message}");
+            var result = summary.Results.LastOrDefault();
+            AddLog($"[Optimizer] {opt.Name}: {result?.Message ?? "No result"}");
+            if (summary.FailedCount > 0 || summary.PersistenceFailed)
+                ShowError("OPTIMIZER", "Optimizer transaction failed", result?.Message ?? "Snapshot persistence failed");
         }
 
         public async Task RestoreSingleOptimizerAsync(IOptimizer? opt)
         {
             if (opt == null || _snapshotEngine == null) return;
-            var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.Items.Any(i => i.Category == opt.Id)).ToList();
-            foreach (var s in snapshots)
-            {
-                await opt.RestoreAsync(s);
-            }
-            AddLog($"[Optimizer] {opt.Name} restored.");
+            var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.IsActive && s.Items.Any(i => i.Category == opt.Id && i.IsMutated)).ToList();
+            var engine = new BoostEngine(_snapshotEngine, new[] { opt });
+            bool restored = true;
+            foreach (var snapshot in snapshots)
+                restored &= await engine.RestoreSnapshotAsync(snapshot);
+            ReloadSnapshots();
+            AddLog($"[Optimizer] {opt.Name} restore completed. Success: {restored}");
+            if (!restored) ShowError("OPTIMIZER RESTORE", "Restore or persistence failed", opt.Name);
         }
 
         public async Task RestoreSnapshotAsync(SnapshotRecord? snapshot)

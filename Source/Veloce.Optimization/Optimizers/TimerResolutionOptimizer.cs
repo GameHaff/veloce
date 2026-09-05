@@ -30,60 +30,31 @@ namespace Veloce.Optimization.Optimizers
             return Task.FromResult("Default (15.6ms)");
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public Task<OptimizationPreparation> PrepareAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
-            var sw = Stopwatch.StartNew();
             if (profile != PerformanceProfileType.Experimental && profile != PerformanceProfileType.Aggressive)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Skipped,
-                    Message = "Experimental timer resolution is disabled by default in Safe/Gaming profiles",
-                    Duration = sw.Elapsed
-                });
-            }
-
+                return Task.FromResult(OptimizationPreparation.Complete(Id, snapshot, new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Skipped, Message = "Experimental timer resolution is disabled by default in Safe/Gaming profiles" }));
             try
             {
-                NativeMethods.NtQueryTimerResolution(out uint min, out uint max, out uint beforeCur);
-                // 5000 units = 0.5ms
-                int status = NativeMethods.NtSetTimerResolution(5000, true, out uint afterCur);
-                bool success = (status == 0);
-
-                double beforeMs = (double)beforeCur / 10000.0;
-                double afterMs = (double)afterCur / 10000.0;
-
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = "TimerResolution",
-                    TargetName = "NtSetTimerResolution",
-                    BeforeValue = beforeCur.ToString(),
-                    TargetValue = "5000",
-                    AfterActualValue = afterCur.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    IsRestorable = true,
-                    IsMutated = success
-                });
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    BeforeValue = $"{beforeMs:0.00}ms",
-                    TargetValue = "0.50ms",
-                    ActualValue = $"{afterMs:0.00}ms",
-                    Message = success ? $"Timer resolution adjusted to {afterMs:0.00}ms" : "NtSetTimerResolution call failed",
-                    Duration = sw.Elapsed
-                });
+                int status = NativeMethods.NtQueryTimerResolution(out _, out _, out uint before);
+                if (status != 0) return Task.FromResult(FailedPreparation(snapshot, $"NtQueryTimerResolution failed with NTSTATUS {status}"));
+                var item = new SnapshotItem { Category = Id, TargetName = "NtSetTimerResolution", BeforeValue = before.ToString(), TargetValue = "5000", IsRestorable = true };
+                snapshot.Items.Add(item); return Task.FromResult(OptimizationPreparation.Ready(Id, snapshot, item));
             }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed, Message = ex.Message, Duration = sw.Elapsed });
-            }
+            catch (Exception ex) { return Task.FromResult(FailedPreparation(snapshot, ex.Message)); }
         }
+        public Task<OptimizationResult> ApplyAsync(OptimizationPreparation preparation)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var item = preparation.RequireDurableItem(Id); if (!uint.TryParse(item.TargetValue, out uint target)) throw new InvalidOperationException("Prepared timer target is invalid.");
+                int status = NativeMethods.NtSetTimerResolution(target, true, out uint actual); item.IsMutated = status == 0; item.AfterActualValue = actual.ToString(); item.Status = item.IsMutated ? OptimizerStatus.Success : OptimizerStatus.Failed;
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = item.Status, BeforeValue = $"{uint.Parse(item.BeforeValue) / 10000.0:0.00}ms", TargetValue = $"{target / 10000.0:0.00}ms", ActualValue = $"{actual / 10000.0:0.00}ms", Message = item.IsMutated ? $"Timer resolution adjusted to {actual / 10000.0:0.00}ms" : $"NtSetTimerResolution failed with NTSTATUS {status}", Duration = sw.Elapsed });
+            }
+            catch (Exception ex) { return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed, Message = ex.Message, Duration = sw.Elapsed }); }
+        }
+        private OptimizationPreparation FailedPreparation(SnapshotRecord snapshot, string message) => OptimizationPreparation.Complete(Id, snapshot, new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed, Message = message });
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {
@@ -91,7 +62,7 @@ namespace Veloce.Optimization.Optimizers
             try
             {
                 var item = snapshot.Items.FirstOrDefault(i => i.Category == "TimerResolution");
-                if (item == null || !item.IsRestorable || !item.IsMutated)
+                if (item == null || !item.IsRestorable || (!item.IsMutated && !item.MutationMayHaveOccurred))
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No timer modification found in snapshot", Duration = sw.Elapsed });
                 }

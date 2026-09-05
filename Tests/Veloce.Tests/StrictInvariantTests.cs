@@ -10,66 +10,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class FakeResourceOptimizer : IOptimizer
-    {
-        public string Id { get; set; } = "FakeOpt";
-        public string Name => Id;
-        public string Description => "Fake";
-        public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
-        public bool IsSupported() => true;
-
-        public string CurrentValue { get; set; } = "A";
-        
-        public bool SucceedOnApply { get; set; } = true;
-        public bool SucceedOnRestore { get; set; } = true;
-        public bool ForceVerifyFailure { get; set; } = false;
-
-        public Task<string> QueryCurrentValueAsync() => Task.FromResult(CurrentValue);
-
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
-        {
-            string beforeValue = CurrentValue;
-            if (SucceedOnApply)
-            {
-                CurrentValue = "B";
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = Id,
-                    TargetName = "FakeResource",
-                    BeforeValue = beforeValue,
-                    TargetValue = "B",
-                    AfterActualValue = CurrentValue,
-                    Status = OptimizerStatus.Success,
-                    IsRestorable = true,
-                    IsMutated = true
-                });
-
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Applied" });
-            }
-            else
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Apply failed" });
-            }
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            var item = snapshot.Items.FirstOrDefault(i => i.Category == Id);
-            if (item == null || !item.IsMutated) return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No item" });
-
-            if (SucceedOnRestore)
-            {
-                CurrentValue = item.BeforeValue;
-            }
-
-            if (ForceVerifyFailure || CurrentValue != item.BeforeValue)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restore verification failed" });
-            }
-
-            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Restored" });
-        }
-    }
+    public class FakeResourceOptimizer : FakeMutableResourceOptimizer { }
 
     public class MockSnapshotEngine : SnapshotEngine
     {

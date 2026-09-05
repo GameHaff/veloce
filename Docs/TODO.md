@@ -4,6 +4,50 @@
 
 최초 변경은 개발 규칙과 감사 문서 작성이었다. 아래 감사 근거는 당시 상태이며, 후속 해결 여부는 바로 아래 현재 상태와 각 항목의 상태 표시를 따른다. 코드로 확인한 사실, 영향에 대한 추론, 아직 수행하지 않은 검증을 구분한다. 사용자 production snapshot을 열거나 삭제해서 테스트하지 않는다.
 
+## Durable mutation transaction 구현 및 검증 — 2026-09-05 (현재 상태)
+
+작업 시작 HEAD는 `cbe68fe1bd67a6817f74db4615e32585087556b1`이다. **P1-03의 제품 transaction 핵심과 P1-04의 현재 production optimizer 1회 실행 경로를 해결했다.** 아래 최초 감사의 줄 번호와 구현 설명은 당시 코드에 대한 기록이며 이 절의 상태가 우선한다.
+
+### 구현한 invariant와 실패 처리
+
+- `IOptimizer` 실행을 `PrepareAsync`와 `ApplyAsync(OptimizationPreparation)`로 분리했다. Prepare는 실제 BeforeValue, 대상 identity, 원래 값 존재 여부와 Registry kind를 `SnapshotItem`에 기록한다. `BoostEngine`은 optimizer/item identity와 restorable 상태를 검증하고 `SnapshotEngine.SaveSnapshot`이 성공한 뒤에만 내부 durable token을 활성화한다. token 없는 직접 Apply는 mutation 전에 거부된다.
+- durable pre-apply record에 `BeforeValueCaptured`와 `MutationMayHaveOccurred`를 함께 저장한다. mutation 직후 post-state 저장 전에 프로세스가 종료되어도 재시작 restore가 해당 item을 보수적으로 복원한다. 두 필드는 additive JSON 필드다. 기존 snapshot은 기본 false로 읽히며, 기존 `IsMutated=true` 항목의 복원은 유지된다.
+- initial/BeforeValue/post-mutation/final/rollback-state 저장 실패를 `BoostSummary.PersistenceFailed`에 유지한다. initial 또는 BeforeValue 저장 실패 시 Apply 호출은 0회다. post-mutation 저장 실패는 즉시 실제 적용 stack을 rollback한다. rollback 성공 뒤 상태 저장 실패는 시스템 복원 상태와 persistence failure를 함께 유지하며, rollback 실패는 `RecoveryRequired=true`, `IsActive=true`, `IsRestored=false`를 유지한다.
+- rollback은 등록 목록이 아니라 실제 mutation stack을 역순으로 순회한다. `A 성공 → B 성공 → C 무변경 실패`는 `B → A`, C가 부분 mutation을 기록하거나 Apply에서 예외가 발생하면 `C → B → A`다. 재시작 restore도 snapshot item 기록 순서의 역순을 사용한다. 복구할 category에 대응하는 optimizer가 없으면 성공으로 표시하지 않는다.
+- `MainViewModel`의 단일 Apply/Restore는 직접 optimizer 호출을 제거하고 같은 `BoostEngine` transaction을 사용한다. 단일 실행 저장/복원 실패는 UI error로 전달한다. 자동 game lifecycle의 summary/restore 실패 상태 전파는 P1-06에 남아 있다.
+
+### Production optimizer 감사 결과
+
+| optimizer | BeforeValue / 부분 mutation / restore 상태 |
+| --- | --- |
+| PowerPlan | 실제 active scheme GUID와 실제 열거된 target만 저장한다. `powercfg /list` 실패 시 존재하지 않을 수 있는 fallback GUID를 만들지 않는다. native set 성공 직후 mutation을 표시하고 검증 실패도 원래 GUID 복원 대상이다. |
+| CoreParking | active scheme GUID와 AC min-core 값을 저장한다. 첫 PowerWrite 성공 즉시 mutation을 표시하므로 이후 scheme 활성화/검증 실패도 복원한다. |
+| Registry | HKLM SystemResponsiveness의 값 부재, 정수 값과 RegistryValueKind를 저장한다. 원래 값이 없으면 복원 시 삭제하고, 기존 값은 원래 kind로 쓴 뒤 검증한다. |
+| GameMode | HKCU GameBar의 값 부재, 정수 값과 kind를 저장한다. key 자체가 없거나 접근 불가하면 생성/mutation하지 않고 실패한다. 원래 값 부재는 삭제로 복원한다. |
+| ProcessPriority | PID 외 StartTime과 executable path, 원래 priority를 저장하며 Apply와 Restore 모두 identity를 재검증한다. fake backend 경로는 실제 process handle이나 priority를 변경하지 않는다. |
+| TimerResolution | 성공한 NtQuery 값과 요청 값을 저장하고, Apply 성공 직후 mutation을 표시한다. Restore는 다른 프로세스의 전역 timer 상태를 덮어쓰지 않고 Veloce의 특정 요청을 revoke한다. BeforeValue는 audit/recovery 정보이며 전역 값 강제 설정에는 사용하지 않는다. |
+| Memory | working-set trim은 신뢰할 수 있게 역연산할 수 없어 production 등록 목록에 없으며 transactional Prepare는 Unsupported, Apply는 mutation 없이 실패한다. |
+| HAGS / HPET / BCD | `ISystemAudit` query-only 목록이며 mutation transaction에 포함되지 않는다. |
+
+### 이번 검증
+
+| 검증 | 결과 |
+| --- | --- |
+| fake transaction 회귀 suite | 17 / 17 통과 |
+| `dotnet restore Veloce.sln` | exit 0 |
+| `dotnet build Veloce.sln -c Release --no-restore` | exit 0, 오류 0, 기존 경고 14 |
+| `dotnet test Tests/Veloce.Tests -c Release --no-build` | exit 0, **총 125 / Passed 111 / Failed 0 / Skipped 14** |
+| baseline 대비 | 총 116 → 125, durable/rollback 회귀 9개 추가, 새 Skip 0 |
+
+기본 suite는 이전 격리 구조를 유지하며 실제 WindowsIntegration 14개는 opt-in 상태로 실행되지 않았다. 사용자 LocalAppData snapshot/config/profile/log, Registry, Power Plan, BCD를 읽거나 변경해 이번 결과를 만들지 않았다. 실제 native adapter와 crash/restart 전체 동작은 P1-07의 disposable Windows VM 수동 검증으로 남는다.
+
+### 남은 제한
+
+- 현재 production 목록은 optimizer마다 한 transaction에 한 item을 생성한다. 동일 optimizer 중복 등록·다회 mutation·한 optimizer의 다중 독립 item을 일반화한 journal/restore 계약은 아직 없다.
+- 새 intent 필드가 없는 구형 snapshot에서 과거 mutation과 post-save 사이에 이미 crash가 발생했다면 당시 기록되지 않은 변경을 사후 복원할 수 없다. schema version/migration/reason 모델은 P2-01에 남아 있다.
+- `RecoveryRequired`의 원인 분류와 disk/memory 불일치 UI, 자동 boost/exit lifecycle의 실패 성공 표시 문제는 P1-06에 남아 있다.
+- native Registry/Power/Timer 호출 자체의 idempotency와 권한/OS별 동작은 unit test로 실제 시스템을 변경하지 않았으므로 P1-07 VM 검증 전에는 완료로 보지 않는다.
+
 ## 테스트 격리 구현 및 검증 — 2026-09-05 (현재 상태)
 
 작업 branch는 `codex/safe-git-workflow`, 구현 시작 HEAD는 `ab31d31`이다. 아래 이전 체크포인트의 runtime test 보류 사유는 이번 기본 suite에 대해 해결했다. 기존 감사 본문은 이력으로 보존한다. P1-03 이후 제품 안전성 문제와 실제 VM 복원 검증까지 해결했다는 뜻은 아니다.
@@ -168,18 +212,19 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 - [ ] 실제 시스템 검증은 복구 가능한 전용 Windows VM/테스트 장비에서 수행하고 unit test와 결과를 분리한다.
 - [ ] 테스트 결과의 시스템 원복 여부를 실제 baseline과 비교한다. 사용자 PC에서 먼저 실행한 뒤 잔여물만 삭제하는 방식은 사용하지 않는다.
 
-### P1-03. BeforeValue의 durable 저장과 수동 optimizer 우회 경로
+### P1-03. BeforeValue의 durable 저장과 수동 optimizer 우회 경로 — transaction 핵심 해결
 
 `BoostEngine.cs:80`은 mutation 전에 초기 snapshot 저장 실패를 검사한다. 하지만 처음에는 Items가 비어 있고 `ApplyAsync` 호출(:144) **후** 항목을 저장(:153)한다. PowerPlan/GameMode/Registry/CoreParking/TimerResolution 등의 optimizer는 변경 뒤 SnapshotItem을 추가한다. 따라서 변경과 다음 저장 사이의 crash에서 해당 BeforeValue를 잃을 수 있다.
 
 `MainViewModel.ApplySingleOptimizerAsync`(:1286)는 CreateSnapshot → ApplyAsync → SaveSnapshot 순서이며 최초 persistence guard도 없고 Save 반환값도 무시한다. RestoreSingleOptimizerAsync는 restore 결과·snapshot 상태 저장 없이 복원 로그를 남긴다.
 
-- [ ] prepare/query → BeforeValue와 대상 identity 기록 → durable save → mutation → 실제값 검증 → 결과 저장의 공통 transaction API를 만든다.
-- [ ] 수동·자동·단일 optimizer가 같은 경로를 사용하도록 한다.
-- [ ] 각 mutation 직전/직후 crash 및 모든 persistence 실패 지점을 fault injection으로 검증한다.
-- [ ] 정상 반환과 성공을 구분하고, 초기·중간·최종 저장 실패를 summary/UI에 일관되게 전파한다. 현재 초기 실패는 FailedCount를 늘리지만 PersistenceFailed는 최종 저장 실패 분기에서만 설정된다.
+- [x] prepare/query → BeforeValue와 대상 identity 기록 → durable save → mutation → 실제값 검증 → 결과 저장의 공통 transaction API를 사용한다.
+- [x] 자동 Boost와 수동 단일 Apply/Restore가 같은 transaction 경로를 사용한다.
+- [x] mutation 전 durable record, post-mutation 저장 실패, rollback 저장 실패와 crash용 intent reload를 fault injection으로 검증한다. 실제 프로세스 crash는 P1-07에서 검증한다.
+- [x] 초기·중간·최종·rollback 저장 실패를 summary와 수동 UI에 전파한다.
+- [ ] 자동 game lifecycle UI가 summary/restore 실패 후 성공 상태로 전환되는 문제는 P1-06에서 해결한다.
 
-### P1-04. 부분 변경, restore 순서, Registry baseline 손실
+### P1-04. 부분 변경, restore 순서, Registry baseline 손실 — 현재 production 1회 실행 경로 해결
 
 - BoostEngine restore는 optimizer 목록을 역순으로 순회한다(:212). 실제 mutation journal의 항목 역순은 아니다. 각 optimizer는 주로 첫 SnapshotItem을 찾아 반복 실행/중복 항목을 충분히 표현하지 못한다.
 - CoreParkingOptimizer는 PowerWriteACValueIndex 성공 뒤 PowerSetActiveScheme 또는 재조회 실패 시 SnapshotItem 추가 전에 반환한다. 이미 변경한 값을 rollback에서 찾지 못할 수 있다.
@@ -187,10 +232,10 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 - GameModeOptimizer는 값 부재를 1, RegistryOptimizer는 SystemResponsiveness 부재를 20으로 읽고 restore 시 DWORD를 쓴다. 원래 값 부재·RegistryValueKind를 보존하지 않는다. 일부 검증 실패를 Skipped로 보고한다.
 - TimerResolutionOptimizer는 NtQueryTimerResolution의 반환 성공을 확인하지 않고 mutation한다. restore가 특정 timer 요청을 revoke하는 구현은 존재하며 전역 15.6ms 강제 설정으로 되돌리면 안 된다.
 
-- [ ] 실제 변경과 검증 성공을 분리하고 부분 변경도 journal에 남긴다.
-- [ ] Registry key/value 존재 여부, hive, kind, 원본 값을 보존하고 원래 값이 없으면 복원 시 삭제하는 경로를 검증한다.
-- [ ] 실패/Unsupported/Skipped의 의미를 구분하고, 복원하지 못한 변경이 있으면 RecoveryRequired가 유지되는지 테스트한다.
-- [ ] 동일 optimizer 다회 실행·다중 항목·중간 실패를 실제 변경 역순으로 복구하는 regression을 추가한다.
+- [x] 실제 변경과 검증 성공을 분리하고 부분 변경과 불명확한 예외 경로를 복원 대상으로 남긴다.
+- [x] 현재 Registry/GameMode 대상의 value 존재 여부, hive/path 계약, kind와 원본 값을 보존하며 원래 값이 없으면 삭제로 복원한다.
+- [x] 실패/Unsupported/Skipped를 구분하고 rollback 실패 또는 복구 optimizer 누락 시 RecoveryRequired가 유지되는지 테스트한다.
+- [ ] 동일 optimizer 다회 실행·다중 독립 항목을 일반화한 restore 계약은 남아 있다. 현재 서로 다른 optimizer와 부분/예외 중간 실패는 실제 변경 역순 회귀 테스트로 검증한다.
 
 ### P1-05. Single-instance 기존 창 복원
 
@@ -237,6 +282,8 @@ unit test와 별개로, 복구 가능한 전용 Windows VM/테스트 장비에�
 ### P1-08. optimizer 활성화 정책 불일치
 
 `BoostEngine`의 registry 설정 분기는 `RegistryGamingTweaks`를 비교하지만 실제 RegistryOptimizer.Id는 `Registry`다. 따라서 `EnableRegistryOptimization=false`가 해당 optimizer를 건너뛰게 하지 못한다. Memory 관련 분기는 `MemoryWorkingSet`인데 클래스 Id는 `Memory`이며 현재 등록 목록에는 없다. Safe profile 이름만으로 Registry 등의 동작이 차단된다고 판단할 수 없다.
+
+**현재 변경:** 이번 transaction 수정에서 비교 ID를 실제 `Registry`와 `Memory`로 맞췄다. Memory는 여전히 production 등록 목록에 없고 비가역이라 transactional 실행도 Unsupported다. ID 상수화와 설정별 Apply 0회 regression은 아직 남아 있다.
 
 - [ ] ID를 한 곳에서 정의하고 설정 비활성화 시 Query/Apply/mutation 호출 여부를 fake backend로 검증한다.
 - [ ] profile/risk/사용자 설정 우선순위를 명시하고 표시되는 옵션과 실행 경로를 일치시킨다.
@@ -349,9 +396,9 @@ BoostEngineFailureTests.cs에는 UTF-8로 해석되지 않는 주석 바이트�
 
 ## 다음 개발 작업 TOP 5
 
-1. P1-03/P1-04: durable BeforeValue journal, 단일 optimizer 공통 transaction, 부분 실패 역순 복원.
-2. P1-06/P2-01: recovery 상태·reason·schema 및 UI의 실패/성공 전파.
-3. P1-05: single-instance IPC 및 기존 hidden/minimized 창 활성화.
+1. P1-06/P2-01: recovery reason/schema와 자동 lifecycle UI의 persistence/restore 실패 전파.
+2. P1-05: single-instance IPC와 hidden/minimized 기존 창 활성화.
+3. P1-04/P2-01: 동일 optimizer 다회·다중 item journal과 versioned backward-compatible schema.
 4. P1-07: 별도 Windows VM의 baseline/cleanup harness 보강 후 실제 Boost → crash → restart → restore를 배포 형태별 검증.
 5. P2-02/P2-03/P2-04: production background task·preload 취소·Process/PowerShell 수명과 오류 처리 보강. Config/Logger singleton의 병렬 테스트 제약도 후속 instance DI로 줄인다.
 

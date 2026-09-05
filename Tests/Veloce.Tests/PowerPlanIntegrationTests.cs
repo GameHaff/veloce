@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
 using Veloce.Native;
+using Veloce.Optimization;
 using Veloce.Optimization.Optimizers;
 using Xunit;
 using Xunit.Abstractions;
@@ -32,10 +33,11 @@ namespace Veloce.Tests
             uint setInitial = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref balanced);
             _output.WriteLine($"Set initial Balanced returned: {setInitial}");
 
-            var snapshot = snapshotEngine.CreateSnapshot("PowerPlanTest", "test_proc", PerformanceProfileType.Gaming);
-
             // 1. Apply High Performance
-            var applyResult = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
+            var engine = new BoostEngine(snapshotEngine, new IOptimizer[] { optimizer });
+            var summary = await engine.ExecuteSingleAsync(optimizer, PerformanceProfileType.Gaming);
+            var snapshot = Assert.IsType<SnapshotRecord>(summary.Snapshot);
+            var applyResult = Assert.Single(summary.Results.Where(r => r.OptimizerName == optimizer.Name));
             _output.WriteLine($"ApplyResult status: {applyResult.Status}, msg: {applyResult.Message}");
 
             // 2. Verify kernel active scheme
@@ -45,8 +47,8 @@ namespace Veloce.Tests
             _output.WriteLine($"Kernel active scheme: {highGuid}");
 
             // 3. Restore
-            var restoreResult = await optimizer.RestoreAsync(snapshot);
-            _output.WriteLine($"RestoreResult status: {restoreResult.Status}, msg: {restoreResult.Message}");
+            bool restoreResult = await engine.RestoreSnapshotAsync(snapshot);
+            _output.WriteLine($"Restore success: {restoreResult}");
 
             // 4. Verify restored
             NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr restoredPtr);
@@ -55,7 +57,7 @@ namespace Veloce.Tests
             _output.WriteLine($"Restored scheme: {restoredGuid}");
 
             Assert.Equal(OptimizerStatus.Success, applyResult.Status);
-            Assert.Equal(OptimizerStatus.Success, restoreResult.Status);
+            Assert.True(restoreResult);
 
             // Cleanup
             snapshotEngine.DeleteSnapshot(snapshot.Id);

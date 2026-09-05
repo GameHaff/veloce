@@ -16,23 +16,18 @@ namespace Veloce.Optimization
         private readonly SnapshotEngine _snapshotEngine;
         private readonly List<IOptimizer> _optimizers = new();
         private readonly List<ISystemAudit> _systemAudits = new();
-
         public IReadOnlyList<IOptimizer> Optimizers => _optimizers;
         public IReadOnlyList<ISystemAudit> SystemAudits => _systemAudits;
 
         public BoostEngine(SnapshotEngine snapshotEngine)
         {
-            _snapshotEngine = snapshotEngine;
-
-            // Register modular optimizers in priority order
+            _snapshotEngine = snapshotEngine ?? throw new ArgumentNullException(nameof(snapshotEngine));
             _optimizers.Add(new PowerPlanOptimizer());
             _optimizers.Add(new ProcessPriorityOptimizer());
             _optimizers.Add(new GameModeOptimizer());
             _optimizers.Add(new RegistryOptimizer());
             _optimizers.Add(new CoreParkingOptimizer());
             _optimizers.Add(new TimerResolutionOptimizer());
-            
-            // Register System Audits
             _systemAudits.Add(new HagsOptimizer());
             _systemAudits.Add(new HpetQueryOptimizer());
             _systemAudits.Add(new BcdQueryOptimizer());
@@ -40,220 +35,197 @@ namespace Veloce.Optimization
 
         public BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)
         {
-            _snapshotEngine = snapshotEngine;
+            _snapshotEngine = snapshotEngine ?? throw new ArgumentNullException(nameof(snapshotEngine));
+            ArgumentNullException.ThrowIfNull(optimizers);
             _optimizers.AddRange(optimizers);
         }
 
-        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
-        {
-            var summary = new BoostSummary
-            {
-                SessionId = Guid.NewGuid().ToString("N"),
-                GameName = gameName,
-                Profile = profile,
-                Timestamp = DateTime.UtcNow
-            };
+        public Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
+            => ExecuteAsync(gameName, processName, profile, gameProcess, applyPolicy: true);
 
+        public Task<BoostSummary> ExecuteSingleAsync(IOptimizer optimizer, PerformanceProfileType profile = PerformanceProfileType.Gaming, Process? gameProcess = null)
+        {
+            ArgumentNullException.ThrowIfNull(optimizer);
+            return new BoostEngine(_snapshotEngine, new[] { optimizer }).ExecuteAsync("ManualApply", optimizer.Id, profile, gameProcess, applyPolicy: false);
+        }
+
+        private async Task<BoostSummary> ExecuteAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess, bool applyPolicy)
+        {
+            var summary = new BoostSummary { SessionId = Guid.NewGuid().ToString("N"), GameName = gameName, Profile = profile, Timestamp = DateTime.UtcNow };
             var config = ConfigurationManager.Current;
             Logger.Info($"=== Initiating Veloce Boost for '{gameName}' ({profile} Profile) ===", "BoostEngine");
 
-            // 1. Run System Audits
             foreach (var audit in _systemAudits)
             {
                 try
                 {
                     if (audit.Id == "HAGS" && !config.EnableHagsOptimization) continue;
-
-                    var auditResult = await audit.AuditAsync();
-                    summary.Results.Add(auditResult);
-                    Logger.Info($"[🔍 AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
+                    var auditResult = await audit.AuditAsync(); summary.Results.Add(auditResult);
+                    Logger.Info($"[AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
                 }
-                catch (Exception ex)
-                {
-                    Logger.Error($"Exception during audit {audit.Name}: {ex.Message}", "BoostEngine");
-                }
+                catch (Exception ex) { Logger.Error($"Exception during audit {audit.Name}: {ex.Message}", "BoostEngine"); }
             }
 
-            // 2. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
-            
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
-                summary.FailedCount++;
-                summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
-                return summary;
-            }
-
-            // 2. Execute Optimizers sequentially with config and risk filtering
-            foreach (var optimizer in _optimizers)
-            {
-                try
-                {
-                    // Evaluate Config and Policy
-                    bool shouldSkip = false;
-                    string skipReason = "";
-
-                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Core parking optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Timer resolution optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "MemoryWorkingSet" && !config.EnableWorkingSetOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Working set trimming is disabled by default for gaming stability";
-                    }
-                    else if (optimizer.Id == "GameMode" && !config.EnableGameModeOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Game Mode optimizer is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "ProcessPriority" && !config.EnableProcessPriorityOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Process priority adjustment is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "RegistryGamingTweaks" && !config.EnableRegistryOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Registry optimization is disabled in Settings";
-                    }
-
-                    if (shouldSkip)
-                    {
-                        var skippedResult = new OptimizationResult
-                        {
-                            OptimizerName = optimizer.Name,
-                            RiskLevel = optimizer.RiskLevel,
-                            Status = OptimizerStatus.Skipped,
-                            Message = skipReason,
-                            Duration = TimeSpan.Zero
-                        };
-                        summary.Results.Add(skippedResult);
-                        summary.SkippedCount++;
-                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
-                        continue;
-                    }
-
-                    var result = await optimizer.ApplyAsync(snapshot, profile, gameProcess);
-                    summary.Results.Add(result);
-
-                    if (result.Status == OptimizerStatus.Success)
-                    {
-                        summary.AppliedCount++;
-                        Logger.Info($"[✓ SUCCESS] {optimizer.Name}: {result.Message}", "BoostEngine");
-                        
-                        // Atomically persist after successful mutation
-                        if (!_snapshotEngine.SaveSnapshot(snapshot))
-                        {
-                            Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
-                            bool restored = await RestoreSnapshotAsync(snapshot);
-                            if (!restored) snapshot.RecoveryRequired = true;
-                            break; // Stop further mutations
-                        }
-                    }
-                    else if (result.Status == OptimizerStatus.Skipped || result.Status == OptimizerStatus.Unsupported)
-                    {
-                        summary.SkippedCount++;
-                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {result.Message}", "BoostEngine");
-                    }
-                    else if (result.Status == OptimizerStatus.Failed)
-                    {
-                        summary.FailedCount++;
-                        Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
-                        
-                        // Stop and initiate rollback on mutation failure
-                        bool restored = await RestoreSnapshotAsync(snapshot);
-                        if (!restored) snapshot.RecoveryRequired = true;
-                        break;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    summary.FailedCount++;
-                    summary.Results.Add(new OptimizationResult
-                    {
-                        OptimizerName = optimizer.Name,
-                        RiskLevel = optimizer.RiskLevel,
-                        Status = OptimizerStatus.Failed,
-                        Message = ex.Message
-                    });
-                    Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
-                    bool restored = await RestoreSnapshotAsync(snapshot);
-                    if (!restored) snapshot.RecoveryRequired = true;
-                    break;
-                }
-            }
-
-            // 3. Final persist to record all statuses
             summary.Snapshot = snapshot;
             if (!_snapshotEngine.SaveSnapshot(snapshot))
             {
-                Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
-                summary.PersistenceFailed = true;
+                summary.PersistenceFailed = true; summary.FailedCount++;
+                snapshot.IsActive = false; snapshot.IsRestored = true;
+                summary.Results.Add(Failed("Snapshot", "Initial snapshot persistence failed; no mutation was attempted"));
+                return summary;
             }
 
+            var applied = new List<IOptimizer>();
+            foreach (var optimizer in _optimizers)
+            {
+                if (applyPolicy && TryGetSkipReason(optimizer, profile, config, out string reason))
+                {
+                    AddResult(summary, new OptimizationResult { OptimizerName = optimizer.Name, RiskLevel = optimizer.RiskLevel, Status = OptimizerStatus.Skipped, Message = reason });
+                    continue;
+                }
+
+                OptimizationPreparation preparation;
+                try { preparation = await optimizer.PrepareAsync(snapshot, profile, gameProcess); }
+                catch (Exception ex) { preparation = OptimizationPreparation.Complete(optimizer.Id, snapshot, Failed(optimizer.Name, $"BeforeValue query failed: {ex.Message}")); }
+
+                if (!preparation.IsReady)
+                {
+                    AddResult(summary, preparation.Result);
+                    if (preparation.Result.Status == OptimizerStatus.Failed)
+                    {
+                        await RollbackAsync(snapshot, applied, summary);
+                        return summary;
+                    }
+                    continue;
+                }
+
+                var item = preparation.Item!;
+                if (!item.BeforeValueCaptured || item.IsMutated || !item.IsRestorable ||
+                    !ReferenceEquals(preparation.Snapshot, snapshot) ||
+                    !string.Equals(preparation.OptimizerId, optimizer.Id, StringComparison.Ordinal) ||
+                    !string.Equals(item.Category, optimizer.Id, StringComparison.Ordinal))
+                {
+                    AddResult(summary, Failed(optimizer.Name, "Optimizer returned an invalid BeforeValue preparation"));
+                    await RollbackAsync(snapshot, applied, summary);
+                    return summary;
+                }
+
+                if (!_snapshotEngine.SaveSnapshot(snapshot))
+                {
+                    summary.PersistenceFailed = true;
+                    AddResult(summary, Failed(optimizer.Name, "BeforeValue persistence failed; mutation was not attempted"));
+                    await RollbackAsync(snapshot, applied, summary);
+                    return summary;
+                }
+                preparation.MarkDurable();
+
+                OptimizationResult result;
+                bool applyThrew = false;
+                try { result = await optimizer.ApplyAsync(preparation); }
+                catch (Exception ex) { applyThrew = true; result = Failed(optimizer.Name, ex.Message); }
+                if (item.IsMutated || applyThrew) applied.Add(optimizer);
+                if (result.Status == OptimizerStatus.Success && !item.IsMutated)
+                    result = Failed(optimizer.Name, "Optimizer reported success without recording the mutation");
+                AddResult(summary, result);
+
+                if (!_snapshotEngine.SaveSnapshot(snapshot))
+                {
+                    summary.PersistenceFailed = true;
+                    Logger.Error($"Post-mutation persistence failed after {optimizer.Name}; rolling back applied changes.", "BoostEngine");
+                    await RollbackAsync(snapshot, applied, summary);
+                    return summary;
+                }
+
+                if (result.Status == OptimizerStatus.Failed)
+                {
+                    await RollbackAsync(snapshot, applied, summary);
+                    return summary;
+                }
+            }
+
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                summary.PersistenceFailed = true;
+                snapshot.RecoveryRequired = true;
+                Logger.Error("Final snapshot persistence failed; last durable per-optimizer state remains on disk.", "BoostEngine");
+            }
             Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
             return summary;
         }
 
         public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
         {
-            Logger.Info($"=== Restoring Snapshot [{snapshot.Id}] for '{snapshot.GameName}' ===", "BoostEngine");
-            bool allSuccessful = true;
+            ArgumentNullException.ThrowIfNull(snapshot);
+            var mutated = snapshot.Items.Where(i => i.IsMutated || i.MutationMayHaveOccurred).ToList();
+            var order = new List<IOptimizer>();
+            bool allTargetsResolved = true;
+            foreach (var item in mutated)
+            {
+                var optimizer = _optimizers.FirstOrDefault(o => string.Equals(o.Id, item.Category, StringComparison.Ordinal));
+                if (optimizer == null)
+                {
+                    allTargetsResolved = false;
+                    Logger.Error($"No optimizer is registered to restore snapshot category '{item.Category}'.", "BoostEngine");
+                }
+                else if (!order.Contains(optimizer)) order.Add(optimizer);
+            }
 
-            foreach (var optimizer in _optimizers.AsEnumerable().Reverse())
+            var outcome = await RestoreInReverseAsync(snapshot, order, allTargetsResolved);
+            return outcome.SystemRestored && outcome.PersistenceSucceeded;
+        }
+
+        private async Task RollbackAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, BoostSummary summary)
+        {
+            var outcome = await RestoreInReverseAsync(snapshot, applied);
+            if (!outcome.PersistenceSucceeded) summary.PersistenceFailed = true;
+        }
+
+        private async Task<(bool SystemRestored, bool PersistenceSucceeded)> RestoreInReverseAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, bool allTargetsResolved = true)
+        {
+            bool restored = allTargetsResolved;
+            foreach (var optimizer in applied.Reverse())
             {
                 try
                 {
-                    var res = await optimizer.RestoreAsync(snapshot);
-                    if (res.Status == OptimizerStatus.Failed)
-                    {
-                        allSuccessful = false;
-                        Logger.Warning($"Failed to restore {optimizer.Name}: {res.Message}", "BoostEngine");
-                    }
-                    else if (res.Status == OptimizerStatus.Success)
-                    {
-                        Logger.Info($"Restored {optimizer.Name}: {res.Message}", "BoostEngine");
-                    }
+                    var result = await optimizer.RestoreAsync(snapshot);
+                    if (result.Status == OptimizerStatus.Failed) restored = false;
                 }
-                catch (Exception ex)
-                {
-                    allSuccessful = false;
-                    Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine");
-                }
+                catch (Exception ex) { restored = false; Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine"); }
             }
-
-            if (allSuccessful)
+            snapshot.IsRestored = restored;
+            snapshot.RestoredAt = restored ? DateTime.UtcNow : null;
+            snapshot.IsActive = !restored;
+            snapshot.RecoveryRequired = !restored;
+            bool persisted = _snapshotEngine.SaveSnapshot(snapshot);
+            if (!persisted)
             {
-                snapshot.IsRestored = true;
-                snapshot.RestoredAt = DateTime.UtcNow;
-                snapshot.IsActive = false;
-                snapshot.RecoveryRequired = false;
-            }
-            else
-            {
-                snapshot.IsRestored = false;
-                snapshot.IsActive = true;
                 snapshot.RecoveryRequired = true;
+                Logger.Error("Failed to persist restore/recovery state; in-memory recovery state retained.", "BoostEngine");
             }
+            return (restored, persisted);
+        }
 
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error($"Critical: Failed to persist snapshot state during restore. Snapshot memory state marked as requiring recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
-                return false;
-            }
+        private static void AddResult(BoostSummary summary, OptimizationResult result)
+        {
+            summary.Results.Add(result);
+            if (result.Status == OptimizerStatus.Success) summary.AppliedCount++;
+            else if (result.Status is OptimizerStatus.Skipped or OptimizerStatus.Unsupported) summary.SkippedCount++;
+            else if (result.Status == OptimizerStatus.Failed) summary.FailedCount++;
+        }
 
-            Logger.Info($"Restore completed for snapshot [{snapshot.Id}]. Success: {allSuccessful}", "BoostEngine");
-            return allSuccessful;
+        private static OptimizationResult Failed(string optimizer, string message) => new() { OptimizerName = optimizer, Status = OptimizerStatus.Failed, Message = message };
+
+        private static bool TryGetSkipReason(IOptimizer optimizer, PerformanceProfileType profile, AppConfig config, out string reason)
+        {
+            reason = string.Empty;
+            if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization && profile != PerformanceProfileType.Aggressive) reason = "Core parking optimization is disabled in Settings";
+            else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive) reason = "Timer resolution optimization is disabled in Settings";
+            else if (optimizer.Id == "Memory" && !config.EnableWorkingSetOptimization) reason = "Working set trimming is disabled";
+            else if (optimizer.Id == "GameMode" && !config.EnableGameModeOptimization) reason = "Game Mode optimizer is disabled in Settings";
+            else if (optimizer.Id == "ProcessPriority" && !config.EnableProcessPriorityOptimization) reason = "Process priority adjustment is disabled in Settings";
+            else if (optimizer.Id == "Registry" && !config.EnableRegistryOptimization) reason = "Registry optimization is disabled in Settings";
+            return reason.Length != 0;
         }
     }
 }

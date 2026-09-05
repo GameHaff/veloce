@@ -16,55 +16,57 @@ namespace Veloce.Tests
         public string Name => Id;
         public string Description => "Fake Mutable Resource";
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
-
         public bool IsSupported() => true;
         public string CurrentValue { get; set; } = "A";
-
+        public bool SucceedOnPrepare { get; set; } = true;
         public bool SucceedOnApply { get; set; } = true;
+        public bool MutateBeforeApplyFailure { get; set; }
+        public bool ThrowAfterMutationWithoutFlag { get; set; }
         public bool SucceedOnRestore { get; set; } = true;
+        public bool ForceVerifyFailure { get; set; }
+        public int PrepareCalls { get; private set; }
+        public int ApplyCalls { get; private set; }
+        public List<string>? RestoreOrder { get; set; }
+        public Action<OptimizationPreparation>? OnApply { get; set; }
 
         public Task<string> QueryCurrentValueAsync() => Task.FromResult(CurrentValue);
-
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        public Task<OptimizationPreparation> PrepareAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
+            PrepareCalls++;
+            if (!SucceedOnPrepare) return Task.FromResult(OptimizationPreparation.Complete(Id, snapshot,
+                new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "BeforeValue query failed" }));
+            var item = new SnapshotItem { Category = Id, TargetName = "FakeResource", BeforeValue = CurrentValue, TargetValue = "B", IsRestorable = true };
+            snapshot.Items.Add(item);
+            return Task.FromResult(OptimizationPreparation.Ready(Id, snapshot, item));
+        }
+        public Task<OptimizationResult> ApplyAsync(OptimizationPreparation preparation)
+        {
+            var item = preparation.RequireDurableItem(Id);
+            ApplyCalls++;
+            OnApply?.Invoke(preparation);
+            if (ThrowAfterMutationWithoutFlag)
+            {
+                CurrentValue = "Partial";
+                throw new InvalidOperationException("Unexpected exception after mutation");
+            }
             if (SucceedOnApply)
             {
-                string before = CurrentValue;
-                CurrentValue = "B";
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = Id,
-                    TargetName = "FakeResource",
-                    BeforeValue = before,
-                    TargetValue = "B",
-                    AfterActualValue = CurrentValue,
-                    Status = OptimizerStatus.Success,
-                    IsRestorable = true,
-                    IsMutated = true
-                });
-
+                CurrentValue = "B"; item.IsMutated = true; item.Status = OptimizerStatus.Success; item.AfterActualValue = CurrentValue;
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Applied B" });
             }
+            if (MutateBeforeApplyFailure) { CurrentValue = "Partial"; item.IsMutated = true; item.AfterActualValue = CurrentValue; }
+            item.Status = OptimizerStatus.Failed;
             return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed Apply" });
         }
-
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {
-            var item = snapshot.Items.FirstOrDefault(i => i.Category == Id);
-            if (item == null || !item.IsMutated) 
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No item" });
-
-            if (SucceedOnRestore)
-            {
-                CurrentValue = item.BeforeValue;
-            }
-
-            if (CurrentValue != item.BeforeValue)
-            {
+            RestoreOrder?.Add(Id);
+            var item = snapshot.Items.LastOrDefault(i => i.Category == Id && (i.IsMutated || i.MutationMayHaveOccurred));
+            if (item == null) return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No item" });
+            if (SucceedOnRestore) CurrentValue = item.BeforeValue;
+            if (ForceVerifyFailure || CurrentValue != item.BeforeValue)
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restore validation failed" });
-            }
-
-            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Restored A" });
+            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Restored" });
         }
     }
 
@@ -88,125 +90,176 @@ namespace Veloce.Tests
     public class BoostEngineFailureTests : IsolatedTest
     {
         [Fact]
-        public async Task TestA_OptimizerFails_TriggersRollback_RestoresResource()
+        public async Task InitialPersistenceFailure_PreventsAllMutation()
         {
-            var snapshotEngine = new FailingSnapshotEngine(SnapshotPath);
-            var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
-            var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => false };
+            var resource = new FakeMutableResourceOptimizer();
+            var summary = await new BoostEngine(store, new[] { resource }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(0, resource.PrepareCalls);
+            Assert.Equal(0, resource.ApplyCalls);
+            Assert.Equal("A", resource.CurrentValue);
+            Assert.True(summary.PersistenceFailed);
+        }
 
-            var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
-            var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+        [Fact]
+        public async Task BeforeValuePersistenceFailure_PreventsApply()
+        {
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => call != 2 };
+            var resource = new FakeMutableResourceOptimizer();
+            var summary = await new BoostEngine(store, new[] { resource }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(1, resource.PrepareCalls);
+            Assert.Equal(0, resource.ApplyCalls);
+            Assert.Equal("A", resource.CurrentValue);
+            Assert.True(summary.PersistenceFailed);
+        }
 
-            // Assert actual resource rolled back
-            Assert.Equal("A", opt1.CurrentValue);
-            
-            // Assert in-memory states
+        [Fact]
+        public async Task Apply_SeesBeforeValueAlreadyDurable()
+        {
+            var store = new FailingSnapshotEngine(SnapshotPath);
+            var resource = new FakeMutableResourceOptimizer();
+            resource.OnApply = preparation =>
+            {
+                var disk = store.GetSnapshot(preparation.Snapshot.Id);
+                Assert.NotNull(disk);
+                var item = Assert.Single(disk.Items);
+                Assert.True(item.BeforeValueCaptured);
+                Assert.True(item.MutationMayHaveOccurred);
+                Assert.Equal("A", item.BeforeValue);
+                Assert.False(item.IsMutated);
+            };
+            var summary = await new BoostEngine(store, new[] { resource }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(1, resource.ApplyCalls);
+            Assert.Equal(1, summary.AppliedCount);
+        }
+
+        [Fact]
+        public async Task ThirdFailure_RollsBackOnlyMutatedOptimizersInReverseOrder()
+        {
+            var order = new List<string>();
+            var a = New("A", order); var b = New("B", order); var c = New("C", order); c.SucceedOnApply = false;
+            var summary = await new BoostEngine(new FailingSnapshotEngine(SnapshotPath), new IOptimizer[] { a, b, c }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(new[] { "B", "A" }, order);
+            Assert.Equal("A", a.CurrentValue); Assert.Equal("A", b.CurrentValue); Assert.Equal("A", c.CurrentValue);
+            Assert.True(summary.Snapshot!.IsRestored); Assert.False(summary.Snapshot.RecoveryRequired);
+        }
+
+        [Fact]
+        public async Task PostMutationPersistenceFailure_RollsBackAndReportsPersistenceFailure()
+        {
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => call != 3 };
+            var resource = New("A");
+
+            var summary = await new BoostEngine(store, new[] { resource }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+
+            Assert.Equal(1, resource.ApplyCalls);
+            Assert.Equal("A", resource.CurrentValue);
+            Assert.True(summary.PersistenceFailed);
             Assert.True(summary.Snapshot!.IsRestored);
-            Assert.False(summary.Snapshot!.RecoveryRequired);
-            Assert.False(summary.PersistenceFailed);
-
-            // Verify actual durability by reloading from disk
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
-            Assert.NotNull(reloaded);
-            Assert.True(reloaded.IsRestored);
-            Assert.False(reloaded.RecoveryRequired);
+            Assert.False(summary.Snapshot.RecoveryRequired);
         }
 
         [Fact]
-        public async Task TestB_FinalPersistenceFailsAfterSuccessfulRollback()
+        public async Task RollbackFailure_SetsRecoveryRequired()
         {
-            var snapshotEngine = new FailingSnapshotEngine(SnapshotPath);
-            // Call 1 (Initial): Succeeds
-            // Call 2 (After Opt1 applies): Fails -> Triggers rollback!
-            // Call 3 (Inside RestoreSnapshotAsync): Succeeds -> Disk records IsRestored=true
-            // Call 4 (Final SaveSnapshot in BoostAsync): Fails -> Sets PersistenceFailed=true
-            snapshotEngine.SaveBehavior = calls => calls == 1 || calls == 3;
-
-            var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
-            // Opt2 is not strictly necessary to trigger failure because Call 2 fails persistence and triggers rollback directly.
-            // But let's include it to match exact flow (A -> B -> normal save -> Opt 2 fails -> rollback -> final save fails).
-            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> 정상 Snapshot 저장 -> Optimizer failure -> B->A rollback -> 최종 Snapshot 저장 실패".
-            // Let's match the prompt exactly:
-            // Call 1 (Initial): true
-            // Call 2 (After Opt1): true (정상 Snapshot 저장)
-            // Opt2 fails application -> triggers rollback!
-            // Call 3 (Inside Restore): true
-            // Call 4 (Final Save): false (최종 저장 실패)
-            snapshotEngine.SaveBehavior = calls => calls != 4;
-            var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
-
-            var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
-            var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-
-            // Assert actual resource
-            Assert.Equal("A", opt1.CurrentValue);
-            
-            // System must not report complete success if final persistence fails
-            Assert.True(summary.PersistenceFailed);
-            
-            // Verify what is actually on disk (since Call 3 succeeded, disk has recovered state)
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
-            Assert.NotNull(reloaded);
-            Assert.True(reloaded.IsRestored); // The actual disk state is restored
+            var a = New("A"); a.SucceedOnRestore = false;
+            var b = New("B"); b.SucceedOnApply = false;
+            var summary = await new BoostEngine(new FailingSnapshotEngine(SnapshotPath), new IOptimizer[] { a, b }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal("B", a.CurrentValue);
+            Assert.True(summary.Snapshot!.RecoveryRequired); Assert.True(summary.Snapshot.IsActive); Assert.False(summary.Snapshot.IsRestored);
         }
 
         [Fact]
-        public async Task TestC_RollbackFails_RecoveryStatePersisted()
+        public async Task RollbackSuccessWithPersistenceFailure_KeepsFailureVisible()
         {
-            var snapshotEngine = new FailingSnapshotEngine(SnapshotPath);
-            // Everything succeeds except rollback itself
-            var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
-            var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
-
-            var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
-            var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-
-            Assert.Equal("B", opt1.CurrentValue);
-            Assert.False(summary.Snapshot!.IsRestored);
-            Assert.True(summary.Snapshot!.IsActive);
-            Assert.True(summary.Snapshot!.RecoveryRequired);
-            Assert.False(summary.PersistenceFailed);
-
-            // Verify actual disk persistence of recovery state
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
-            Assert.NotNull(reloaded);
-            Assert.True(reloaded.RecoveryRequired);
-            Assert.False(reloaded.IsRestored);
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => call != 6 };
+            var a = New("A"); var b = New("B"); b.SucceedOnApply = false;
+            var summary = await new BoostEngine(store, new IOptimizer[] { a, b }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal("A", a.CurrentValue);
+            Assert.True(summary.PersistenceFailed); Assert.True(summary.Snapshot!.IsRestored); Assert.True(summary.Snapshot.RecoveryRequired);
+            Assert.False(summary.IsSuccessful);
         }
 
         [Fact]
-        public async Task TestD_RollbackFails_And_RecoveryStatePersistenceFails()
+        public async Task RollbackAndPersistenceFailure_PreserveInMemoryRecovery()
         {
-            var snapshotEngine = new FailingSnapshotEngine(SnapshotPath);
-            // Call 1 (Initial): true
-            // Call 2 (After Opt1): true
-            // Opt2 fails -> rollback triggered
-            // Rollback fails
-            // Call 3 (Inside RestoreSnapshotAsync): false (Recovery state persistence fails)
-            // Call 4 (Final SaveSnapshot): false
-            snapshotEngine.SaveBehavior = calls => calls < 3;
-
-            var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
-            var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
-
-            var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
-            var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-
-            Assert.Equal("B", opt1.CurrentValue);
-            
-            // Memory state must reflect the failure
-            Assert.True(summary.Snapshot!.RecoveryRequired);
-            Assert.False(summary.Snapshot!.IsRestored);
-            Assert.True(summary.Snapshot!.IsActive);
-            Assert.True(summary.PersistenceFailed);
-
-            // Verify disk state (since Call 3 and 4 failed, the disk does NOT have RecoveryRequired=true! It has the state from Call 2)
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
-            Assert.NotNull(reloaded);
-            
-            // The disk still thinks it's perfectly active and doesn't explicitly know RecoveryRequired=true yet
-            Assert.False(reloaded.RecoveryRequired); 
-            Assert.False(reloaded.IsRestored);
+            var store = new FailingSnapshotEngine(SnapshotPath) { SaveBehavior = call => call != 6 };
+            var a = New("A"); a.SucceedOnRestore = false;
+            var b = New("B"); b.SucceedOnApply = false;
+            var summary = await new BoostEngine(store, new IOptimizer[] { a, b }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal("B", a.CurrentValue);
+            Assert.True(summary.PersistenceFailed); Assert.True(summary.Snapshot!.RecoveryRequired); Assert.True(summary.Snapshot.IsActive); Assert.False(summary.Snapshot.IsRestored);
         }
+
+        [Fact]
+        public async Task BeforeValueQueryFailure_PreventsMutationAndRollsBackEarlierWork()
+        {
+            var a = New("A"); var b = New("B"); b.SucceedOnPrepare = false;
+            var summary = await new BoostEngine(new FailingSnapshotEngine(SnapshotPath), new IOptimizer[] { a, b }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(0, b.ApplyCalls); Assert.Equal("A", a.CurrentValue); Assert.True(summary.Snapshot!.IsRestored);
+        }
+
+        [Fact]
+        public async Task PartialMutationFailure_RollsBackCurrentThenEarlierOptimizers()
+        {
+            var order = new List<string>(); var a = New("A", order); var b = New("B", order); var c = New("C", order);
+            c.SucceedOnApply = false; c.MutateBeforeApplyFailure = true;
+            var summary = await new BoostEngine(new FailingSnapshotEngine(SnapshotPath), new IOptimizer[] { a, b, c }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+            Assert.Equal(new[] { "C", "B", "A" }, order);
+            Assert.Equal("A", c.CurrentValue); Assert.Equal("A", b.CurrentValue); Assert.Equal("A", a.CurrentValue);
+            Assert.True(summary.Snapshot!.IsRestored);
+        }
+
+        [Fact]
+        public async Task ApplyWithoutDurablePreparation_IsRejectedBeforeMutation()
+        {
+            var resource = New("A");
+            var snapshot = new SnapshotRecord();
+            var preparation = await resource.PrepareAsync(snapshot, PerformanceProfileType.Safe);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => resource.ApplyAsync(preparation));
+            Assert.Equal(0, resource.ApplyCalls);
+            Assert.Equal("A", resource.CurrentValue);
+        }
+
+        [Fact]
+        public async Task RecoveryFromPreparedJournal_UsesRecordedMutationOrder()
+        {
+            var order = new List<string>();
+            var a = New("A", order); var b = New("B", order);
+            var store = new FailingSnapshotEngine(SnapshotPath);
+            var snapshot = store.CreateSnapshot("T", "t", PerformanceProfileType.Safe);
+            await a.PrepareAsync(snapshot, PerformanceProfileType.Safe);
+            await b.PrepareAsync(snapshot, PerformanceProfileType.Safe);
+            Assert.True(store.SaveSnapshot(snapshot));
+
+            a.CurrentValue = "B"; b.CurrentValue = "B";
+            var reloaded = Assert.IsType<SnapshotRecord>(store.GetSnapshot(snapshot.Id));
+            Assert.All(reloaded.Items, item =>
+            {
+                Assert.True(item.MutationMayHaveOccurred);
+                Assert.False(item.IsMutated);
+            });
+
+            Assert.True(await new BoostEngine(store, new IOptimizer[] { b, a }).RestoreSnapshotAsync(reloaded));
+            Assert.Equal(new[] { "B", "A" }, order);
+            Assert.Equal("A", a.CurrentValue); Assert.Equal("A", b.CurrentValue);
+        }
+
+        [Fact]
+        public async Task ExceptionAfterUnrecordedMutation_RollsBackCurrentThenEarlierOptimizers()
+        {
+            var order = new List<string>();
+            var a = New("A", order); var b = New("B", order); var c = New("C", order);
+            c.ThrowAfterMutationWithoutFlag = true;
+
+            var summary = await new BoostEngine(new FailingSnapshotEngine(SnapshotPath), new IOptimizer[] { a, b, c }).BoostAsync("T", "t", PerformanceProfileType.Safe);
+
+            Assert.Equal(new[] { "C", "B", "A" }, order);
+            Assert.Equal("A", a.CurrentValue); Assert.Equal("A", b.CurrentValue); Assert.Equal("A", c.CurrentValue);
+            Assert.True(summary.Snapshot!.IsRestored);
+        }
+
+        private static FakeMutableResourceOptimizer New(string id, List<string>? order = null) => new() { Id = id, RestoreOrder = order };
     }
 }

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
 using Veloce.Native;
+using Veloce.Optimization;
 using Veloce.Optimization.Optimizers;
 using Xunit;
 
@@ -20,8 +21,6 @@ namespace Veloce.Tests
             var currentProc = Process.GetCurrentProcess();
             currentProc.PriorityClass = ProcessPriorityClass.Normal;
 
-            var snapshot = snapshotEngine.CreateSnapshot("SelfTestGame", currentProc.ProcessName, PerformanceProfileType.Gaming);
-
             // 1. Record Baseline Priority
             IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, currentProc.Id);
             Assert.NotEqual(IntPtr.Zero, hProc);
@@ -29,7 +28,10 @@ namespace Veloce.Tests
             NativeMethods.CloseHandle(hProc);
 
             // 2. Elevate to High
-            var applyResult = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming, currentProc);
+            var engine = new BoostEngine(snapshotEngine, new IOptimizer[] { optimizer });
+            var summary = await engine.ExecuteSingleAsync(optimizer, PerformanceProfileType.Gaming, currentProc);
+            var snapshot = Assert.IsType<SnapshotRecord>(summary.Snapshot);
+            var applyResult = Assert.Single(summary.Results.Where(r => r.OptimizerName == optimizer.Name));
             Assert.Equal(OptimizerStatus.Success, applyResult.Status);
 
             // 3. Verify ACTUAL Priority in Kernel
@@ -40,8 +42,7 @@ namespace Veloce.Tests
             Assert.Equal(NativeMethods.HIGH_PRIORITY_CLASS, elevatedPriority);
 
             // 4. Restore Baseline Priority
-            var restoreResult = await optimizer.RestoreAsync(snapshot);
-            Assert.Equal(OptimizerStatus.Success, restoreResult.Status);
+            Assert.True(await engine.RestoreSnapshotAsync(snapshot));
 
             // 5. Verify BEFORE == RESTORED
             IntPtr hProcRestored = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, currentProc.Id);
