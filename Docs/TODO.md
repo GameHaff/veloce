@@ -37,7 +37,7 @@
 
 - schema version/migration/quarantine, 손상/미래 버전 record의 엄격한 유효성 검증은 P2-01 미완료다. 기록되지 않은 과거 mutation의 BeforeValue를 추측하지 않는다. 일부 기존 optimizer의 Skipped 반환은 이미 baseline/프로세스 종료와 잘못된 입력을 함께 표현하므로 더 명시적인 restore 결과 계약과 VM 검증이 필요하다.
 - 여러 snapshot의 최신순 처리는 동일 resource의 겹친 journal을 해결하는 전역 transaction이 아니다. 최신 복원이 실패한 뒤 오래된 snapshot도 적용될 수 있다. 같은 optimizer 다회/다중 item, 프로세스 간 동시 쓰기/복구 ownership arbitration은 미구현이다. P1-04/P2-01 후속 범위다.
-- owner 종료와 crash를 확정 구분하는 clean-shutdown marker는 없으며, 정확히 확인할 수 없는 원인을 UI에서 단정하지 않는다. singleton IPC(P1-05)와 앱 종료 시 cancel/await/dispose(P2-02)는 구현하지 않았다.
+- owner 종료와 crash를 확정 구분하는 clean-shutdown marker는 없으며, 정확히 확인할 수 없는 원인을 UI에서 단정하지 않는다. P1-05의 single-instance IPC와 해당 listener의 non-blocking shutdown은 구현했지만, 앱 전체 P2-02 lifecycle cancel/await/dispose는 미완료다.
 - 실제 Windows VM에서 권한/단일 파일 배포/강제 종료 후 복구(P1-07), installer/release packaging은 실행·구현하지 않았다.
 
 ## Durable mutation transaction 구현 및 검증 — 2026-09-05 (이전 완료 기록)
@@ -279,14 +279,16 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 
 **현재 상태 (2026-09-05):** `SingleInstanceMutex`는 실제 이름과 일치하는 `Local\Veloce_Gaming_System_Optimizer_Mutex`를 사용해 현재 Windows session만 소유한다. Mutex를 만들지 못하면 중복 창을 허용하지 않고 startup을 중단한다. 첫 인스턴스는 창 생성 전에 `PipeOptions.CurrentUserOnly` Named Pipe listener를 시작한다. 이름에는 현재 session ID가 포함되어 다른 session과 통신하지 않는다. 두 번째 인스턴스는 `ActivateMainWindow` 단일 메시지만 최대 3초 동안 전달한 뒤 종료한다. 알 수 없는 메시지는 기록하고 무시한다.
 
-listener 요청은 WPF Dispatcher에서 처리한다. 창이 아직 만들어지지 않았으면 activation을 보류했다가 attach 직후 적용하고, hidden 창은 `Show()`, minimized 창은 `WindowState.Normal`, 이후 `Activate()`, 일시적 Topmost toggle 및 `SetForegroundWindow`를 수행한다. 종료 시 listener cancellation/pipe dispose/completion과 Mutex dispose를 수행한다. transport와 창 activation은 fake target/고유 pipe 회귀 테스트로 분리했다.
+listener 요청은 WPF Dispatcher에서 처리한다. 창이 아직 만들어지지 않았으면 activation을 보류했다가 attach 직후 적용하고, hidden 창은 `Show()`, minimized 창은 `WindowState.Normal`, 이후 `Activate()`, 일시적 Topmost toggle 및 `SetForegroundWindow`를 수행한다.
+
+`App.OnExit`는 listener completion을 기다리지 않고 `RequestStop()`으로 cancellation을 signal한 뒤 active pipe를 dispose한다. listener는 activation callback의 Task를 관찰해 예외를 기록하지만 완료를 await하지 않는다. 따라서 callback이 Dispatcher에 queued된 상태에서도 UI Dispatcher와 listener 사이에 상호 대기가 없다. callback에는 cancellation token을 전달하고 Dispatcher action 직전에도 취소/종료를 확인한다. listener state는 NotStarted/Running/Stopping/Stopped로 idempotent Start/Stop/Dispose를 처리한다.
 
 - [x] 동일 사용자/세션 mutex 이름과 failure 정책을 일치시켰다.
 - [x] 제한된 Named Pipe activation IPC와 malformed message 무시를 구현했다.
-- [x] startup race, hidden/minimized 창 복원, listener 종료를 회귀 테스트로 검증했다.
+- [x] startup race, hidden/minimized 창 복원, WaitForConnection/read 중 stop, delayed Dispatcher 유사 callback 중 stop, repeated Stop/Dispose, 종료 뒤 request, 다수 secondary request를 timeout 회귀 테스트로 검증했다.
 - [ ] 실제 Windows foreground 정책은 다른 foreground process가 강하게 잠근 경우 `SetForegroundWindow`가 거부할 수 있다. temporary Topmost fallback 뒤에도 OS가 포커스를 거부하는 실제 사용자 조건은 disposable desktop 환경에서 계속 확인한다.
 - [ ] `--minimized` startup에는 여전히 실제 tray icon 구현이 없다. 별도 UX 결정과 함께 구현 여부를 정한다.
-- [x] safe mode standalone smoke test에서 visible 창과 startup 시 hidden 창을 각각 재실행했다. 두 번째 process는 exit 0으로 종료했고 기존 창은 표시 상태로 남았으며, 정상 종료 후 Veloce process가 남지 않았다. Boost와 Windows optimizer는 실행하지 않았다.
+- [x] safe mode standalone smoke test에서 visible 창과 startup 시 hidden 창을 각각 재실행했다. 이후 3 cycle에서 primary → secondary activation → primary 종료 직전 secondary launch → 재실행을 반복했다. secondary는 정상 종료했고 각 cycle 뒤 Veloce process는 0개였다. Boost와 Windows optimizer는 실행하지 않았다.
 - [ ] 실제 tray, 동시 startup, elevated/non-elevated, stale IPC, 비정상 종료 후 재실행은 별도 disposable desktop 환경에서 검증한다.
 - [ ] 두 번째 프로세스 통지 실패와 crash path의 진단/handle 정리를 process-level로 추가 검증한다.
 
@@ -344,7 +346,7 @@ SnapshotRecord에 SchemaVersion이 없다. `SnapshotEngine.MigrateLegacySnapshot
 
 ### P2-02. async lifecycle, cancellation, IDisposable 소유권
 
-현재 Boost/Restore 경로는 Task + VM gate로 직렬화하고 실패를 전파한다. 아래 최초 감사의 background task 전체 수명·취소·dispose 문제는 여전히 남아 있다.
+현재 Boost/Restore 경로는 Task + VM gate로 직렬화하고 실패를 전파한다. P1-05 listener의 UI Dispatcher 상호 대기는 non-blocking cancellation으로 해소했지만, 아래 최초 감사의 background task 전체 수명·취소·dispose 문제는 여전히 남아 있다.
 
 MainViewModel의 OnGameStarted/OnGameExited는 async void이며 catch는 있지만 동시에 실행되는 start/exit의 순서·취소를 통제하지 않는다. RelayCommand는 Action을 받으므로 async lambda도 await 가능한 command 계약이 아니다. 초기화(:505), preload(:577), 저장 알림(:1438)의 Task.Run을 추적하지 않는다.
 

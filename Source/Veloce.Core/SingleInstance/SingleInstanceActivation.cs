@@ -38,6 +38,12 @@ namespace Veloce.Core.SingleInstance
 
         public Task RequestActivationAsync()
         {
+            RequestActivation();
+            return Task.CompletedTask;
+        }
+
+        public void RequestActivation()
+        {
             IWindowActivationTarget? window;
             lock (_sync)
             {
@@ -45,12 +51,11 @@ namespace Veloce.Core.SingleInstance
                 if (window == null)
                 {
                     _activationPending = true;
-                    return Task.CompletedTask;
+                    return;
                 }
             }
 
             Activate(window);
-            return Task.CompletedTask;
         }
 
         public void AttachWindow(IWindowActivationTarget window)
@@ -92,14 +97,27 @@ namespace Veloce.Core.SingleInstance
     {
         private const int MaximumMessageBytes = 128;
         private readonly string _pipeName;
-        private readonly Func<Task> _onActivation;
+        private readonly Func<CancellationToken, Task> _onActivation;
         private readonly CancellationTokenSource _cancellation = new();
         private readonly object _sync = new();
         private NamedPipeServerStream? _activeServer;
         private Task? _listenerTask;
-        private bool _disposed;
+        private ListenerState _state;
+
+        private enum ListenerState
+        {
+            NotStarted,
+            Running,
+            Stopping,
+            Stopped
+        }
 
         public SingleInstanceActivationListener(string pipeName, Func<Task> onActivation)
+            : this(pipeName, _ => onActivation())
+        {
+        }
+
+        public SingleInstanceActivationListener(string pipeName, Func<CancellationToken, Task> onActivation)
         {
             if (string.IsNullOrWhiteSpace(pipeName)) throw new ArgumentException("A pipe name is required.", nameof(pipeName));
             _pipeName = pipeName;
@@ -117,99 +135,181 @@ namespace Veloce.Core.SingleInstance
             }
         }
 
+        public bool IsRunning
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _state == ListenerState.Running;
+                }
+            }
+        }
+
         public void Start()
         {
             lock (_sync)
             {
-                ThrowIfDisposed();
-                _listenerTask ??= Task.Run(ListenAsync);
+                if (_state != ListenerState.NotStarted) return;
+                _state = ListenerState.Running;
+                _listenerTask = Task.Run(ListenAsync);
+            }
+        }
+
+        // This method is deliberately non-blocking. WPF shutdown must never wait for a
+        // callback that is queued to the same Dispatcher that is ending the application.
+        public void RequestStop()
+        {
+            NamedPipeServerStream? server = null;
+            bool disposeCancellation = false;
+
+            lock (_sync)
+            {
+                if (_state is ListenerState.Stopping or ListenerState.Stopped) return;
+
+                if (_state == ListenerState.NotStarted)
+                {
+                    _state = ListenerState.Stopped;
+                    disposeCancellation = true;
+                }
+                else
+                {
+                    _state = ListenerState.Stopping;
+                    server = _activeServer;
+                }
+            }
+
+            _cancellation.Cancel();
+            server?.Dispose();
+
+            if (disposeCancellation)
+            {
+                _cancellation.Dispose();
             }
         }
 
         public async Task StopAsync()
         {
-            Task? task;
-            lock (_sync)
-            {
-                if (_disposed) return;
-                _disposed = true;
-                _cancellation.Cancel();
-                _activeServer?.Dispose();
-                task = _listenerTask;
-            }
-
-            if (task != null)
-            {
-                await task.ConfigureAwait(false);
-            }
+            RequestStop();
+            await Completion.ConfigureAwait(false);
         }
 
         private async Task ListenAsync()
         {
-            while (!_cancellation.IsCancellationRequested)
+            try
             {
-                try
+                while (!_cancellation.IsCancellationRequested)
                 {
-                    using var server = new NamedPipeServerStream(
-                        _pipeName,
-                        PipeDirection.In,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-
-                    lock (_sync)
-                    {
-                        _activeServer = server;
-                    }
-
                     try
                     {
-                        await server.WaitForConnectionAsync(_cancellation.Token).ConfigureAwait(false);
-                        var buffer = new byte[MaximumMessageBytes];
-                        int count = await server.ReadAsync(buffer.AsMemory(0, buffer.Length), _cancellation.Token).ConfigureAwait(false);
-                        var message = Encoding.UTF8.GetString(buffer, 0, count);
+                        using var server = new NamedPipeServerStream(
+                            _pipeName,
+                            PipeDirection.In,
+                            1,
+                            PipeTransmissionMode.Byte,
+                            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-                        if (string.Equals(message, SingleInstanceActivation.ActivateMainWindowMessage, StringComparison.Ordinal))
-                        {
-                            await _onActivation().ConfigureAwait(false);
-                        }
-                        else if (!_cancellation.IsCancellationRequested)
-                        {
-                            Logger.Warning("Ignored an unknown single-instance activation message.", "SingleInstance");
-                        }
-                    }
-                    finally
-                    {
                         lock (_sync)
                         {
-                            if (ReferenceEquals(_activeServer, server)) _activeServer = null;
+                            if (_state != ListenerState.Running) break;
+                            _activeServer = server;
+                        }
+
+                        try
+                        {
+                            await server.WaitForConnectionAsync(_cancellation.Token).ConfigureAwait(false);
+                            var buffer = new byte[MaximumMessageBytes];
+                            int count = await server.ReadAsync(buffer.AsMemory(0, buffer.Length), _cancellation.Token).ConfigureAwait(false);
+                            var message = Encoding.UTF8.GetString(buffer, 0, count);
+
+                            if (string.Equals(message, SingleInstanceActivation.ActivateMainWindowMessage, StringComparison.Ordinal))
+                            {
+                                BeginActivationCallback();
+                            }
+                            else if (!_cancellation.IsCancellationRequested)
+                            {
+                                Logger.Warning("Ignored an unknown single-instance activation message.", "SingleInstance");
+                            }
+                        }
+                        finally
+                        {
+                            lock (_sync)
+                            {
+                                if (ReferenceEquals(_activeServer, server)) _activeServer = null;
+                            }
                         }
                     }
+                    catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (ObjectDisposedException) when (_cancellation.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (_cancellation.IsCancellationRequested) break;
+                        Logger.Warning($"Single-instance listener error: {ex.Message}. Retrying.", "SingleInstance");
+                        await Task.Delay(TimeSpan.FromMilliseconds(100), _cancellation.Token).ConfigureAwait(false);
+                    }
                 }
-                catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+            }
+            catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+            {
+                // Expected while stopping.
+            }
+            finally
+            {
+                lock (_sync)
                 {
-                    break;
+                    _activeServer = null;
+                    _state = ListenerState.Stopped;
                 }
-                catch (ObjectDisposedException) when (_cancellation.IsCancellationRequested)
+                _cancellation.Dispose();
+            }
+        }
+
+        private void BeginActivationCallback()
+        {
+            if (_cancellation.IsCancellationRequested) return;
+
+            try
+            {
+                Task callback = _onActivation(_cancellation.Token);
+                _ = ObserveActivationCallbackAsync(callback);
+            }
+            catch (Exception ex)
+            {
+                if (!_cancellation.IsCancellationRequested)
                 {
-                    break;
+                    Logger.Warning($"Single-instance activation callback failed to start: {ex.Message}", "SingleInstance");
                 }
-                catch (Exception ex)
+            }
+        }
+
+        private async Task ObserveActivationCallbackAsync(Task callback)
+        {
+            try
+            {
+                await callback.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
+            {
+                // Dispatcher shutdown may cancel a queued activation callback.
+            }
+            catch (Exception ex)
+            {
+                if (!_cancellation.IsCancellationRequested)
                 {
-                    Logger.Warning($"Single-instance listener error: {ex.Message}", "SingleInstance");
+                    Logger.Warning($"Single-instance activation callback failed: {ex.Message}", "SingleInstance");
                 }
             }
         }
 
         public void Dispose()
         {
-            StopAsync().GetAwaiter().GetResult();
-            _cancellation.Dispose();
-        }
-
-        private void ThrowIfDisposed()
-        {
-            if (_disposed) throw new ObjectDisposedException(nameof(SingleInstanceActivationListener));
+            RequestStop();
         }
     }
 

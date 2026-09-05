@@ -104,6 +104,127 @@ public sealed class SingleInstanceActivationTests : IsolatedTest
         listener.Dispose();
     }
 
+
+    [Fact]
+    public async Task StopWhileWaitingForConnection_CompletesWithinTimeout()
+    {
+        using var listener = new SingleInstanceActivationListener(NewPipeName(), () => Task.CompletedTask);
+        listener.Start();
+
+        await listener.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(listener.IsRunning);
+    }
+
+    [Fact]
+    public async Task StopWhileReadingConnectedClient_CompletesWithinTimeout()
+    {
+        string pipeName = NewPipeName();
+        using var listener = new SingleInstanceActivationListener(pipeName, () => Task.CompletedTask);
+        listener.Start();
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await client.ConnectAsync(timeout.Token);
+
+        await listener.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(listener.IsRunning);
+    }
+
+    [Fact]
+    public async Task StopDoesNotWaitForDelayedDispatcherLikeCallback()
+    {
+        string pipeName = NewPipeName();
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = new SingleInstanceActivationListener(pipeName, async cancellationToken =>
+        {
+            callbackStarted.TrySetResult();
+            await releaseCallback.Task;
+            cancellationToken.ThrowIfCancellationRequested();
+        });
+        listener.Start();
+
+        Assert.True(await SingleInstanceActivationClient.TrySendActivationAsync(pipeName, TimeSpan.FromSeconds(2)));
+        await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        await listener.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        releaseCallback.TrySetResult();
+
+        Assert.False(listener.IsRunning);
+    }
+
+    [Fact]
+    public async Task StopAndDisposeAreIdempotent()
+    {
+        var listener = new SingleInstanceActivationListener(NewPipeName(), () => Task.CompletedTask);
+        listener.Start();
+
+        await Task.WhenAll(listener.StopAsync(), listener.StopAsync()).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(listener.IsRunning);
+
+        var disposableListener = new SingleInstanceActivationListener(NewPipeName(), () => Task.CompletedTask);
+        disposableListener.Start();
+        disposableListener.Dispose();
+        disposableListener.Dispose();
+        await disposableListener.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(disposableListener.IsRunning);
+    }
+
+    [Fact]
+    public async Task StartThenImmediateStop_IsSafe()
+    {
+        var listener = new SingleInstanceActivationListener(NewPipeName(), () => Task.CompletedTask);
+        listener.Start();
+        listener.Start();
+
+        await listener.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(listener.IsRunning);
+    }
+
+    [Fact]
+    public async Task ActivationAfterStop_IsNotDelivered()
+    {
+        int activationCount = 0;
+        string pipeName = NewPipeName();
+        using var listener = new SingleInstanceActivationListener(pipeName, () =>
+        {
+            Interlocked.Increment(ref activationCount);
+            return Task.CompletedTask;
+        });
+        listener.Start();
+        await listener.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(await SingleInstanceActivationClient.TrySendActivationAsync(pipeName, TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(0, Volatile.Read(ref activationCount));
+    }
+
+    [Fact]
+    public async Task ConcurrentActivationRequests_ReuseTheSameWindowTarget()
+    {
+        var coordinator = new WindowActivationCoordinator();
+        var target = new FakeWindow { IsVisibleValue = false, IsMinimizedValue = true };
+        coordinator.AttachWindow(target);
+        string pipeName = NewPipeName();
+        using var listener = new SingleInstanceActivationListener(pipeName, coordinator.RequestActivationAsync);
+        listener.Start();
+
+        var requests = new Task<bool>[8];
+        for (int i = 0; i < requests.Length; i++)
+        {
+            requests[i] = SingleInstanceActivationClient.TrySendActivationAsync(pipeName, TimeSpan.FromSeconds(2));
+        }
+
+        Assert.All(await Task.WhenAll(requests), Assert.True);
+        await WaitUntilAsync(() => target.ActivateCalls == requests.Length);
+
+        Assert.Equal(1, target.ShowCalls);
+        Assert.Equal(1, target.RestoreCalls);
+        Assert.Equal(requests.Length, target.BringToForegroundCalls);
+    }
+
     private static string NewPipeName() => $"Veloce.Tests.SingleInstance.{Guid.NewGuid():N}";
 
     private static async Task SendRawMessageAsync(string pipeName, string message)

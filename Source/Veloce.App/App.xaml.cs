@@ -308,23 +308,28 @@ namespace Veloce.App
             catch { }
         }
 
-        private Task RequestMainWindowActivationAsync()
+        private Task RequestMainWindowActivationAsync(System.Threading.CancellationToken cancellationToken)
         {
-            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            if (cancellationToken.IsCancellationRequested || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
             {
                 return Task.CompletedTask;
             }
 
             return Dispatcher.InvokeAsync(() =>
             {
-                _activationCoordinator?.RequestActivationAsync().GetAwaiter().GetResult();
+                if (cancellationToken.IsCancellationRequested || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                {
+                    return;
+                }
+
+                _activationCoordinator?.RequestActivation();
             }, DispatcherPriority.Normal).Task;
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Veloce Application Shutting Down.", "App");
-            _activationListener?.Dispose();
+            _activationListener?.RequestStop();
             _singleInstanceMutex?.Dispose();
             base.OnExit(e);
         }
