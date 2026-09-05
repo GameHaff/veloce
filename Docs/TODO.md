@@ -277,13 +277,18 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 
 사용자 재현: 프로세스는 살아 있으나 창이 보이지 않을 때 재실행하면 두 번째 프로세스만 종료된다.
 
-**현재 상태:** `SingleInstanceMutex.cs:17`은 named Mutex를 사용한다. 상수는 Global 이름이지만 실제 생성 문자열에는 Global 접두사가 없다. `App.xaml.cs:162`는 첫 인스턴스가 아니면 Shutdown(0)한다. Named Pipe/WM_COPYDATA/기타 프로세스 통지 구현을 찾지 못했다. NativeMethods의 SetForegroundWindow 선언(:106)은 호출되지 않는다. 기존 창에 Show/WindowState.Normal/Activate를 전달하는 경로도 없다. `--minimized` 등에서는 최초 mainWindow.Show()를 생략하며 이 startup 경로에서 tray icon 생성도 확인되지 않는다. Mutex 생성 일반 예외 때 startup을 허용하므로 중복 실행을 항상 차단하지는 못한다.
+**현재 상태 (2026-09-05):** `SingleInstanceMutex`는 실제 이름과 일치하는 `Local\Veloce_Gaming_System_Optimizer_Mutex`를 사용해 현재 Windows session만 소유한다. Mutex를 만들지 못하면 중복 창을 허용하지 않고 startup을 중단한다. 첫 인스턴스는 창 생성 전에 `PipeOptions.CurrentUserOnly` Named Pipe listener를 시작한다. 이름에는 현재 session ID가 포함되어 다른 session과 통신하지 않는다. 두 번째 인스턴스는 `ActivateMainWindow` 단일 메시지만 최대 3초 동안 전달한 뒤 종료한다. 알 수 없는 메시지는 기록하고 무시한다.
 
-- [ ] 동일 사용자/세션에 대한 mutex 정책과 실제 이름을 일치시키고 예외 시 중복 시작 정책을 명시한다.
-- [ ] named pipe 또는 적절한 IPC로 기존 인스턴스에 activation 요청을 보내고 응답/실패를 기록한다.
-- [ ] 기존 Dispatcher에서 Show → WindowState.Normal → Activate 및 foreground 요청을 처리한다. Windows foreground 제한에 대한 fallback을 정의한다.
-- [ ] hidden/minimized/visible/tray, 동시 startup, elevated/non-elevated, stale IPC, 비정상 종료 후 재실행을 검증한다.
-- [ ] 두 번째 프로세스 통지 실패도 진단 가능하게 하고 mutex/pipe 핸들을 모든 경로에서 해제한다.
+listener 요청은 WPF Dispatcher에서 처리한다. 창이 아직 만들어지지 않았으면 activation을 보류했다가 attach 직후 적용하고, hidden 창은 `Show()`, minimized 창은 `WindowState.Normal`, 이후 `Activate()`, 일시적 Topmost toggle 및 `SetForegroundWindow`를 수행한다. 종료 시 listener cancellation/pipe dispose/completion과 Mutex dispose를 수행한다. transport와 창 activation은 fake target/고유 pipe 회귀 테스트로 분리했다.
+
+- [x] 동일 사용자/세션 mutex 이름과 failure 정책을 일치시켰다.
+- [x] 제한된 Named Pipe activation IPC와 malformed message 무시를 구현했다.
+- [x] startup race, hidden/minimized 창 복원, listener 종료를 회귀 테스트로 검증했다.
+- [ ] 실제 Windows foreground 정책은 다른 foreground process가 강하게 잠근 경우 `SetForegroundWindow`가 거부할 수 있다. temporary Topmost fallback 뒤에도 OS가 포커스를 거부하는 실제 사용자 조건은 disposable desktop 환경에서 계속 확인한다.
+- [ ] `--minimized` startup에는 여전히 실제 tray icon 구현이 없다. 별도 UX 결정과 함께 구현 여부를 정한다.
+- [x] safe mode standalone smoke test에서 visible 창과 startup 시 hidden 창을 각각 재실행했다. 두 번째 process는 exit 0으로 종료했고 기존 창은 표시 상태로 남았으며, 정상 종료 후 Veloce process가 남지 않았다. Boost와 Windows optimizer는 실행하지 않았다.
+- [ ] 실제 tray, 동시 startup, elevated/non-elevated, stale IPC, 비정상 종료 후 재실행은 별도 disposable desktop 환경에서 검증한다.
+- [ ] 두 번째 프로세스 통지 실패와 crash path의 진단/handle 정리를 process-level로 추가 검증한다.
 
 ### P1-06. Crash Recovery 상태 판정과 UI 성공 표시
 

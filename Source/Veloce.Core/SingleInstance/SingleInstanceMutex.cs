@@ -6,48 +6,52 @@ namespace Veloce.Core.SingleInstance
 {
     public class SingleInstanceMutex : IDisposable
     {
-        private const string MutexName = @"Global\Veloce_Gaming_System_Optimizer_Mutex";
+        // Local namespace limits ownership to the current Windows session.
+        private const string MutexName = @"Local\Veloce_Gaming_System_Optimizer_Mutex";
         private Mutex? _mutex;
-        private bool _hasHandle = false;
+        private bool _hasHandle;
 
         public bool IsFirstInstance()
         {
             try
             {
-                _mutex = new Mutex(true, "Veloce_Gaming_System_Optimizer_Mutex", out bool createdNew);
+                _mutex = new Mutex(true, MutexName, out bool createdNew);
                 _hasHandle = createdNew;
                 return createdNew;
             }
             catch (AbandonedMutexException)
             {
-                // Prior instance abandoned mutex on crash; this instance now owns it
+                // Prior instance abandoned the mutex on crash; this instance now owns it.
                 _hasHandle = true;
                 return true;
             }
             catch (Exception ex)
             {
-                Logger.Warning($"SingleInstanceMutex creation exception: {ex.Message}. Allowing startup.", "SingleInstance");
-                return true;
+                Logger.Error($"SingleInstanceMutex creation exception: {ex.Message}. Refusing startup to prevent a duplicate instance.", "SingleInstance");
+                return false;
             }
         }
 
         public void Dispose()
         {
-            if (_hasHandle && _mutex != null)
+            if (_mutex == null) return;
+
+            if (_hasHandle)
             {
                 try
                 {
                     _mutex.ReleaseMutex();
                 }
                 catch { }
-                try
-                {
-                    _mutex.Dispose();
-                }
-                catch { }
-                _mutex = null;
-                _hasHandle = false;
             }
+
+            try
+            {
+                _mutex.Dispose();
+            }
+            catch { }
+            _mutex = null;
+            _hasHandle = false;
         }
     }
 }

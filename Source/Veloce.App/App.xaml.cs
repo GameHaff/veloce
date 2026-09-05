@@ -7,10 +7,12 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Interop;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
 using Veloce.Core.SingleInstance;
+using Veloce.Native;
 
 namespace Veloce.App
 {
@@ -22,6 +24,8 @@ namespace Veloce.App
         }
 
         private SingleInstanceMutex? _singleInstanceMutex;
+        private SingleInstanceActivationListener? _activationListener;
+        private WindowActivationCoordinator? _activationCoordinator;
         public static bool IsSafeMode { get; set; } = false;
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -161,10 +165,20 @@ namespace Veloce.App
                 _singleInstanceMutex = new SingleInstanceMutex();
                 if (!_singleInstanceMutex.IsFirstInstance())
                 {
-                    Logger.Info("Secondary instance launched. Exiting cleanly.", "App");
+                    bool delivered = SingleInstanceActivationClient.TrySendActivation(
+                        SingleInstanceActivation.GetPipeNameForCurrentSession(), TimeSpan.FromSeconds(3));
+                    Logger.Info(delivered
+                        ? "Secondary instance requested activation from the primary instance. Exiting cleanly."
+                        : "Secondary instance could not reach the primary activation listener. Exiting cleanly.", "App");
                     Shutdown(0);
                     return;
                 }
+
+                _activationCoordinator = new WindowActivationCoordinator();
+                _activationListener = new SingleInstanceActivationListener(
+                    SingleInstanceActivation.GetPipeNameForCurrentSession(),
+                    RequestMainWindowActivationAsync);
+                _activationListener.Start();
             }
             catch (Exception ex)
             {
@@ -202,6 +216,8 @@ namespace Veloce.App
             {
                 LogBoot("Starting minimized to tray");
             }
+
+            _activationCoordinator!.AttachWindow(new MainWindowActivationTarget(mainWindow));
 
             LogBoot("Startup complete");
             base.OnStartup(e);
@@ -292,11 +308,59 @@ namespace Veloce.App
             catch { }
         }
 
+        private Task RequestMainWindowActivationAsync()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            {
+                return Task.CompletedTask;
+            }
+
+            return Dispatcher.InvokeAsync(() =>
+            {
+                _activationCoordinator?.RequestActivationAsync().GetAwaiter().GetResult();
+            }, DispatcherPriority.Normal).Task;
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Veloce Application Shutting Down.", "App");
+            _activationListener?.Dispose();
             _singleInstanceMutex?.Dispose();
             base.OnExit(e);
+        }
+
+        private sealed class MainWindowActivationTarget : IWindowActivationTarget
+        {
+            private readonly Window _window;
+
+            public MainWindowActivationTarget(Window window)
+            {
+                _window = window;
+            }
+
+            public bool IsVisible => _window.IsVisible;
+            public bool IsMinimized => _window.WindowState == WindowState.Minimized;
+
+            public void Show() => _window.Show();
+
+            public void Restore() => _window.WindowState = WindowState.Normal;
+
+            public void Activate()
+            {
+                _window.Activate();
+                _window.Focus();
+            }
+
+            public void BringToForeground()
+            {
+                var handle = new WindowInteropHelper(_window).Handle;
+                if (handle == IntPtr.Zero) return;
+
+                bool wasTopmost = _window.Topmost;
+                _window.Topmost = true;
+                _window.Topmost = wasTopmost;
+                NativeMethods.SetForegroundWindow(handle);
+            }
         }
     }
 }
