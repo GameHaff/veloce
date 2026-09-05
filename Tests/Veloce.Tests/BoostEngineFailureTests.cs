@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class FakeMutableResourceOptimizer : IOptimizer
+    public class FakeMutableResourceOptimizer : IOptimizer, IItemRestoreOptimizer
     {
         public string Id { get; set; } = "FakeMutable";
         public string Name => Id;
@@ -27,6 +27,7 @@ namespace Veloce.Tests
         public int PrepareCalls { get; private set; }
         public int ApplyCalls { get; private set; }
         public List<string>? RestoreOrder { get; set; }
+        public List<string>? RestoreItemOrder { get; set; }
         public Action<OptimizationPreparation>? OnApply { get; set; }
 
         public Task<string> QueryCurrentValueAsync() => Task.FromResult(CurrentValue);
@@ -62,7 +63,20 @@ namespace Veloce.Tests
         {
             RestoreOrder?.Add(Id);
             var item = snapshot.Items.LastOrDefault(i => i.Category == Id && (i.IsMutated || i.MutationMayHaveOccurred));
-            if (item == null) return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No item" });
+            return item == null
+                ? Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No item" })
+                : RestoreItemCore(item);
+        }
+
+        public Task<OptimizationResult> RestoreItemAsync(SnapshotRecord snapshot, SnapshotItem item)
+        {
+            RestoreOrder?.Add(Id);
+            RestoreItemOrder?.Add(Id + ":" + item.TargetName);
+            return RestoreItemCore(item);
+        }
+
+        private Task<OptimizationResult> RestoreItemCore(SnapshotItem item)
+        {
             if (SucceedOnRestore) CurrentValue = item.BeforeValue;
             if (ForceVerifyFailure || CurrentValue != item.BeforeValue)
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restore validation failed" });
@@ -250,6 +264,7 @@ namespace Veloce.Tests
             var snapshot = store.CreateSnapshot("T", "t", PerformanceProfileType.Safe);
             await a.PrepareAsync(snapshot, PerformanceProfileType.Safe);
             await b.PrepareAsync(snapshot, PerformanceProfileType.Safe);
+            foreach (var item in snapshot.Items) item.ResourceIdentity = SnapshotEngine.BuildResourceIdentity(item);
             Assert.True(store.SaveSnapshot(snapshot));
 
             a.CurrentValue = "B"; b.CurrentValue = "B";

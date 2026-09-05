@@ -7,6 +7,8 @@ namespace Veloce.Core.Models
     {
         public string Category { get; set; } = string.Empty;
         public string TargetName { get; set; } = string.Empty;
+        // Stable target-level key used to prevent an older snapshot from restoring over a newer active change.
+        public string? ResourceIdentity { get; set; }
         public int? TargetProcessId { get; set; }
         public DateTime? TargetStartTime { get; set; }
         public string? TargetExecutablePath { get; set; }
@@ -35,7 +37,8 @@ namespace Veloce.Core.Models
         MissingOptimizer = 32,
         IncompleteMutationJournal = 64,
         LegacyUnknown = 128,
-        OwnerUnknown = 256
+        OwnerUnknown = 256,
+        SupersededResource = 512
     }
 
     public class SnapshotRecord

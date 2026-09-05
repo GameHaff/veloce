@@ -4,6 +4,15 @@
 
 최초 변경은 개발 규칙과 감사 문서 작성이었다. 아래 감사 근거는 당시 상태이며, 후속 해결 여부는 바로 아래 현재 상태와 각 항목의 상태 표시를 따른다. 코드로 확인한 사실, 영향에 대한 추론, 아직 수행하지 않은 검증을 구분한다. 사용자 production snapshot을 열거나 삭제해서 테스트하지 않는다.
 
+## Integrated Stability Work Progress — 2026-09-05
+
+작업 시작 HEAD: `c188b39aa182a3a840d44aca43d526ba45d1eeae` (`fix: make single-instance shutdown nonblocking`). 이 절은 장시간 안정성 작업의 재개 지점이다.
+
+- **Checkpoint 1 — COMPLETE (커밋 대기):** Prepare 단계에서 SnapshotItem에 deterministic resource identity를 기록하고 durable 저장한다. 더 최신 active snapshot이 같은 resource를 보유하면 오래된 restore를 `SupersededResource` reason으로 차단한다. 최신 snapshot이 먼저 복원된 뒤에만 이전 snapshot을 복원할 수 있다. item-level restore 계약을 구현한 optimizer는 반복 item을 실제 기록 역순으로 받으며, 계약 없는 중복 item은 복원 없이 `IncompleteMutationJournal`로 차단한다. identity 없는 legacy record는 추측 복원하지 않는다.
+- **Checkpoint 1 검증:** Release build 성공. 전체 기본 suite `165 total / 151 passed / 0 failed / 14 skipped`; 새 Skip 0. `SnapshotArbitrationTests` 6개를 추가했다. fake/temp snapshot storage만 사용했으며 실제 Windows mutation은 실행하지 않았다.
+- **다음 시작 checkpoint:** Checkpoint 2 — versioned schema, migration, corrupt/future record quarantine 및 storage filename validation.
+- **미커밋 변경:** Checkpoint 1 source/test/docs만 있으며, 검증 및 diff 검토 후 explicit stage로 checkpoint commit/push 한다. standalone publish/smoke test는 모든 checkpoint 완료 후 최종 HEAD에서 한 번 수행한다.
+
 ## Recovery 상태와 lifecycle 실패 전파 — 2026-09-05 (최신 상태)
 
 시작 HEAD: `5d2f08fd833bf635e2e269b8b7b31b53c909186a`, branch: `codex/safe-git-workflow`. 이 절이 아래 이전 감사/검증 기록보다 우선한다.
@@ -36,7 +45,7 @@
 ### 남은 제한과 다음 작업
 
 - schema version/migration/quarantine, 손상/미래 버전 record의 엄격한 유효성 검증은 P2-01 미완료다. 기록되지 않은 과거 mutation의 BeforeValue를 추측하지 않는다. 일부 기존 optimizer의 Skipped 반환은 이미 baseline/프로세스 종료와 잘못된 입력을 함께 표현하므로 더 명시적인 restore 결과 계약과 VM 검증이 필요하다.
-- 여러 snapshot의 최신순 처리는 동일 resource의 겹친 journal을 해결하는 전역 transaction이 아니다. 최신 복원이 실패한 뒤 오래된 snapshot도 적용될 수 있다. 같은 optimizer 다회/다중 item, 프로세스 간 동시 쓰기/복구 ownership arbitration은 미구현이다. P1-04/P2-01 후속 범위다.
+- 동일 resource의 최신 active snapshot이 있는 오래된 restore는 차단하고 최신 snapshot부터 restore하도록 arbitration을 구현했다. item-level restore 계약 없는 중복 optimizer item도 안전하게 차단한다. 프로세스 간 동시 write/복구 ownership과 schema migration·quarantine은 P2-01 후속 범위다.
 - owner 종료와 crash를 확정 구분하는 clean-shutdown marker는 없으며, 정확히 확인할 수 없는 원인을 UI에서 단정하지 않는다. P1-05의 single-instance IPC와 해당 listener의 non-blocking shutdown은 구현했지만, 앱 전체 P2-02 lifecycle cancel/await/dispose는 미완료다.
 - 실제 Windows VM에서 권한/단일 파일 배포/강제 종료 후 복구(P1-07), installer/release packaging은 실행·구현하지 않았다.
 
@@ -271,7 +280,7 @@ Git 추적 목록을 기준으로 `Source/`, `Tests/`, `Scripts/`, `Installer/`�
 - [x] 실제 변경과 검증 성공을 분리하고 부분 변경과 불명확한 예외 경로를 복원 대상으로 남긴다.
 - [x] 현재 Registry/GameMode 대상의 value 존재 여부, hive/path 계약, kind와 원본 값을 보존하며 원래 값이 없으면 삭제로 복원한다.
 - [x] 실패/Unsupported/Skipped를 구분하고 rollback 실패 또는 복구 optimizer 누락 시 RecoveryRequired가 유지되는지 테스트한다.
-- [ ] 동일 optimizer 다회 실행·다중 독립 항목을 일반화한 restore 계약은 남아 있다. 현재 서로 다른 optimizer와 부분/예외 중간 실패는 실제 변경 역순 회귀 테스트로 검증한다.
+- [x] resource identity 기반 최신 active snapshot arbitration과 item-level restore contract를 추가했다. 계약 없는 중복 item은 mutation 없이 `IncompleteMutationJournal`로 차단한다. production optimizer는 현재 각각 하나의 target만 기록하며, 새 multi-target optimizer는 `IItemRestoreOptimizer`를 구현해야 한다.
 
 ### P1-05. Single-instance 기존 창 복원
 
@@ -443,11 +452,11 @@ BoostEngineFailureTests.cs에는 UTF-8로 해석되지 않는 주석 바이트�
 
 ## 다음 개발 작업 TOP 5
 
-1. P1-04/P2-01: 겹치는 snapshot/resource 복원 충돌과 동일 optimizer 다회·다중 item journal 계약.
-2. P1-05: single-instance IPC와 hidden/minimized 기존 창 활성화, live owner 동시 복구 방지.
-3. P2-01: versioned schema, legacy/손상 record 검증, 안전한 restore 결과 계약 및 파일 경로 방어.
-4. P1-07: 별도 disposable Windows VM에서 실제 Boost → crash → restart → restore 검증.
-5. P2-02/P2-03/P2-04: background task 종료 대기·취소·dispose, Process/PowerShell 수명과 오류 처리.
+1. P2-01: versioned schema, legacy/손상/future record 검증, quarantine, atomic write 회복 및 파일 경로 방어.
+2. P1-07: 별도 disposable Windows VM에서 실제 Boost → crash → restart → restore 검증.
+3. P2-02: background task 종료 대기·취소·dispose와 lifecycle race 처리.
+4. P2-04: Process/PowerShell timeout, cancellation, handle lifetime 정리.
+5. P2-03: preload semaphore 및 cancellation 상태 일관성.
 
 ## 최초 문서 감사의 검증 기록 (격리 구현 전 기록)
 

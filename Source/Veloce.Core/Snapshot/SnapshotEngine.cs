@@ -188,6 +188,38 @@ namespace Veloce.Core.Snapshot
             return GetAllSnapshots().Where(s => s.IsActive && !s.IsRestored).ToList();
         }
 
+        public IReadOnlyList<SnapshotRecord> GetNewerActiveResourceConflicts(SnapshotRecord snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(snapshot);
+            var identities = snapshot.Items
+                .Where(i => i.IsMutated || i.MutationMayHaveOccurred)
+                .Select(i => i.ResourceIdentity)
+                .Where(i => !string.IsNullOrWhiteSpace(i))
+                .ToHashSet(StringComparer.Ordinal);
+            if (identities.Count == 0) return Array.Empty<SnapshotRecord>();
+
+            return GetAllSnapshots()
+                .Where(candidate => candidate.Id != snapshot.Id && candidate.IsActive && !candidate.IsRestored &&
+                    candidate.CreatedAt > snapshot.CreatedAt && candidate.Items.Any(item =>
+                        (item.IsMutated || item.MutationMayHaveOccurred) &&
+                        item.ResourceIdentity != null && identities.Contains(item.ResourceIdentity)))
+                .OrderBy(s => s.CreatedAt)
+                .ToList();
+        }
+
+        public static string BuildResourceIdentity(SnapshotItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            return string.Join("|", new[]
+            {
+                item.Category ?? string.Empty,
+                item.TargetName ?? string.Empty,
+                item.TargetProcessId?.ToString() ?? string.Empty,
+                item.TargetStartTime?.ToUniversalTime().ToString("O") ?? string.Empty,
+                item.TargetExecutablePath ?? string.Empty
+            });
+        }
+
         public void DeleteSnapshot(string id)
         {
             try

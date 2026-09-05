@@ -18,6 +18,13 @@ namespace Veloce.Optimization
         Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot);
     }
 
+    // Opt-in contract for optimizers that can write more than one target in a snapshot.
+    // The engine refuses duplicate items without this contract instead of silently restoring one.
+    public interface IItemRestoreOptimizer
+    {
+        Task<OptimizationResult> RestoreItemAsync(SnapshotRecord snapshot, SnapshotItem item);
+    }
+
     public sealed class OptimizationPreparation
     {
         private OptimizationPreparation(string optimizerId, SnapshotRecord snapshot, SnapshotItem? item, OptimizationResult result)

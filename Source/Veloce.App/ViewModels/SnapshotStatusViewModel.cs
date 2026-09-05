@@ -32,6 +32,7 @@ public sealed class SnapshotStatusViewModel
             Add(RecoveryReason.IncompleteMutationJournal, "변경 완료 여부 또는 복원 정보 확인 필요");
             Add(RecoveryReason.LegacyUnknown, "이전 형식 기록 · 종료 원인 미확인");
             Add(RecoveryReason.OwnerUnknown, "세션 소유 프로세스 상태 확인 불가");
+            Add(RecoveryReason.SupersededResource, "더 최신 변경이 있어 복원 순서 확인 필요");
             return reasons.Count == 0
                 ? (Record.RecoveryReasons == RecoveryReason.None ? "원인: 없음" : "원인: 현재 버전에서 확인할 수 없는 기록")
                 : "원인: " + string.Join(" / ", reasons);

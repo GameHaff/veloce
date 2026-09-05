@@ -111,6 +111,7 @@ namespace Veloce.Optimization
                     return summary;
                 }
 
+                item.ResourceIdentity ??= SnapshotEngine.BuildResourceIdentity(item);
                 if (!Persist(snapshot))
                 {
                     summary.PersistenceFailed = true;
@@ -159,7 +160,25 @@ namespace Veloce.Optimization
             if (snapshot.IsRestored && !snapshot.RecoveryRequired)
                 return Persist(snapshot); // Retry only the failed save; never repeat a verified system restore.
             var mutated = snapshot.Items.Where(i => i.IsMutated || i.MutationMayHaveOccurred).ToList();
-            var order = new List<IOptimizer>();
+            if (mutated.Any(i => string.IsNullOrWhiteSpace(i.ResourceIdentity)))
+            {
+                snapshot.RecoveryReasons |= RecoveryReason.LegacyUnknown | RecoveryReason.IncompleteMutationJournal;
+                snapshot.RecoveryRequired = true;
+                Persist(snapshot);
+                Logger.Error($"Snapshot '{snapshot.Id}' has no resource identity and cannot be restored safely.", "BoostEngine");
+                return false;
+            }
+
+            var conflicts = _snapshotEngine.GetNewerActiveResourceConflicts(snapshot);
+            if (conflicts.Count != 0)
+            {
+                snapshot.RecoveryReasons |= RecoveryReason.SupersededResource;
+                snapshot.RecoveryRequired = true;
+                Persist(snapshot);
+                Logger.Warning($"Restore for snapshot '{snapshot.Id}' was blocked by newer active snapshot(s): {string.Join(", ", conflicts.Select(s => s.Id))}.", "BoostEngine");
+                return false;
+            }
+            var order = new List<RestoreTarget>();
             bool allTargetsResolved = !(snapshot.RecoveryReasons.HasFlag(RecoveryReason.LegacyUnknown) &&
                 (mutated.Count == 0 || snapshot.RecoveryReasons.HasFlag(RecoveryReason.IncompleteMutationJournal)));
             if (!allTargetsResolved) snapshot.RecoveryReasons |= RecoveryReason.IncompleteMutationJournal;
@@ -178,11 +197,39 @@ namespace Veloce.Optimization
                     snapshot.RecoveryReasons |= RecoveryReason.MissingOptimizer;
                     Logger.Error($"No optimizer is registered to restore snapshot category '{item.Category}'.", "BoostEngine");
                 }
-                else if (!order.Contains(optimizer)) order.Add(optimizer);
+                else order.Add(new RestoreTarget(optimizer, item));
             }
 
-            var outcome = await RestoreInReverseAsync(snapshot, order, allTargetsResolved);
+            if (order.GroupBy(target => target.Optimizer).Any(group => group.Count() > 1 && group.Key is not IItemRestoreOptimizer))
+            {
+                snapshot.RecoveryReasons |= RecoveryReason.IncompleteMutationJournal;
+                snapshot.RecoveryRequired = true;
+                Persist(snapshot);
+                Logger.Error($"Snapshot '{snapshot.Id}' contains multiple targets for an optimizer without item-level restore support.", "BoostEngine");
+                return false;
+            }
+
+            var outcome = await RestoreItemsInReverseAsync(snapshot, order, allTargetsResolved);
             return outcome.SystemRestored && outcome.PersistenceSucceeded;
+        }
+
+        private sealed record RestoreTarget(IOptimizer Optimizer, SnapshotItem Item);
+
+        private async Task<(bool SystemRestored, bool PersistenceSucceeded)> RestoreItemsInReverseAsync(SnapshotRecord snapshot, IReadOnlyList<RestoreTarget> targets, bool allTargetsResolved)
+        {
+            bool restored = allTargetsResolved;
+            foreach (var target in targets.Reverse())
+            {
+                try
+                {
+                    var result = target.Optimizer is IItemRestoreOptimizer itemRestore
+                        ? await itemRestore.RestoreItemAsync(snapshot, target.Item)
+                        : await target.Optimizer.RestoreAsync(snapshot);
+                    if (result.Status == OptimizerStatus.Failed) restored = false;
+                }
+                catch (Exception ex) { restored = false; Logger.Error($"Exception restoring {target.Optimizer.Name}: {ex.Message}", "BoostEngine"); }
+            }
+            return FinalizeRestore(snapshot, restored, RecoveryReason.RestoreFailed);
         }
 
         private async Task RollbackAsync(SnapshotRecord snapshot, IReadOnlyList<IOptimizer> applied, BoostSummary summary)
@@ -204,6 +251,11 @@ namespace Veloce.Optimization
                 }
                 catch (Exception ex) { restored = false; Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine"); }
             }
+            return FinalizeRestore(snapshot, restored, failureReason);
+        }
+
+        private (bool SystemRestored, bool PersistenceSucceeded) FinalizeRestore(SnapshotRecord snapshot, bool restored, RecoveryReason failureReason)
+        {
             if (restored) snapshot.RecoveryReasons = RecoveryReason.None;
             else snapshot.RecoveryReasons |= failureReason;
             snapshot.IsRestored = restored;
