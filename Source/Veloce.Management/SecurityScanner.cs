@@ -63,7 +63,14 @@ namespace Veloce.Management
             return Task.Run(() =>
             {
                 var detected = new List<DetectedSecurityModule>();
-                var runningProcesses = Process.GetProcesses().Select(p => p.ProcessName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var runningProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in Process.GetProcesses())
+                {
+                    using (p)
+                    {
+                        try { runningProcesses.Add(p.ProcessName); } catch { }
+                    }
+                }
 
                 foreach (var mod in KnownModules)
                 {

@@ -15,7 +15,7 @@ namespace Veloce.Tests
     {
         private static readonly object _appLock = new();
 
-        public static void EnsureTestAppResources()
+        internal static void EnsureTestAppResources()
         {
             lock (_appLock)
             {
@@ -43,6 +43,8 @@ namespace Veloce.Tests
                     Application.Current.Resources["CountToVis"] = new CountToVisibilityConverter();
                     Application.Current.Resources["InvertBool"] = new InverseBoolConverter();
                     Application.Current.Resources["InverseBool"] = new InverseBoolConverter();
+                    Application.Current.Resources["StatusBgConverter"] = new StatusBgConverter();
+                    Application.Current.Resources["StatusTextConverter"] = new StatusTextConverter();
                 }
             }
         }

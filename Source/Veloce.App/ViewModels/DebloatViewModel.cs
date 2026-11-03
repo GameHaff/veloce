@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading.Tasks;
@@ -18,7 +19,7 @@ namespace Veloce.App.ViewModels
         public ObservableCollection<AppxPackageItem> DebloatPackages { get; } = new ObservableCollection<AppxPackageItem>();
         public ICollectionView DebloatItemsView { get; }
 
-        private string _debloatLastUpdated = "-";
+        private string _debloatLastUpdated = "--:--:--";
         public string DebloatLastUpdated
         {
             get => _debloatLastUpdated;
@@ -52,6 +53,7 @@ namespace Veloce.App.ViewModels
         public ICommand SetDebloatFilterCommand { get; }
 
         public Action<bool, string> SetBusyAction { get; set; } = delegate { };
+        public Action<string, string, string> ErrorAction { get; set; } = delegate { };
 
         public DebloatViewModel()
         {
@@ -82,7 +84,7 @@ namespace Veloce.App.ViewModels
                 "Keep Recommended" => item.RecommendationCode == "Keep" || item.RecommendationCode == "Protected",
                 "Protected" => item.IsProtected || item.RecommendationCode == "Protected",
                 "Optional" => item.RecommendationCode == "Optional",
-                "Needs Review" => item.RecommendationCode == "Unknown",
+                "Needs Review" => item.RecommendationCode == "Unknown" || item.RecommendationCode == "NeedsReview",
                 _ => true
             };
 
@@ -100,33 +102,38 @@ namespace Veloce.App.ViewModels
         {
             int count = 0;
             foreach (var item in DebloatItemsView) count++;
-            DebloatSearchResultText = $"{count}개 항목";
+            DebloatSearchResultText = string.Format(Loc["Debloat_ResultCount"], count);
+        }
+
+        /// <summary>Replaces the package list (e.g. with preloaded data) and refreshes the filtered view.</summary>
+        public void LoadPackages(IEnumerable<AppxPackageItem> packages)
+        {
+            RunOnUI(() =>
+            {
+                DebloatPackages.Clear();
+                foreach (var p in packages) DebloatPackages.Add(p);
+                DebloatItemsView.Refresh();
+                UpdateDebloatSearchResultText();
+                DebloatLastUpdated = DateTime.Now.ToString("HH:mm:ss");
+            });
         }
 
         public async Task RefreshDebloatAsync()
         {
-            SetBusyAction(true, Loc["Debloat_Title"]);
+            SetBusyAction(true, Loc["Common_Scanning"]);
             try
             {
                 var result = await _debloatManager.ScanPackagesAsync();
-                App.Current.Dispatcher.Invoke(() =>
+                if (result.State == DebloatScanState.ScanFailed)
                 {
-                    DebloatPackages.Clear();
-                    if (result.State == DebloatScanState.ScanSucceeded)
-                    {
-                        foreach (var p in result.Packages) DebloatPackages.Add(p);
-                    }
-                    else if (result.State == DebloatScanState.ScanFailed)
-                    {
-                        Logger.Error($"Debloat scan failed: {result.ErrorMessage}", "DebloatVM");
-                    }
-                    DebloatItemsView.Refresh();
-                    UpdateDebloatSearchResultText();
-                    DebloatLastUpdated = DateTime.Now.ToString("HH:mm");
-                });
+                    Logger.Error($"Debloat scan failed: {result.ErrorMessage}", "DebloatVM");
+                    ErrorAction(Loc["Common_Error"], Loc["Dialog_OpFailed_Text"], result.ErrorMessage);
+                    return;
+                }
+                LoadPackages(result.Packages);
             }
-            finally 
-            { 
+            finally
+            {
                 SetBusyAction(false, string.Empty);
             }
         }
@@ -135,11 +142,11 @@ namespace Veloce.App.ViewModels
         {
             if (package == null || !package.IsRemovable) return;
             
-            SetBusyAction(true, $"제거 중: {package.Name}...");
+            SetBusyAction(true, string.Format(Loc["Debloat_Removing"], package.Name));
             try
             {
                 var state = await _debloatManager.RemovePackageAsync(package);
-                App.Current.Dispatcher.Invoke(() =>
+                RunOnUI(() =>
                 {
                     if (state == DebloatRemovalState.RemoveVerified)
                     {
@@ -148,6 +155,11 @@ namespace Veloce.App.ViewModels
                     DebloatItemsView.Refresh();
                     UpdateDebloatSearchResultText();
                 });
+
+                if (state != DebloatRemovalState.RemoveVerified)
+                {
+                    ErrorAction(Loc["Err_Debloat_Title"], string.Format(Loc["Err_Debloat_Desc"], package.Name), Loc["Dialog_AdminRequired_Text"]);
+                }
             }
             finally
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Veloce.Cleaner.Modules
@@ -10,43 +11,33 @@ namespace Veloce.Cleaner.Modules
         public string Name => "GPU & DirectX Shader Cache";
         public string Description => "Cleans outdated DirectX, NVIDIA, AMD, and Intel compiled shader caches.";
 
-        private static IEnumerable<string> GetShaderCacheDirectories()
+        private static List<string> Directories
         {
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            yield return Path.Combine(localAppData, "D3DSCache");
-            yield return Path.Combine(localAppData, "NVIDIA", "DXCache");
-            yield return Path.Combine(localAppData, "AMD", "DxCache");
-            yield return Path.Combine(localAppData, "Intel", "ShaderCache");
+            get
+            {
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string localLow = Path.Combine(Path.GetDirectoryName(localAppData) ?? localAppData, "LocalLow");
+                return new[]
+                {
+                    Path.Combine(localAppData, "D3DSCache"),
+                    Path.Combine(localAppData, "NVIDIA", "DXCache"),
+                    Path.Combine(localAppData, "NVIDIA", "GLCache"),
+                    Path.Combine(localLow, "NVIDIA", "PerDriverVersion", "DXCache"),
+                    Path.Combine(localAppData, "AMD", "DxCache"),
+                    Path.Combine(localAppData, "AMD", "DxcCache"),
+                    Path.Combine(localAppData, "AMD", "GLCache"),
+                    Path.Combine(localAppData, "AMD", "VkCache"),
+                    Path.Combine(localAppData, "Intel", "ShaderCache"),
+                    Path.Combine(localLow, "Intel", "ShaderCache")
+                }.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            }
         }
 
         public Task<CleanerCategoryResult> ScanAsync()
         {
             return Task.Run(() =>
             {
-                long bytes = 0;
-                int count = 0;
-
-                foreach (var dir in GetShaderCacheDirectories())
-                {
-                    try
-                    {
-                        if (Directory.Exists(dir))
-                        {
-                            var dirInfo = new DirectoryInfo(dir);
-                            foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.AllDirectories))
-                            {
-                                try
-                                {
-                                    bytes += file.Length;
-                                    count++;
-                                }
-                                catch { }
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
+                var (bytes, count) = DirectoryCleaner.Scan(Directories);
                 return new CleanerCategoryResult
                 {
                     CategoryName = Name,
@@ -57,47 +48,6 @@ namespace Veloce.Cleaner.Modules
             });
         }
 
-        public Task<CleanerCleanSummary> CleanAsync()
-        {
-            return Task.Run(() =>
-            {
-                long deletedBytes = 0;
-                int deletedFiles = 0;
-                int failedFiles = 0;
-
-                foreach (var dir in GetShaderCacheDirectories())
-                {
-                    try
-                    {
-                        if (Directory.Exists(dir))
-                        {
-                            var dirInfo = new DirectoryInfo(dir);
-                            foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.AllDirectories))
-                            {
-                                try
-                                {
-                                    long len = file.Length;
-                                    file.Delete();
-                                    deletedBytes += len;
-                                    deletedFiles++;
-                                }
-                                catch
-                                {
-                                    failedFiles++;
-                                }
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
-                return new CleanerCleanSummary
-                {
-                    DeletedBytes = deletedBytes,
-                    DeletedFiles = deletedFiles,
-                    FailedFiles = failedFiles
-                };
-            });
-        }
+        public Task<CleanerCleanSummary> CleanAsync() => Task.Run(() => DirectoryCleaner.Clean(Directories));
     }
 }

@@ -39,24 +39,15 @@ namespace Veloce.GameDetection.Discovery
                             string installLoc = root.TryGetProperty("InstallLocation", out var locProp) ? locProp.GetString() ?? "" : "";
                             string launchExe = root.TryGetProperty("LaunchExecutable", out var exeProp) ? exeProp.GetString() ?? "" : "";
 
-                            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installLoc) && !string.IsNullOrEmpty(launchExe))
+                            bool incomplete = root.TryGetProperty("bIsIncompleteInstall", out var incProp) &&
+                                              incProp.ValueKind == JsonValueKind.True;
+
+                            if (!incomplete && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installLoc) && !string.IsNullOrEmpty(launchExe))
                             {
                                 string fullExe = Path.Combine(installLoc, launchExe);
                                 if (File.Exists(fullExe))
                                 {
-                                    list.Add(new GameProfile
-                                    {
-                                        Name = name,
-                                        ExecutablePath = fullExe,
-                                        ProcessName = Path.GetFileNameWithoutExtension(fullExe),
-                                        Launcher = "Epic",
-                                        DiscoverySource = "AutoDiscovered",
-                                        InstallationDirectory = installLoc,
-                                        AutoBoost = true,
-                                        AutoRestore = true,
-                                        Priority = ProcessPriorityLevel.High,
-                                        ProfileType = PerformanceProfileType.Gaming
-                                    });
+                                    list.Add(ScannerUtils.CreateProfile(name, fullExe, "Epic", installLoc));
                                 }
                             }
                         }

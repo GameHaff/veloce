@@ -4,6 +4,7 @@
         xmlns:vm="clr-namespace:Veloce.App.ViewModels"
         xmlns:views="clr-namespace:Veloce.App.Views"
         Title="Veloce - Gaming System Utility" Height="820" Width="1320"
+        Icon="Assets/Veloce.ico"
         MinHeight="700" MinWidth="1080"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgMainBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
@@ -35,7 +36,7 @@
                             <TextBlock Text="⚡" FontSize="18" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                             <TextBlock Text="VELOCE" FontSize="18" FontWeight="ExtraBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <TextBlock Text="{Binding VersionDisplay, StringFormat='{}Gaming System Utility {0}'}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="24,2,0,0" />
+                        <TextBlock FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="24,2,0,0"><Run Text="{Binding Loc[App_VersionLabel], Mode=OneWay}" /><Run Text="{Binding VersionDisplay, Mode=OneWay}" /></TextBlock>
                     </StackPanel>
                 </Border>
 
@@ -142,7 +143,7 @@
                             <TextBlock Text="{Binding StatusDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <TextBlock Text="{Binding HardwareSummary}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="14,3,0,0" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding VersionDisplay, StringFormat='{}Veloce {0}'}" FontSize="10" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" Margin="14,2,0,0" />
+                        <TextBlock Text="{Binding VersionDisplay, StringFormat='{}Veloce {0}', Mode=OneWay}" FontSize="10" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" Margin="14,2,0,0" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -152,6 +153,7 @@
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="56" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -197,8 +199,44 @@
                 </Grid>
             </Border>
 
+            <!-- NOTIFICATION BANNERS -->
+            <StackPanel Grid.Row="1" Margin="28,14,28,0">
+                <!-- Crash recovery -->
+                <Border Background="{DynamicResource BadgeRemovalBgBrush}" BorderBrush="{DynamicResource AccentOrangeBrush}" BorderThickness="1" CornerRadius="10" Padding="16,10" Margin="0,0,0,8"
+                        Visibility="{Binding HasUnfinishedSessions, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <StackPanel Margin="0,0,180,0">
+                            <TextBlock Text="{Binding Loc[Banner_Recovery_Title], Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontWeight="Bold" FontSize="12" />
+                            <TextBlock Text="{Binding Loc[Banner_Recovery_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Banner_Recovery_Btn], Mode=OneWay}" Command="{Binding RecoverCrashSessionCommand}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Height="30" Padding="14,0" />
+                    </Grid>
+                </Border>
+
+                <!-- Error -->
+                <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentRedBrush}" BorderThickness="1" CornerRadius="10" Padding="16,10" Margin="0,0,0,8"
+                        Visibility="{Binding HasErrorMessage, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <StackPanel Margin="0,0,40,0">
+                            <TextBlock Text="{Binding ErrorTitle}" Foreground="{DynamicResource AccentRedBrush}" FontWeight="Bold" FontSize="12" />
+                            <TextBlock Text="{Binding ErrorSummary}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Text="{Binding ErrorDetails}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding DismissErrorCommand}" Width="28" Height="28" Padding="0"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" />
+                    </Grid>
+                </Border>
+
+                <!-- Settings saved -->
+                <Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="10" Padding="16,8" Margin="0,0,0,8"
+                        Visibility="{Binding SettingsSavedNoticeVisible, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Loc[Settings_SavedNotice], Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="SemiBold" FontSize="12" />
+                </Border>
+            </StackPanel>
+
             <!-- VIEW ROUTER CONTAINER (StringToVisibility Connected) -->
-            <Grid Grid.Row="1" Margin="28,22">
+            <Grid Grid.Row="2" Margin="28,22">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -259,7 +297,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding SelectedDrawerItem.Category}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" FontWeight="Bold" />
                                 <TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="ExtraBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding SelectedDrawerItem.Publisher, StringFormat='{}게시자: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0" />
+                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"><Run Text="{Binding Loc[Drawer_PublisherLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.Publisher, Mode=OneWay}" /></TextBlock>
                             </StackPanel>
                             <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding CloseDrawerCommand}" Width="28" Height="28" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" />
                         </Grid>
@@ -290,17 +328,17 @@
                                         <TextBlock Text="{Binding SelectedDrawerItem.RecommendationText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" />
                                         <StackPanel Orientation="Horizontal">
                                             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                                                <TextBlock Text="{Binding SelectedDrawerItem.RiskText, StringFormat='{}위험도: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
+                                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="10"><Run Text="{Binding Loc[Drawer_RiskLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.RiskText, Mode=OneWay}" /></TextBlock>
                                             </Border>
                                             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                                                <TextBlock Text="{Binding SelectedDrawerItem.RiskLevel, StringFormat='{}등급: {0}'}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold" />
+                                                <TextBlock Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold"><Run Text="{Binding Loc[Drawer_GradeLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.RiskLevel, Mode=OneWay}" /></TextBlock>
                                             </Border>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Source Info -->
-                                <TextBlock Text="{Binding SelectedDrawerItem.SourceInfo, StringFormat='{}정보 출처: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="4,4,0,0" />
+                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="4,4,0,0" TextWrapping="Wrap"><Run Text="{Binding Loc[Drawer_SourceLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.SourceInfo, Mode=OneWay}" /></TextBlock>
                             </StackPanel>
                         </ScrollViewer>
 
@@ -309,6 +347,15 @@
                     </Grid>
                 </Border>
             </Grid>
+
+            <!-- BUSY OVERLAY -->
+            <Border Grid.Row="1" Grid.RowSpan="2" Background="{DynamicResource BgMainBrush}" Opacity="0.85"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <ProgressBar IsIndeterminate="True" Width="220" Height="4" Foreground="{DynamicResource AccentCyanBrush}" Background="{DynamicResource SurfaceBrush}" BorderThickness="0" />
+                    <TextBlock Text="{Binding BusyMessage}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

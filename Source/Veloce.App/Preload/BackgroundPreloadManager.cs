@@ -280,7 +280,7 @@ namespace Veloce.App.Preload
             LogCache.Status = PreloadStatus.Scanning;
             try
             {
-                var logs = Logger.RecentLogs.Select(l => l.ToString()).ToList();
+                var logs = Logger.GetRecentEntries().Select(l => l.ToString()).ToList();
                 LogCache.Data = logs.ToList();
                 LogCache.LastUpdated = DateTime.Now;
                 LogCache.Status = PreloadStatus.Ready;
@@ -307,14 +307,12 @@ namespace Veloce.App.Preload
                 if (discoveryEngine != null && !token.IsCancellationRequested)
                 {
                     using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    quickCts.CancelAfter(TimeSpan.FromSeconds(3));
+                    quickCts.CancelAfter(TimeSpan.FromSeconds(15));
                     try
                     {
                         var discovered = await discoveryEngine.DiscoverAllGamesAsync(null, quickCts.Token);
-                        foreach (var g in discovered)
-                        {
-                            repo.AddOrUpdateProfile(g);
-                        }
+                        // Merge (not overwrite) so per-game user settings such as Auto-Boost survive restarts.
+                        discoveryEngine.MergeDiscoveredIntoRepository(discovered, repo);
                     }
                     catch (OperationCanceledException) { }
                 }

@@ -1,11 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Veloce.Cleaner;
 using Veloce.Core.Localization;
-using Veloce.Core.Models;
 
 namespace Veloce.App.ViewModels
 {
@@ -37,7 +37,7 @@ namespace Veloce.App.ViewModels
             set => SetProperty(ref _freedBytesFormatted, value);
         }
 
-        private string _cleanerLastUpdated = "-";
+        private string _cleanerLastUpdated = "--:--:--";
         public string CleanerLastUpdated
         {
             get => _cleanerLastUpdated;
@@ -63,26 +63,26 @@ namespace Veloce.App.ViewModels
             ToggleCleanerItemCommand = new RelayCommand<CleanerCategoryResult>(item => ToggleCleanerItem(item));
         }
 
+        /// <summary>Shows scan results (e.g. preloaded data) as the cleanable summary.</summary>
+        public void LoadResults(IEnumerable<CleanerCategoryResult> results)
+        {
+            RunOnUI(() =>
+            {
+                CleanerResults.Clear();
+                foreach (var r in results) CleanerResults.Add(r);
+                UpdateCleanableTotal();
+                CleanerStage = CleanerStage.CleanableSummary;
+                CleanerLastUpdated = DateTime.Now.ToString("HH:mm:ss");
+            });
+        }
+
         public async Task ScanCleanerAsync()
         {
-            SetBusyAction(true, Loc["Cleaner_Title"]);
+            SetBusyAction(true, Loc["Common_Scanning"]);
             CleanerStage = CleanerStage.Scanning;
             try
             {
-                var results = await _cleanerEngine.ScanAllAsync();
-                App.Current.Dispatcher.Invoke(() =>
-                {
-                    CleanerResults.Clear();
-                    long total = 0;
-                    foreach (var r in results)
-                    {
-                        total += r.BytesTotal;
-                        CleanerResults.Add(r);
-                    }
-                    CleanableBytesFormatted = FormatBytes(total);
-                    CleanerStage = CleanerStage.CleanableSummary;
-                    CleanerLastUpdated = DateTime.Now.ToString("HH:mm");
-                });
+                LoadResults(await _cleanerEngine.ScanAllAsync());
             }
             finally
             {
@@ -95,16 +95,20 @@ namespace Veloce.App.ViewModels
             var targets = CleanerResults.Where(r => r.IsSelected).ToList();
             if (targets.Count == 0) return;
 
-            SetBusyAction(true, Loc["Cleaner_Btn_Clean"]);
+            SetBusyAction(true, Loc["Common_Cleaning"]);
             try
             {
                 var report = await _cleanerEngine.CleanSelectedAsync(targets.Select(t => t.CategoryName));
-                App.Current.Dispatcher.Invoke(() =>
+                var remaining = await _cleanerEngine.ScanAllAsync();
+                RunOnUI(() =>
                 {
+                    // Show what is left (files in use or too recent are kept) so the list stays accurate.
                     CleanerResults.Clear();
+                    foreach (var r in remaining) CleanerResults.Add(r);
+                    UpdateCleanableTotal();
                     FreedBytesFormatted = FormatBytes(report.DeletedBytes);
-                    CleanableBytesFormatted = "0 MB";
                     CleanerStage = CleanerStage.CleanCompleted;
+                    CleanerLastUpdated = DateTime.Now.ToString("HH:mm:ss");
                 });
             }
             finally
@@ -137,7 +141,7 @@ namespace Veloce.App.ViewModels
             CleanableBytesFormatted = FormatBytes(total);
         }
 
-        private string FormatBytes(long bytes)
+        private static string FormatBytes(long bytes)
         {
             if (bytes == 0) return "0 MB";
             if (bytes < 1024 * 1024) return "< 1 MB";

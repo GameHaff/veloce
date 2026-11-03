@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
@@ -31,17 +32,11 @@ namespace Veloce.Tests
             var engine = new BoostEngine(snapshots);
 
             var summary = await engine.BoostAsync("TestGame", "test", PerformanceProfileType.Safe);
+            Assert.NotNull(summary.Snapshot);
 
-            var sb = new System.Text.StringBuilder();
-            foreach (var r in summary.Results) {
-                sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
-            }
-
-            string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "debug.log");
-            System.IO.File.WriteAllText(logPath, sb.ToString());
-
-            bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
-            snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot!);
+            Assert.True(restored, string.Join("\n", summary.Results.Select(r => $"{r.OptimizerName}: {r.Status} - {r.Message}")));
+            snapshots.DeleteSnapshot(summary.Snapshot!.Id);
         }
     }
 }

@@ -17,14 +17,17 @@ if (-not (Test-Path $sourceExe)) {
 }
 
 if (-not (Test-Path $sourceExe)) {
-    Write-Host "[ERROR] Veloce.exe not found in Build output. Please run Build\Publish-All.ps1 first." -ForegroundColor Red
+    Write-Host "[ERROR] Veloce.exe not found in Build output. Please run Scripts\Publish.ps1 first." -ForegroundColor Red
     exit 1
 }
 
 $sourceHash = (Get-FileHash -Path $sourceExe -Algorithm SHA256).Hash
 Write-Host "[1/4] Preparing installation directory at '$InstallDir'..." -ForegroundColor Gray
+# Stop a running instance so its files can be replaced (it restores active boosts on next start).
+Get-Process -Name "Veloce" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
 if (Test-Path $InstallDir) {
-    Get-ChildItem -Path $InstallDir -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -Path $InstallDir -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 

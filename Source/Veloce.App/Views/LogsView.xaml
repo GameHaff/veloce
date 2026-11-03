@@ -14,6 +14,8 @@
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Logs_OpenFolderBtn], Mode=OneWay, FallbackValue='OPEN FOLDER'}" 
+                        Command="{Binding OpenLogFolderCommand}" Height="34" Padding="14,0" Margin="0,0,8,0" />
                 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Logs_ClearBtn], Mode=OneWay, FallbackValue='CLEAR'}" 
                         Command="{Binding ClearLogsCommand}" Height="34" Padding="14,0" Margin="0,0,8,0" />
                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Logs_ExportBtn], Mode=OneWay, FallbackValue='EXPORT LOGS'}" 

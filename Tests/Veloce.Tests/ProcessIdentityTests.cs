@@ -35,7 +35,9 @@ namespace Veloce.Tests
 
             var result = await opt.RestoreAsync(snap);
 
-            Assert.Equal(OptimizerStatus.Failed, result.Status);
+            // The original process is gone (or cannot be verified): nothing is restored and the
+            // snapshot must not stay stuck in "recovery required" forever.
+            Assert.Equal(OptimizerStatus.Skipped, result.Status);
             Assert.Contains("start time mismatch", result.Message);
         }
 
@@ -48,7 +50,9 @@ namespace Veloce.Tests
 
             var result = await opt.RestoreAsync(snap);
 
-            Assert.Equal(OptimizerStatus.Failed, result.Status);
+            // The original process is gone (or cannot be verified): nothing is restored and the
+            // snapshot must not stay stuck in "recovery required" forever.
+            Assert.Equal(OptimizerStatus.Skipped, result.Status);
             Assert.Contains("executable path mismatch", result.Message);
         }
 
@@ -61,7 +65,9 @@ namespace Veloce.Tests
 
             var result = await opt.RestoreAsync(snap);
 
-            Assert.Equal(OptimizerStatus.Failed, result.Status);
+            // The original process is gone (or cannot be verified): nothing is restored and the
+            // snapshot must not stay stuck in "recovery required" forever.
+            Assert.Equal(OptimizerStatus.Skipped, result.Status);
             Assert.Contains("Missing target start time", result.Message);
         }
         
@@ -99,7 +105,7 @@ namespace Veloce.Tests
         {
             // Spawn a dummy process that exits immediately
             var psi = new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false };
-            var p = Process.Start(psi);
+            var p = Process.Start(psi)!;
             
             // Get module name before it exits, though cmd exits extremely fast.
             // A better way is just to pass a dummy string for the snapshot creation,

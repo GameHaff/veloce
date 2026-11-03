@@ -1,8 +1,8 @@
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 
 namespace Veloce.App
@@ -18,18 +18,25 @@ namespace Veloce.App
         public MainWindow()
         {
             InitializeComponent();
-            this.SourceInitialized += MainWindow_SourceInitialized;
-            
+            SourceInitialized += (_, _) => ApplyTitleBarTheme();
+            Closing += MainWindow_Closing;
         }
 
-        private void MergedDictionaries_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        private void MainWindow_Closing(object? sender, CancelEventArgs e)
         {
-            ApplyTitleBarTheme();
-        }
+            if (App.IsExiting || Application.Current is not App app) return;
 
-        private void MainWindow_SourceInitialized(object? sender, EventArgs e)
-        {
-            ApplyTitleBarTheme();
+            // Veloce is a resident utility: closing the window keeps game detection running in the tray.
+            e.Cancel = true;
+            if (ConfigurationManager.Current.CloseToTray && app.HasTrayIcon)
+            {
+                Hide();
+                app.NotifyHiddenToTray();
+            }
+            else
+            {
+                app.RequestExit();
+            }
         }
 
         public void ApplyTitleBarTheme()
@@ -37,35 +44,11 @@ namespace Veloce.App
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd == IntPtr.Zero) return;
 
-            string theme = ConfigurationManager.Current.Theme ?? "Dark";
-            bool isDark = theme.Equals("Dark", StringComparison.OrdinalIgnoreCase);
-
-            if (theme.Equals("System", StringComparison.OrdinalIgnoreCase))
-            {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                if (key != null)
-                {
-                    var val = key.GetValue("AppsUseLightTheme");
-                    if (val != null && (int)val == 1)
-                    {
-                        isDark = false;
-                    }
-                    else
-                    {
-                        isDark = true;
-                    }
-                }
-            }
-
-            int useImmersiveDarkMode = isDark ? 1 : 0;
-            if (Environment.OSVersion.Version.Build >= 18985)
-            {
-                DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useImmersiveDarkMode, sizeof(int));
-            }
-            else
-            {
-                DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useImmersiveDarkMode, sizeof(int));
-            }
+            int useImmersiveDarkMode = App.IsLightThemeActive(ConfigurationManager.Current.Theme ?? "Dark") ? 0 : 1;
+            int attr = Environment.OSVersion.Version.Build >= 18985
+                ? DWMWA_USE_IMMERSIVE_DARK_MODE
+                : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
+            DwmSetWindowAttribute(hwnd, attr, ref useImmersiveDarkMode, sizeof(int));
         }
     }
 }

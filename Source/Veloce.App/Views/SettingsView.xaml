@@ -51,7 +51,36 @@
                     </StackPanel>
                 </Grid>
             </Border>
-<!-- Gaming & Automation Section -->
+            <!-- General / Startup Section -->
+            <TextBlock Text="{Binding Loc[Settings_General], Mode=OneWay}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,48,0">
+                            <TextBlock Text="{Binding Loc[Settings_AutoStart], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_AutoStart_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Config.AutoStartWithWindows}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,48,0">
+                            <TextBlock Text="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_StartMinimized_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Config.StartMinimizedToTray}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid>
+                        <StackPanel Margin="0,0,48,0">
+                            <TextBlock Text="{Binding Loc[Settings_CloseToTray], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_CloseToTray_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Config.CloseToTray}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Gaming & Automation Section -->
             <TextBlock Text="{Binding Loc[Settings_Section_Gaming], Mode=OneWay, FallbackValue='GAMING AUTOMATION'}" 
                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
@@ -111,12 +140,19 @@
                         <CheckBox IsChecked="{Binding Config.EnableProcessPriorityOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
-                    <Grid>
-                        <StackPanel>
-                            <TextBlock Text="{Binding Loc[Settings_Memory_Title], Mode=OneWay, FallbackValue='메모리 워킹셋 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Loc[Settings_Memory_Desc], Mode=OneWay, FallbackValue='메모리 트리밍 (게임 안정성을 위해 기본값 비활성화됨)'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                    <Grid Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,48,0">
+                            <TextBlock Text="{Binding Loc[Settings_GameMode_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_GameMode_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableWorkingSetOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableGameModeOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid>
+                        <StackPanel Margin="0,0,48,0">
+                            <TextBlock Text="{Binding Loc[Settings_Registry_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_Registry_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Config.EnableRegistryOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>

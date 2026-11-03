@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
@@ -22,7 +23,25 @@ namespace Veloce.App
         }
 
         private SingleInstanceMutex? _singleInstanceMutex;
+        private TrayIconService? _tray;
+        private bool _shutdownStarted;
+
         public static bool IsSafeMode { get; set; } = false;
+
+        /// <summary>True once a real exit was requested (tray "Exit", session end). Window close then quits.</summary>
+        public static bool IsExiting { get; private set; }
+
+        public static string ExecutablePath =>
+            Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? Path.Combine(AppContext.BaseDirectory, "Veloce.exe");
+
+        public static string VersionString
+        {
+            get
+            {
+                var v = Assembly.GetExecutingAssembly().GetName().Version;
+                return v == null ? "v1.1.0" : $"v{v.Major}.{v.Minor}.{v.Build}";
+            }
+        }
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AllocConsole();
@@ -30,7 +49,22 @@ namespace Veloce.App
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AttachConsole(int dwProcessId);
 
-        
+        public static bool IsLightThemeActive(string themeMode)
+        {
+            if (themeMode.Equals("Light", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!themeMode.Equals("System", StringComparison.OrdinalIgnoreCase)) return false;
+
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                return key?.GetValue("AppsUseLightTheme") is int val && val == 1;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static void ApplyTheme(string themeMode)
         {
             try
@@ -38,46 +72,20 @@ namespace Veloce.App
                 var app = Application.Current;
                 if (app == null) return;
 
-                bool useLight = false;
-                if (themeMode.Equals("Light", StringComparison.OrdinalIgnoreCase))
-                {
-                    useLight = true;
-                }
-                else if (themeMode.Equals("System", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                    if (key != null)
-                    {
-                        var val = key.GetValue("AppsUseLightTheme");
-                        if (val != null && (int)val == 1)
-                        {
-                            useLight = true;
-                        }
-                    }
-                }
-
-                string dictName = useLight ? "Colors.Light.xaml" : "Colors.Dark.xaml";
+                string dictName = IsLightThemeActive(themeMode) ? "Colors.Light.xaml" : "Colors.Dark.xaml";
                 string sourceUri = $"pack://application:,,,/Themes/{dictName}";
 
-                // Find existing color dictionary and replace it
+                // Replace the existing color dictionary
                 var dictionaries = app.Resources.MergedDictionaries;
                 var colorDict = dictionaries.FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Colors."));
-                
                 if (colorDict != null)
                 {
                     dictionaries.Remove(colorDict);
                 }
-                
-                dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(sourceUri, UriKind.Absolute) });
-                Logger.Info($"Applied theme: {dictName}", "App");
 
-                var bg = app.TryFindResource("BgMainBrush");
-                var surf = app.TryFindResource("SurfaceBrush");
-                var card = app.TryFindResource("BgCardBrush");
-                var border = app.TryFindResource("BorderBrush");
-                var text = app.TryFindResource("TextPrimaryBrush");
-                Logger.Info($"[ThemeSnapshot] Mode={themeMode} (File={dictName}) | BgMain={bg} | Surface={surf} | Card={card} | Border={border} | Text={text}", "App");
-                
+                dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(sourceUri, UriKind.Absolute) });
+                Logger.Info($"Applied theme: {themeMode} ({dictName})", "App");
+
                 if (app.MainWindow is MainWindow mw)
                 {
                     mw.ApplyTitleBarTheme();
@@ -91,26 +99,32 @@ namespace Veloce.App
 
         protected override void OnStartup(StartupEventArgs e)
         {
-            // 1. Setup Global Crash Traps First
+            // 1. Global crash traps first
             SetupCrashHandlers();
 
-            // 2. Log Executable Identity & Diagnostics
-            string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? Assembly.GetExecutingAssembly().Location;
-            var asm = Assembly.GetExecutingAssembly();
-            var ver = asm.GetName().Version?.ToString() ?? "1.0.3";
-            string fileVer = File.Exists(exePath) ? FileVersionInfo.GetVersionInfo(exePath).FileVersion ?? "1.0.3" : "1.0.3";
-            DateTime writeTime = File.Exists(exePath) ? File.GetLastWriteTime(exePath) : DateTime.Now;
-            bool isSingleFile = !File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll"));
+            // 2. Single instance: hand over to the running instance and quit
+            _singleInstanceMutex = new SingleInstanceMutex();
+            if (!_singleInstanceMutex.IsFirstInstance())
+            {
+                Logger.Info("Secondary instance launched. Activating the running instance and exiting.", "App");
+                SingleInstanceMutex.SignalExistingInstance();
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = null;
+                Shutdown(0);
+                return;
+            }
+            _singleInstanceMutex.ActivationRequested += () => Dispatcher.BeginInvoke(ShowMainWindow);
 
+            // 3. Diagnostics
+            string exePath = ExecutablePath;
+            bool isSingleFile = !File.Exists(Path.Combine(AppContext.BaseDirectory, "Veloce.dll"));
             LogBoot("==========================================================");
-            LogBoot("Veloce Application Starting");
+            LogBoot($"Veloce {VersionString} starting");
             LogBoot($"Executable: {exePath}");
-            LogBoot($"Assembly Version: {ver} | File Version: {fileVer}");
-            LogBoot($"Build Timestamp: {writeTime:yyyy-MM-dd HH:mm:ss}");
             LogBoot($"Deployment: {(isSingleFile ? "Standalone Single-File" : "Framework Release")}");
             LogBoot("==========================================================");
 
-            // 3. Parse command line arguments
+            // 4. Command line
             if (e.Args.Any(a => a.Equals("--console", StringComparison.OrdinalIgnoreCase) || a.Equals("-c", StringComparison.OrdinalIgnoreCase)))
             {
                 if (!AttachConsole(-1))
@@ -119,23 +133,26 @@ namespace Veloce.App
                 }
             }
 
-            IsSafeMode = e.Args.Any(a => 
+            IsSafeMode = e.Args.Any(a =>
                 a.Equals("--safe-mode", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("/safe", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("-safe", StringComparison.OrdinalIgnoreCase));
-
             if (IsSafeMode)
             {
-                LogBoot("SAFE MODE ENABLED");
-                Logger.Warning("Veloce is running in SAFE MODE. Advanced hooks & automation are disabled.", "App");
+                Logger.Warning("Veloce is running in SAFE MODE. Automatic detection and boosting are disabled.", "App");
             }
 
-            // 4. Load Configuration with Graceful Fallback
-            LogBoot("Configuration loading");
+            bool minimizedArg = e.Args.Any(a =>
+                a.Equals("-tray", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("/minimized", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("-silent", StringComparison.OrdinalIgnoreCase));
+
+            // 5. Configuration, language and theme
+            var config = ConfigurationManager.Current;
             try
             {
-                var config = ConfigurationManager.Current;
-            
+                LocalizationManager.Instance.CurrentLanguage = config.Language;
                 ApplyTheme(config.Theme);
             }
             catch (Exception ex)
@@ -143,36 +160,10 @@ namespace Veloce.App
                 LogBoot($"Configuration error (recovered): {ex.Message}");
             }
 
-            // 5. Load Localization with Fallback
-            LogBoot("Localization loading");
-            try
-            {
-                var loc = LocalizationManager.Instance;
-            }
-            catch (Exception ex)
-            {
-                LogBoot($"Localization error (recovered): {ex.Message}");
-            }
+            // The window may be hidden in the tray, so only an explicit exit ends the app.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-            // 6. Single Instance Check
-            LogBoot("Single instance check");
-            try
-            {
-                _singleInstanceMutex = new SingleInstanceMutex();
-                if (!_singleInstanceMutex.IsFirstInstance())
-                {
-                    Logger.Info("Secondary instance launched. Exiting cleanly.", "App");
-                    Shutdown(0);
-                    return;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogBoot($"Single instance check warning: {ex.Message}");
-            }
-
-            // 7. Create and Show MainWindow (UI First Paint)
-            LogBoot("MainWindow initialization");
+            // 6. Main window
             MainWindow mainWindow;
             try
             {
@@ -187,24 +178,119 @@ namespace Veloce.App
                 return;
             }
 
-            bool startMinimized = e.Args.Any(a => 
-                a.Equals("-tray", StringComparison.OrdinalIgnoreCase) ||
-                a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
-                a.Equals("/minimized", StringComparison.OrdinalIgnoreCase) ||
-                a.Equals("-silent", StringComparison.OrdinalIgnoreCase));
-
-            if (!startMinimized)
+            // 7. Tray icon
+            try
             {
-                LogBoot("MainWindow shown");
-                mainWindow.Show();
+                _tray = new TrayIconService();
+                _tray.OpenRequested += () => Dispatcher.BeginInvoke(ShowMainWindow);
+                _tray.BoostRequested += () => Dispatcher.BeginInvoke(async () =>
+                {
+                    if (mainWindow.DataContext is MainViewModel vm) await vm.ExecuteOneClickBoostAsync();
+                });
+                _tray.RestoreRequested += () => Dispatcher.BeginInvoke(async () =>
+                {
+                    if (mainWindow.DataContext is MainViewModel vm) await vm.ExecuteRestoreAsync();
+                });
+                _tray.ExitRequested += () => Dispatcher.BeginInvoke(RequestExit);
+
+                if (mainWindow.DataContext is MainViewModel viewModel)
+                {
+                    viewModel.NotificationRequested += (title, message, warning) =>
+                        Dispatcher.BeginInvoke(() => _tray?.ShowNotification(title, message, warning));
+                    viewModel.PropertyChanged += (_, args) =>
+                    {
+                        if (args.PropertyName == nameof(MainViewModel.StatusDisplay))
+                        {
+                            Dispatcher.BeginInvoke(() => _tray?.SetStatus(viewModel.StatusDisplay));
+                        }
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                // Without a tray icon a hidden window could never be reopened, so always show it.
+                Logger.Error($"Tray icon unavailable: {ex.Message}", "App");
+                _tray = null;
+            }
+
+            bool startHidden = (minimizedArg || config.StartMinimizedToTray) && _tray != null;
+            if (startHidden)
+            {
+                LogBoot("Starting minimized to tray");
             }
             else
             {
-                LogBoot("Starting minimized to tray");
+                mainWindow.Show();
             }
 
             LogBoot("Startup complete");
             base.OnStartup(e);
+        }
+
+        public void ShowMainWindow()
+        {
+            if (MainWindow is not Window window) return;
+            if (!window.IsVisible) window.Show();
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+            window.Topmost = true;   // reliably bring to front from tray / second instance
+            window.Topmost = false;
+            window.Focus();
+        }
+
+        /// <summary>Notifies that the window was hidden to the tray (shown once per session).</summary>
+        private bool _hiddenNoticeShown;
+        public void NotifyHiddenToTray()
+        {
+            if (_hiddenNoticeShown || _tray == null) return;
+            _hiddenNoticeShown = true;
+            _tray.ShowNotification("Veloce", LocalizationManager.Instance["Tray_RunningInBackground"]);
+        }
+
+        public bool HasTrayIcon => _tray != null;
+
+        /// <summary>Restores any active boost, then shuts the application down.</summary>
+        public async void RequestExit()
+        {
+            if (_shutdownStarted) return;
+            _shutdownStarted = true;
+            IsExiting = true;
+
+            try
+            {
+                if (MainWindow?.DataContext is MainViewModel vm)
+                {
+                    var shutdown = vm.ShutdownAsync();
+                    await Task.WhenAny(shutdown, Task.Delay(TimeSpan.FromSeconds(15)));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Shutdown restore failed: {ex.Message}", "App");
+            }
+
+            _tray?.Dispose();
+            _tray = null;
+            Shutdown(0);
+        }
+
+        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+        {
+            // Windows logoff/shutdown: restore the baseline synchronously (bounded) so no boost leaks.
+            Logger.Info($"Session ending ({e.ReasonSessionEnding}). Restoring active optimizations.", "App");
+            IsExiting = true;
+            try
+            {
+                if (MainWindow?.DataContext is MainViewModel vm)
+                {
+                    Task.Run(() => vm.ShutdownAsync()).Wait(TimeSpan.FromSeconds(10));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Session end restore failed: {ex.Message}", "App");
+            }
+            base.OnSessionEnding(e);
         }
 
         private void SetupCrashHandlers()
@@ -219,17 +305,17 @@ namespace Veloce.App
                 {
                     LogCrash("AppDomain.UnhandledException", new Exception($"Non-exception object: {args.ExceptionObject}"));
                 }
+                Logger.Flush();
             };
 
             DateTime lastDialogTime = DateTime.MinValue;
             string lastDialogMsg = string.Empty;
-            int suppressedCount = 0;
             object dialogLock = new object();
 
             DispatcherUnhandledException += (s, args) =>
             {
                 LogCrash("DispatcherUnhandledException", args.Exception);
-                args.Handled = true; // Prevent process sudden death
+                args.Handled = true; // Keep the resident process alive
 
                 lock (dialogLock)
                 {
@@ -237,7 +323,6 @@ namespace Veloce.App
                     string msg = args.Exception.Message;
                     if (msg == lastDialogMsg && (now - lastDialogTime).TotalSeconds < 5)
                     {
-                        suppressedCount++;
                         return;
                     }
 
@@ -245,48 +330,37 @@ namespace Veloce.App
                     lastDialogTime = now;
                 }
 
-                MessageBox.Show($"Veloce UI 오류가 발생했습니다:\n\n{args.Exception.Message}\n\n상세 내용은 로그에서 확인할 수 있습니다.", "Veloce UI Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                var loc = LocalizationManager.Instance;
+                MessageBox.Show($"{loc["Dialog_OpFailed_Text"]}\n\n{args.Exception.Message}\n\n{Logger.GetLogDirectory()}",
+                    $"Veloce - {loc["Dialog_Error_Title"]}", MessageBoxButton.OK, MessageBoxImage.Warning);
             };
 
             TaskScheduler.UnobservedTaskException += (s, args) =>
             {
                 LogCrash("TaskScheduler.UnobservedTaskException", args.Exception);
-                args.SetObserved(); // Prevent task crash
+                args.SetObserved();
             };
         }
 
         private static void LogBoot(string stage)
         {
-            string msg = $"[BOOT] {stage}";
-            Logger.Info(msg, "App");
-            try
-            {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
-                Directory.CreateDirectory(logDir);
-                string bootLog = Path.Combine(logDir, "startup.log");
-                File.AppendAllText(bootLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");
-            }
-            catch { }
+            Logger.Info($"[BOOT] {stage}", "App");
         }
 
         private static void LogCrash(string source, Exception ex)
         {
             string crashInfo = $"================ CRASH REPORT [{DateTime.Now:yyyy-MM-dd HH:mm:ss}] ================\n" +
                                $"Source: {source}\n" +
-                               $"Type: {ex.GetType().FullName}\n" +
-                               $"Message: {ex.Message}\n" +
+                               $"Version: {VersionString}\n" +
                                $"OS: {Environment.OSVersion} (64-bit: {Environment.Is64BitOperatingSystem})\n" +
                                $".NET: {Environment.Version}\n" +
-                               $"StackTrace:\n{ex.StackTrace}\n" +
-                               $"InnerException: {ex.InnerException?.ToString() ?? "None"}\n\n";
+                               $"Exception: {ex}\n\n";
 
             Logger.Error(crashInfo, "CrashHandler");
 
             try
             {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
-                Directory.CreateDirectory(logDir);
-                string crashLog = Path.Combine(logDir, "crash.log");
+                string crashLog = Path.Combine(Logger.GetLogDirectory(), "crash.log");
                 File.AppendAllText(crashLog, crashInfo);
             }
             catch { }
@@ -295,7 +369,9 @@ namespace Veloce.App
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Veloce Application Shutting Down.", "App");
+            _tray?.Dispose();
             _singleInstanceMutex?.Dispose();
+            Logger.Flush();
             base.OnExit(e);
         }
     }

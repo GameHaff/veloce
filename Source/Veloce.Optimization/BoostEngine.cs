@@ -85,45 +85,14 @@ namespace Veloce.Optimization
                 return summary;
             }
 
-            // 2. Execute Optimizers sequentially with config and risk filtering
+            // 3. Execute Optimizers sequentially with config and risk filtering
             foreach (var optimizer in _optimizers)
             {
                 try
                 {
-                    // Evaluate Config and Policy
-                    bool shouldSkip = false;
-                    string skipReason = "";
-
-                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Core parking optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Timer resolution optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "MemoryWorkingSet" && !config.EnableWorkingSetOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Working set trimming is disabled by default for gaming stability";
-                    }
-                    else if (optimizer.Id == "GameMode" && !config.EnableGameModeOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Game Mode optimizer is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "ProcessPriority" && !config.EnableProcessPriorityOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Process priority adjustment is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "RegistryGamingTweaks" && !config.EnableRegistryOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Registry optimization is disabled in Settings";
-                    }
+                    // Evaluate user configuration and profile risk policy
+                    string? skipReason = GetSkipReason(optimizer, profile, config);
+                    bool shouldSkip = skipReason != null;
 
                     if (shouldSkip)
                     {
@@ -132,7 +101,7 @@ namespace Veloce.Optimization
                             OptimizerName = optimizer.Name,
                             RiskLevel = optimizer.RiskLevel,
                             Status = OptimizerStatus.Skipped,
-                            Message = skipReason,
+                            Message = skipReason!,
                             Duration = TimeSpan.Zero
                         };
                         summary.Results.Add(skippedResult);
@@ -191,7 +160,7 @@ namespace Veloce.Optimization
                 }
             }
 
-            // 3. Final persist to record all statuses
+            // 4. Final persist to record all statuses
             summary.Snapshot = snapshot;
             if (!_snapshotEngine.SaveSnapshot(snapshot))
             {
@@ -202,6 +171,38 @@ namespace Veloce.Optimization
 
             Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
             return summary;
+        }
+
+        private static string? GetSkipReason(IOptimizer optimizer, PerformanceProfileType profile, AppConfig config)
+        {
+            bool enabled = optimizer.Id switch
+            {
+                "ProcessPriority" => config.EnableProcessPriorityOptimization,
+                "GameMode" => config.EnableGameModeOptimization,
+                "Registry" => config.EnableRegistryOptimization,
+                "CoreParking" => config.EnableCoreParkingOptimization,
+                "TimerResolution" => config.EnableTimerResolutionOptimization,
+                _ => true
+            };
+            if (!enabled)
+            {
+                return $"{optimizer.Id} optimization is disabled in Settings";
+            }
+
+            // Profile risk policy: Safe applies only Safe optimizers, Balanced adds Advanced ones,
+            // Gaming and above allow every registered optimizer.
+            var maxRisk = profile switch
+            {
+                PerformanceProfileType.Safe => OptimizationRiskLevel.Safe,
+                PerformanceProfileType.Balanced => OptimizationRiskLevel.Advanced,
+                _ => OptimizationRiskLevel.Experimental
+            };
+            if (optimizer.RiskLevel > maxRisk)
+            {
+                return $"{optimizer.RiskLevel} optimizer is not allowed in the {profile} profile";
+            }
+
+            return null;
         }
 
         public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)

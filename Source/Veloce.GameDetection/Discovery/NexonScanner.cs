@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
 
@@ -14,6 +13,24 @@ namespace Veloce.GameDetection.Discovery
     {
         public string LauncherName => "Nexon";
 
+        // Relative to "<drive>:\Nexon".
+        private static readonly (string Name, string RelativeExe)[] KnownGames =
+        {
+            ("MapleStory", @"Maple\MapleStory.exe"),
+            ("MapleStory", @"MapleStory\MapleStory.exe"),
+            ("Sudden Attack", @"SuddenAttack\SuddenAttack.exe"),
+            ("Dungeon & Fighter", @"DNF\DNF.exe"),
+            ("Mabinogi", @"Mabinogi\Client.exe"),
+            ("KartRider: Drift", @"KartDrift\KartDrift.exe"),
+            ("The First Descendant", @"M1\M1.exe")
+        };
+
+        // Nexon launcher infrastructure folders, not games.
+        private static readonly HashSet<string> IgnoredFolders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Library", "Nexon Launcher", "NexonPlug", "Common"
+        };
+
         public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default)
         {
             return Task.Run(() =>
@@ -21,63 +38,32 @@ namespace Veloce.GameDetection.Discovery
                 var list = new List<GameProfile>();
                 try
                 {
-                    var candidatePaths = new[]
-                    {
-                        (Name: "MapleStory", Exe: @"C:\Nexon\Maple\MapleStory.exe"),
-                        (Name: "MapleStory", Exe: @"C:\Nexon\MapleStory\MapleStory.exe"),
-                        (Name: "Sudden Attack", Exe: @"C:\Nexon\SuddenAttack\SuddenAttack.exe"),
-                        (Name: "Dungeon & Fighter", Exe: @"C:\Nexon\DNF\DNF.exe"),
-                        (Name: "Mabinogi", Exe: @"C:\Nexon\Mabinogi\Client.exe"),
-                        (Name: "KartRider: Drift", Exe: @"C:\Nexon\KartDrift\KartDrift.exe"),
-                        (Name: "The First Descendant", Exe: @"C:\Nexon\M1\M1.exe")
-                    };
-
-                    foreach (var (name, exe) in candidatePaths)
+                    foreach (var drive in ScannerUtils.FixedDriveRoots())
                     {
                         if (ct.IsCancellationRequested) break;
-                        if (File.Exists(exe))
-                        {
-                            list.Add(new GameProfile
-                            {
-                                Name = name,
-                                ExecutablePath = exe,
-                                ProcessName = Path.GetFileNameWithoutExtension(exe),
-                                Launcher = "Nexon",
-                                DiscoverySource = "AutoDiscovered",
-                                InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
-                                AutoBoost = true,
-                                AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
-                                ProfileType = PerformanceProfileType.Gaming
-                            });
-                        }
-                    }
+                        string nexonRoot = Path.Combine(drive, "Nexon");
+                        if (!Directory.Exists(nexonRoot)) continue;
 
-                    if (Directory.Exists(@"C:\Nexon"))
-                    {
-                        foreach (var sub in Directory.GetDirectories(@"C:\Nexon"))
+                        foreach (var (name, relativeExe) in KnownGames)
+                        {
+                            string exe = Path.Combine(nexonRoot, relativeExe);
+                            if (File.Exists(exe))
+                            {
+                                list.Add(ScannerUtils.CreateProfile(name, exe, "Nexon"));
+                            }
+                        }
+
+                        // Generic fallback for other titles installed under the Nexon folder.
+                        foreach (var sub in Directory.GetDirectories(nexonRoot))
                         {
                             if (ct.IsCancellationRequested) break;
-                            string folderName = Path.GetFileName(sub);
+                            if (IgnoredFolders.Contains(Path.GetFileName(sub))) continue;
                             if (list.Any(g => g.InstallationDirectory.Equals(sub, StringComparison.OrdinalIgnoreCase))) continue;
 
-                            var exes = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly);
-                            var mainExe = exes.OrderByDescending(e => new FileInfo(e).Length).FirstOrDefault();
+                            var mainExe = ScannerUtils.FindLargestExe(sub);
                             if (mainExe != null)
                             {
-                                list.Add(new GameProfile
-                                {
-                                    Name = folderName,
-                                    ExecutablePath = mainExe,
-                                    ProcessName = Path.GetFileNameWithoutExtension(mainExe),
-                                    Launcher = "Nexon",
-                                    DiscoverySource = "AutoDiscovered",
-                                    InstallationDirectory = sub,
-                                    AutoBoost = true,
-                                    AutoRestore = true,
-                                    Priority = ProcessPriorityLevel.High,
-                                    ProfileType = PerformanceProfileType.Gaming
-                                });
+                                list.Add(ScannerUtils.CreateProfile(Path.GetFileName(sub), mainExe, "Nexon", sub));
                             }
                         }
                     }

@@ -88,7 +88,7 @@ namespace Veloce.Tests
     {
         private List<string> _createdSnapshots = new();
 
-        private void TrackSnapshot(SnapshotRecord snapshot)
+        private void TrackSnapshot(SnapshotRecord? snapshot)
         {
             if (snapshot != null)
                 _createdSnapshots.Add(snapshot.Id);
@@ -123,7 +123,7 @@ namespace Veloce.Tests
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual durability by reloading from disk
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot!.Id);
             Assert.NotNull(reloaded);
             Assert.True(reloaded.IsRestored);
             Assert.False(reloaded.RecoveryRequired);
@@ -133,22 +133,9 @@ namespace Veloce.Tests
         public async Task TestB_FinalPersistenceFailsAfterSuccessfulRollback()
         {
             var snapshotEngine = new FailingSnapshotEngine();
-            // Call 1 (Initial): Succeeds
-            // Call 2 (After Opt1 applies): Fails -> Triggers rollback!
-            // Call 3 (Inside RestoreSnapshotAsync): Succeeds -> Disk records IsRestored=true
-            // Call 4 (Final SaveSnapshot in BoostAsync): Fails -> Sets PersistenceFailed=true
-            snapshotEngine.SaveBehavior = calls => calls == 1 || calls == 3;
-
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
-            // Opt2 is not strictly necessary to trigger failure because Call 2 fails persistence and triggers rollback directly.
-            // But let's include it to match exact flow (A -> B -> normal save -> Opt 2 fails -> rollback -> final save fails).
-            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> 정상 Snapshot 저장 -> Optimizer failure -> B->A rollback -> 최종 Snapshot 저장 실패".
-            // Let's match the prompt exactly:
-            // Call 1 (Initial): true
-            // Call 2 (After Opt1): true (정상 Snapshot 저장)
-            // Opt2 fails application -> triggers rollback!
-            // Call 3 (Inside Restore): true
-            // Call 4 (Final Save): false (최종 저장 실패)
+            // Flow: initial save OK -> Opt1 applies, save OK -> Opt2 fails -> rollback (save OK)
+            //       -> final save fails.
             snapshotEngine.SaveBehavior = calls => calls != 4;
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
@@ -163,7 +150,7 @@ namespace Veloce.Tests
             Assert.True(summary.PersistenceFailed);
             
             // Verify what is actually on disk (since Call 3 succeeded, disk has recovered state)
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot!.Id);
             Assert.NotNull(reloaded);
             Assert.True(reloaded.IsRestored); // The actual disk state is restored
         }
@@ -187,7 +174,7 @@ namespace Veloce.Tests
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual disk persistence of recovery state
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot!.Id);
             Assert.NotNull(reloaded);
             Assert.True(reloaded.RecoveryRequired);
             Assert.False(reloaded.IsRestored);
@@ -221,7 +208,7 @@ namespace Veloce.Tests
             Assert.True(summary.PersistenceFailed);
 
             // Verify disk state (since Call 3 and 4 failed, the disk does NOT have RecoveryRequired=true! It has the state from Call 2)
-            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot.Id);
+            var reloaded = snapshotEngine.GetSnapshot(summary.Snapshot!.Id);
             Assert.NotNull(reloaded);
             
             // The disk still thinks it's perfectly active and doesn't explicitly know RecoveryRequired=true yet

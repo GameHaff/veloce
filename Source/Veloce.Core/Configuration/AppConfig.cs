@@ -10,22 +10,18 @@ namespace Veloce.Core.Configuration
     {
         public bool AutoStartWithWindows { get; set; } = false;
         public bool StartMinimizedToTray { get; set; } = false;
+        public bool CloseToTray { get; set; } = true;
         public bool EnableAutoBoost { get; set; } = true;
         public bool EnableAutoRestore { get; set; } = true;
         public bool EnableNotifications { get; set; } = true;
         public int HardwareMonitoringIntervalMs { get; set; } = 1000;
         public PerformanceProfileType DefaultPerformanceProfile { get; set; } = PerformanceProfileType.Gaming;
-        public ProcessPriorityLevel DefaultProcessPriority { get; set; } = ProcessPriorityLevel.High;
-        public string DefaultPowerPlanGuid { get; set; } = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"; // High Performance
         public bool EnableCoreParkingOptimization { get; set; } = true;
         public bool EnableHagsOptimization { get; set; } = false;
         public bool EnableTimerResolutionOptimization { get; set; } = true;
         public bool EnableGameModeOptimization { get; set; } = true;
         public bool EnableProcessPriorityOptimization { get; set; } = true;
-        public bool EnableWorkingSetOptimization { get; set; } = false;
         public bool EnableRegistryOptimization { get; set; } = true;
-        public bool CleanTempOnBoost { get; set; } = false;
-        public bool CleanShaderCacheOnBoost { get; set; } = false;
         public string Language { get; set; } = "ko-KR";
         public string Theme { get; set; } = "Dark";
     }
@@ -36,10 +32,38 @@ namespace Veloce.Core.Configuration
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Veloce", "config.json");
 
+        private static readonly object FileLock = new();
         private static AppConfig? _current;
-        public static AppConfig Current => _current ??= Load();
+
+        public static AppConfig Current
+        {
+            get
+            {
+                lock (FileLock)
+                {
+                    return _current ??= LoadInternal();
+                }
+            }
+        }
 
         public static AppConfig Load()
+        {
+            lock (FileLock)
+            {
+                _current = LoadInternal();
+                return _current;
+            }
+        }
+
+        public static void Save(AppConfig config)
+        {
+            lock (FileLock)
+            {
+                SaveInternal(config);
+            }
+        }
+
+        private static AppConfig LoadInternal()
         {
             try
             {
@@ -49,7 +73,7 @@ namespace Veloce.Core.Configuration
                     var config = JsonSerializer.Deserialize<AppConfig>(json);
                     if (config != null)
                     {
-                        _current = config;
+                        Normalize(config);
                         return config;
                     }
                 }
@@ -71,24 +95,22 @@ namespace Veloce.Core.Configuration
             }
 
             var freshConfig = new AppConfig();
-            Save(freshConfig);
-            _current = freshConfig;
+            SaveInternal(freshConfig);
             return freshConfig;
         }
 
-        public static void Save(AppConfig config)
+        private static void SaveInternal(AppConfig config)
         {
             try
             {
+                Normalize(config);
                 string dir = Path.GetDirectoryName(ConfigPath)!;
-                if (!Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
+                Directory.CreateDirectory(dir);
 
-                var options = new JsonSerializerOptions { WriteIndented = true };
-                string json = JsonSerializer.Serialize(config, options);
-                File.WriteAllText(ConfigPath, json);
+                string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
+                string tempPath = ConfigPath + ".tmp";
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, ConfigPath, true);
                 _current = config;
                 Logger.Info("Configuration saved successfully", "Configuration");
             }
@@ -96,6 +118,21 @@ namespace Veloce.Core.Configuration
             {
                 Logger.Error($"Failed to save configuration: {ex.Message}", "Configuration");
             }
+        }
+
+        private static void Normalize(AppConfig config)
+        {
+            if (config.Language != "ko-KR" && config.Language != "en-US")
+            {
+                config.Language = (config.Language ?? string.Empty).StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en-US" : "ko-KR";
+            }
+
+            if (config.Theme != "Dark" && config.Theme != "Light" && config.Theme != "System")
+            {
+                config.Theme = "Dark";
+            }
+
+            config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 10000);
         }
     }
 }

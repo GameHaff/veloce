@@ -26,6 +26,9 @@ namespace Veloce.Hardware
         private bool _useFallbackCpu = false;
         private bool _isInitialized = false;
         private bool _isRunning = false;
+        private int _tickInProgress = 0;
+        private int _ticksSinceGpuRefresh = 0;
+        private const int GpuCounterRefreshTicks = 10;
 
         private string _cachedCpuName = "Scanning...";
         private string _cachedGpuName = "Scanning...";
@@ -107,7 +110,13 @@ namespace Veloce.Hardware
                     if (!string.IsNullOrEmpty(name) && !name.Contains("Basic", StringComparison.OrdinalIgnoreCase))
                     {
                         _cachedGpuName = name;
-                        if (obj["AdapterRAM"] != null && ulong.TryParse(obj["AdapterRAM"].ToString(), out ulong bytes) && bytes > 0)
+                        // Win32_VideoController.AdapterRAM is a 32-bit value (caps at 4 GB); prefer the driver registry value.
+                        ulong bytes = QueryDedicatedVramBytes(name);
+                        if (bytes == 0 && obj["AdapterRAM"] != null && ulong.TryParse(obj["AdapterRAM"].ToString(), out ulong wmiBytes))
+                        {
+                            bytes = wmiBytes;
+                        }
+                        if (bytes > 0)
                         {
                             _cachedVramTotalGb = Math.Round((double)bytes / (1024 * 1024 * 1024), 1);
                         }
@@ -119,6 +128,34 @@ namespace Veloce.Hardware
             {
                 _cachedGpuName = "DirectX Graphics Adapter";
             }
+        }
+
+        private static ulong QueryDedicatedVramBytes(string adapterName)
+        {
+            try
+            {
+                using var classKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+                if (classKey == null) return 0;
+
+                foreach (var subName in classKey.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var sub = classKey.OpenSubKey(subName);
+                        if (sub == null) continue;
+                        string? desc = sub.GetValue("DriverDesc") as string;
+                        if (desc == null || !desc.Trim().Equals(adapterName, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        object? val = sub.GetValue("HardwareInformation.qwMemorySize");
+                        if (val is long l && l > 0) return (ulong)l;
+                        if (val is byte[] b && b.Length >= 8) return BitConverter.ToUInt64(b, 0);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return 0;
         }
 
         private void InitializeCounters()
@@ -134,20 +171,49 @@ namespace Veloce.Hardware
                 NativeMethods.GetSystemTimes(out _prevIdleTime, out _prevKernelTime, out _prevUserTime);
             }
 
+            RefreshGpuCounters();
+        }
+
+        /// <summary>
+        /// "GPU Engine" counter instances are per process (pid_XXXX_..._engtype_3D), so the set must be
+        /// refreshed periodically or games started after Veloce would never be counted.
+        /// </summary>
+        private void RefreshGpuCounters()
+        {
             try
             {
                 var category = new PerformanceCounterCategory("GPU Engine");
-                var instanceNames = category.GetInstanceNames();
-                _gpuCounters = new List<PerformanceCounter>();
-                foreach (var name in instanceNames.Where(n => n.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase)))
+                var wanted = category.GetInstanceNames()
+                    .Where(n => n.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                var current = _gpuCounters ?? new List<PerformanceCounter>();
+                var kept = new List<PerformanceCounter>();
+                foreach (var c in current)
                 {
-                    var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", name);
-                    counter.NextValue();
-                    _gpuCounters.Add(counter);
+                    if (wanted.Remove(c.InstanceName)) kept.Add(c);
+                    else c.Dispose();
                 }
+
+                foreach (var name in wanted)
+                {
+                    try
+                    {
+                        var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", name);
+                        counter.NextValue();
+                        kept.Add(counter);
+                    }
+                    catch { }
+                }
+
+                _gpuCounters = kept;
             }
             catch
             {
+                if (_gpuCounters != null)
+                {
+                    foreach (var c in _gpuCounters) c.Dispose();
+                }
                 _gpuCounters = null;
             }
         }
@@ -155,6 +221,7 @@ namespace Veloce.Hardware
         private void OnTimerTick(object? state)
         {
             if (!_isRunning) return;
+            if (Interlocked.Exchange(ref _tickInProgress, 1) == 1) return;
 
             try
             {
@@ -218,14 +285,19 @@ namespace Veloce.Hardware
                 }
 
                 // 3. GPU Usage
-                double gpuUsage = 0;
-                if (_gpuCounters != null && _gpuCounters.Count > 0)
+                if (++_ticksSinceGpuRefresh >= GpuCounterRefreshTicks)
                 {
-                    try
+                    _ticksSinceGpuRefresh = 0;
+                    RefreshGpuCounters();
+                }
+
+                double gpuUsage = 0;
+                if (_gpuCounters != null)
+                {
+                    foreach (var c in _gpuCounters)
                     {
-                        gpuUsage = _gpuCounters.Sum(c => (double)c.NextValue());
+                        try { gpuUsage += c.NextValue(); } catch { }
                     }
-                    catch { }
                 }
                 data.GpuUsagePercent = Math.Clamp(Math.Round(gpuUsage, 1), 0, 100);
 
@@ -251,6 +323,10 @@ namespace Veloce.Hardware
             catch (Exception ex)
             {
                 Logger.Error($"Hardware monitor tick error: {ex.Message}", "HardwareMonitor");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _tickInProgress, 0);
             }
         }
 

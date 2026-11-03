@@ -68,6 +68,7 @@ namespace Veloce.Core.State
                 (OptimizationState.Idle, OptimizationState.Detecting) => true,
                 (OptimizationState.Idle, OptimizationState.Snapshotting) => true,
                 (OptimizationState.Idle, OptimizationState.Boosting) => true,
+                (OptimizationState.Idle, OptimizationState.Restoring) => true,
                 (OptimizationState.Detecting, OptimizationState.Snapshotting) => true,
                 (OptimizationState.Detecting, OptimizationState.Idle) => true,
                 (OptimizationState.Snapshotting, OptimizationState.Boosting) => true,
@@ -80,6 +81,9 @@ namespace Veloce.Core.State
                 (OptimizationState.Restored, OptimizationState.Idle) => true,
                 (OptimizationState.Error, OptimizationState.Idle) => true,
                 (OptimizationState.Error, OptimizationState.Restoring) => true,
+                (OptimizationState.Error, OptimizationState.Snapshotting) => true,
+                (OptimizationState.Restored, OptimizationState.Snapshotting) => true,
+                (OptimizationState.RecoveryRequired, OptimizationState.Snapshotting) => true,
                 (OptimizationState.RecoveryRequired, OptimizationState.Restoring) => true,
                 (OptimizationState.RecoveryRequired, OptimizationState.Idle) => true,
                 _ => false 

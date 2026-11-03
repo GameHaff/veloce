@@ -16,8 +16,8 @@ namespace Veloce.Cleaner
         public string Description { get; set; } = string.Empty;
         public string RoleDescription { get; set; } = string.Empty;
         public string ImpactDescription { get; set; } = string.Empty;
-        public string Recommendation { get; set; } = "안전 정리 권장";
-        public string RiskLevel { get; set; } = "안전";
+        public string Recommendation { get; set; } = string.Empty;
+        public string RiskLevel { get; set; } = string.Empty;
         public long BytesTotal { get; set; }
         public int FileCount { get; set; }
 

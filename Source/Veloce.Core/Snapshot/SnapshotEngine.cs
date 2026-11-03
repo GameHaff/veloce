@@ -178,6 +178,34 @@ namespace Veloce.Core.Snapshot
             return GetAllSnapshots().Where(s => s.IsActive && !s.IsRestored).ToList();
         }
 
+        /// <summary>
+        /// Deletes the oldest fully restored (inactive) snapshots so that history does not grow forever.
+        /// Active or recovery-pending snapshots are never touched.
+        /// </summary>
+        public int PruneRestoredSnapshots(int keepCount = 50)
+        {
+            int removed = 0;
+            try
+            {
+                var stale = GetAllSnapshots()
+                    .Where(s => s.IsRestored && !s.IsActive && !s.RecoveryRequired)
+                    .OrderByDescending(s => s.CreatedAt)
+                    .Skip(Math.Max(0, keepCount))
+                    .ToList();
+
+                foreach (var snap in stale)
+                {
+                    DeleteSnapshot(snap.Id);
+                    removed++;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to prune snapshot history: {ex.Message}", "SnapshotEngine");
+            }
+            return removed;
+        }
+
         public void DeleteSnapshot(string id)
         {
             try

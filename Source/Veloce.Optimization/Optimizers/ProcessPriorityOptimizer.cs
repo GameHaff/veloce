@@ -3,7 +3,6 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
-using Veloce.Core.Logging;
 using Veloce.Core.Models;
 using Veloce.Native;
 
@@ -96,12 +95,14 @@ namespace Veloce.Optimization.Optimizers
                 }
                 else
                 {
+                    // Typically an anti-cheat protected or elevated game process. Nothing was changed,
+                    // so this must not abort (and roll back) the rest of the boost.
                     return Task.FromResult(new OptimizationResult
                     {
                         OptimizerName = Name,
                         RiskLevel = RiskLevel,
-                        Status = OptimizerStatus.Failed,
-                        Message = "Could not open process with required permissions",
+                        Status = OptimizerStatus.Skipped,
+                        Message = "Game process is protected; priority left unchanged",
                         Duration = sw.Elapsed
                     });
                 }
@@ -130,7 +131,7 @@ namespace Veloce.Optimization.Optimizers
 
             if (item.TargetStartTime == null)
             {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Missing target start time for verification.", Duration = sw.Elapsed });
+                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Missing target start time; process identity cannot be verified, nothing restored.", Duration = sw.Elapsed });
             }
 
             try
@@ -148,7 +149,7 @@ namespace Veloce.Optimization.Optimizers
                         var startTime = GetProcessStartTimeSafe(targetProc);
                         if (startTime == null || item.TargetStartTime.Value != startTime.Value)
                         {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process start time mismatch.", Duration = sw.Elapsed });
+                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Process start time mismatch. Original process is gone, nothing to restore.", Duration = sw.Elapsed });
                         }
                         
                         string? mainModulePath = null;
@@ -158,9 +159,10 @@ namespace Veloce.Optimization.Optimizers
                         }
                         catch { }
 
-                        if (mainModulePath != item.TargetExecutablePath)
+                        if (mainModulePath != null && item.TargetExecutablePath != null &&
+                            !string.Equals(mainModulePath, item.TargetExecutablePath, StringComparison.OrdinalIgnoreCase))
                         {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process executable path mismatch.", Duration = sw.Elapsed });
+                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Process executable path mismatch. Original process is gone, nothing to restore.", Duration = sw.Elapsed });
                         }
 
                         uint originalPriority = StringToPriority(item.BeforeValue);

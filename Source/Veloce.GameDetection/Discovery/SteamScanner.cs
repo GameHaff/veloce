@@ -43,6 +43,9 @@ namespace Veloce.GameDetection.Discovery
                             if (ct.IsCancellationRequested) break;
                             try
                             {
+                                // Steamworks Common Redistributables are not a game.
+                                if (Path.GetFileName(manifest).Equals("appmanifest_228980.acf", StringComparison.OrdinalIgnoreCase)) continue;
+
                                 var (gameName, installDir) = ParseManifest(manifest);
                                 if (string.IsNullOrEmpty(gameName) || string.IsNullOrEmpty(installDir)) continue;
 
@@ -52,20 +55,7 @@ namespace Veloce.GameDetection.Discovery
                                 string? primaryExe = FindPrimaryExecutable(gameFolder);
                                 if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
                                 {
-                                    string procName = Path.GetFileNameWithoutExtension(primaryExe);
-                                    list.Add(new GameProfile
-                                    {
-                                        Name = gameName,
-                                        ExecutablePath = primaryExe,
-                                        ProcessName = procName,
-                                        Launcher = "Steam",
-                                        DiscoverySource = "AutoDiscovered",
-                                        InstallationDirectory = gameFolder,
-                                        AutoBoost = true,
-                                        AutoRestore = true,
-                                        Priority = ProcessPriorityLevel.High,
-                                        ProfileType = PerformanceProfileType.Gaming
-                                    });
+                                    list.Add(ScannerUtils.CreateProfile(gameName, primaryExe, "Steam", gameFolder));
                                 }
                             }
                             catch { }
@@ -110,7 +100,7 @@ namespace Veloce.GameDetection.Discovery
                     {
                         if (m.Groups.Count > 1)
                         {
-                            string p = m.Groups[1].Value.Replace(@"\\", @"\");
+                            string p = m.Groups[1].Value.Replace(@"\\", @"\").Replace('/', '\\');
                             if (Directory.Exists(p)) libs.Add(p);
                         }
                     }
@@ -133,7 +123,7 @@ namespace Veloce.GameDetection.Discovery
             try
             {
                 var exes = Directory.GetFiles(folder, "*.exe", SearchOption.TopDirectoryOnly)
-                    .Where(e => !IsExcludedExe(e))
+                    .Where(e => !ScannerUtils.IsExcludedExe(e))
                     .OrderByDescending(e => new FileInfo(e).Length)
                     .ToList();
 
@@ -146,7 +136,7 @@ namespace Veloce.GameDetection.Discovery
                     try
                     {
                         var found = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly)
-                            .Where(e => !IsExcludedExe(e));
+                            .Where(e => !ScannerUtils.IsExcludedExe(e));
                         subExes.AddRange(found);
 
                         foreach (var sub2 in Directory.GetDirectories(sub))
@@ -154,7 +144,7 @@ namespace Veloce.GameDetection.Discovery
                             try
                             {
                                 var found2 = Directory.GetFiles(sub2, "*.exe", SearchOption.TopDirectoryOnly)
-                                    .Where(e => !IsExcludedExe(e));
+                                    .Where(e => !ScannerUtils.IsExcludedExe(e));
                                 subExes.AddRange(found2);
                             }
                             catch { }
@@ -169,14 +159,6 @@ namespace Veloce.GameDetection.Discovery
             {
                 return null;
             }
-        }
-
-        private static bool IsExcludedExe(string path)
-        {
-            string name = Path.GetFileName(path).ToLowerInvariant();
-            return name.Contains("crash") || name.Contains("unitycrash") || name.Contains("unins") ||
-                   name.Contains("redist") || name.Contains("setup") || name.Contains("dxwebsetup") ||
-                   name.Contains("vcredist") || name.Contains("install");
         }
     }
 }

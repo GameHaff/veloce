@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading.Tasks;
 using Veloce.Cleaner;
 using Veloce.Core.Configuration;
@@ -92,7 +91,7 @@ namespace Veloce.App
                 progress?.Report(new InitializationProgress { Stage = InitializationStage.HardwareEngine, Message = "Initializing hardware monitor" });
                 container.HardwareEngine = new HardwareMonitorEngine();
                 await container.HardwareEngine.InitializeAsync();
-                container.HardwareEngine.Start();
+                container.HardwareEngine.Start(ConfigurationManager.Current.HardwareMonitoringIntervalMs);
                 LogStage("3. Hardware Engine", true);
             }
             catch (Exception ex)
@@ -119,6 +118,8 @@ namespace Veloce.App
             {
                 progress?.Report(new InitializationProgress { Stage = InitializationStage.SnapshotEngine, Message = "Loading snapshot engine" });
                 container.SnapshotEngine = new SnapshotEngine();
+                int pruned = container.SnapshotEngine.PruneRestoredSnapshots();
+                if (pruned > 0) Logger.Info($"Pruned {pruned} old restored snapshots", "InitializationManager");
                 LogStage("5. Snapshot Engine", true);
             }
             catch (Exception ex)
@@ -208,16 +209,7 @@ namespace Veloce.App
 
         private static void LogStage(string stage, bool success)
         {
-            string msg = $"[INIT] {stage} (Success: {success})";
-            Logger.Info(msg, "InitializationManager");
-            try
-            {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
-                Directory.CreateDirectory(logDir);
-                string startupLog = Path.Combine(logDir, "startup.log");
-                File.AppendAllText(startupLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");
-            }
-            catch { }
+            Logger.Log(success ? Core.Models.LogLevel.Info : Core.Models.LogLevel.Warning, $"[INIT] {stage}", "InitializationManager");
         }
     }
 }

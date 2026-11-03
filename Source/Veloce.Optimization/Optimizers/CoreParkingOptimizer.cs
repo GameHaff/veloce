@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Veloce.Core.Logging;
 using Veloce.Core.Models;
 using Veloce.Native;
 
@@ -101,6 +100,10 @@ namespace Veloce.Optimization.Optimizers
 
                 // Apply
                 uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
+                if (writeRes == NativeMethods.ERROR_ACCESS_DENIED)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Skipped, Message = "Skipped (Requires Admin rights)", Duration = sw.Elapsed });
+                }
                 if (writeRes != 0)
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });

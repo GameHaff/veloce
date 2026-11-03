@@ -39,7 +39,7 @@ namespace Veloce.Tests
         }
 
         [Fact(Skip = "Opt-in Real System Mutation Test")]
-        public async Task FalsePositiveFilter_ExcludesInstallersAndCrashHandlers()
+        public void FalsePositiveFilter_ExcludesInstallersAndCrashHandlers()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "Veloce_FalsePositive_Test");
             Directory.CreateDirectory(tempDir);

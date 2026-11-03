@@ -33,18 +33,6 @@ namespace Veloce.Optimization.Optimizers
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var sw = Stopwatch.StartNew();
-            if (profile != PerformanceProfileType.Experimental && profile != PerformanceProfileType.Aggressive)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Skipped,
-                    Message = "Experimental timer resolution is disabled by default in Safe/Gaming profiles",
-                    Duration = sw.Elapsed
-                });
-            }
-
             try
             {
                 NativeMethods.NtQueryTimerResolution(out uint min, out uint max, out uint beforeCur);
@@ -106,7 +94,13 @@ namespace Veloce.Optimization.Optimizers
                 // Note: Timer resolution is a global system state. We are only releasing our specific request,
                 // so the actual resolution might remain lower if another application requested it.
                 // Do NOT set a hardcoded 15.6ms baseline globally.
-                int status = NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur); 
+                int status = NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur);
+                if (status == NativeMethods.STATUS_TIMER_RESOLUTION_NOT_SET)
+                {
+                    // The request belonged to a previous Veloce process (e.g. crash recovery). Timer
+                    // requests die with their process, so the system is already back to baseline.
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Timer resolution request already released", Duration = sw.Elapsed });
+                }
                 if (status < 0)
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"NtSetTimerResolution failed with NTSTATUS {status}", Duration = sw.Elapsed });

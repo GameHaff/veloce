@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
@@ -55,95 +57,32 @@ namespace Veloce.Management
 
     public class DebloatManager
     {
+        // Package full names only contain these characters; anything else is rejected before it can
+        // reach a PowerShell command line.
+        private static readonly Regex SafePackageName = new(@"^[A-Za-z0-9._\-~]+$", RegexOptions.Compiled);
+
         public async Task<DebloatScanResult> ScanPackagesAsync()
         {
             return await Task.Run(() =>
             {
                 var result = new DebloatScanResult { State = DebloatScanState.Scanning };
-                var list = new List<AppxPackageItem>();
                 try
                 {
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = "-NoProfile -Command \"Get-AppxPackage | Select-Object Name, PackageFullName, Publisher | Format-List\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
+                    // One package per line, tab separated. Format-List output wraps long values and breaks parsing.
+                    var (exitCode, output, error) = RunPowerShell(
+                        "Get-AppxPackage | ForEach-Object { \"$($_.Name)`t$($_.PackageFullName)`t$($_.Publisher)`t$($_.IsFramework)`t$($_.NonRemovable)\" }",
+                        TimeSpan.FromSeconds(30));
 
-                    using var proc = Process.Start(psi);
-                    if (proc != null)
-                    {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(8000);
-
-                        var lines = output.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        string currentName = "";
-                        string currentFullName = "";
-                        string currentPub = "";
-
-                        foreach (var line in lines)
-                        {
-                            string trimmed = line.Trim();
-                            if (trimmed.StartsWith("Name", StringComparison.OrdinalIgnoreCase))
-                            {
-                                int colon = trimmed.IndexOf(':');
-                                if (colon > 0) currentName = trimmed.Substring(colon + 1).Trim();
-                            }
-                            else if (trimmed.StartsWith("PackageFullName", StringComparison.OrdinalIgnoreCase))
-                            {
-                                int colon = trimmed.IndexOf(':');
-                                if (colon > 0) currentFullName = trimmed.Substring(colon + 1).Trim();
-                            }
-                            else if (trimmed.StartsWith("Publisher", StringComparison.OrdinalIgnoreCase))
-                            {
-                                int colon = trimmed.IndexOf(':');
-                                if (colon > 0) currentPub = trimmed.Substring(colon + 1).Trim();
-
-                                if (!string.IsNullOrEmpty(currentName))
-                                {
-                                    var exp = ExplanationMetadataRepository.GetDebloatExplanation(currentName);
-                                      
-                                      PackageRecommendation rec;
-                                      if (exp.RecommendationCode == "Protected") rec = PackageRecommendation.Keep;
-                                      else if (exp.RecommendationCode == "Keep") rec = PackageRecommendation.Keep;
-                                      else if (exp.RecommendationCode == "Optional") rec = PackageRecommendation.Optional;
-                                      else if (exp.RecommendationCode == "Remove" || exp.RecommendationCode == "RemoveConsidered") rec = PackageRecommendation.Remove;
-                                      else rec = PackageRecommendation.Unknown;
-
-                                      list.Add(new AppxPackageItem
-                                      {
-                                          Name = currentName,
-                                          PackageFullName = currentFullName,
-                                          Publisher = string.IsNullOrEmpty(currentPub) ? exp.Publisher : currentPub,
-                                          Recommendation = rec,
-                                          Description = exp.RoleDescription,
-                                          Category = exp.Category,
-                                          RoleDescription = exp.RoleDescription,
-                                          ImpactDescription = exp.ImpactDescription,
-                                          RecommendationText = exp.RecommendationText,
-                                          RiskText = exp.RiskText,
-                                          RiskLevel = exp.RiskLevel,
-                                          RecommendationCode = exp.RecommendationCode,
-                                          IsProtected = exp.IsProtected || exp.RecommendationCode == "Protected",
-                                          State = DebloatRemovalState.Present
-                                      });
-                                      currentName = "";
-                                    currentFullName = "";
-                                    currentPub = "";
-                                }
-                            }
-                        }
-                        
-                        result.Packages = list.OrderBy(p => p.Recommendation).ToList();
-                        result.State = list.Count > 0 ? DebloatScanState.ScanSucceeded : DebloatScanState.EmptyResult;
-                    }
-                    else
+                    if (exitCode != 0 && string.IsNullOrWhiteSpace(output))
                     {
                         result.State = DebloatScanState.ScanFailed;
-                        result.ErrorMessage = "Failed to start PowerShell process.";
+                        result.ErrorMessage = string.IsNullOrWhiteSpace(error) ? $"PowerShell exited with code {exitCode}" : error.Trim();
+                        return result;
                     }
+
+                    var list = ParsePackageList(output);
+                    result.Packages = list.OrderBy(p => p.Recommendation).ThenBy(p => p.Name).ToList();
+                    result.State = list.Count > 0 ? DebloatScanState.ScanSucceeded : DebloatScanState.EmptyResult;
                 }
                 catch (Exception ex)
                 {
@@ -156,6 +95,67 @@ namespace Veloce.Management
             });
         }
 
+        /// <summary>Parses the tab separated output produced by <see cref="ScanPackagesAsync"/>.</summary>
+        public static List<AppxPackageItem> ParsePackageList(string output)
+        {
+            var list = new List<AppxPackageItem>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = rawLine.Split('\t');
+                if (parts.Length < 3) continue;
+
+                string name = parts[0].Trim();
+                string fullName = parts[1].Trim();
+                string publisher = parts[2].Trim();
+                bool isFramework = parts.Length > 3 && parts[3].Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
+                bool nonRemovable = parts.Length > 4 && parts[4].Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
+
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(fullName)) continue;
+                // Frameworks (VCLibs, .NET Native, UI.Xaml ...) are dependencies, never user facing apps.
+                if (isFramework) continue;
+                if (!seen.Add(fullName)) continue;
+
+                var exp = ExplanationMetadataRepository.GetDebloatExplanation(name);
+
+                PackageRecommendation rec = exp.RecommendationCode switch
+                {
+                    "Protected" or "Keep" => PackageRecommendation.Keep,
+                    "Optional" => PackageRecommendation.Optional,
+                    "Remove" or "RemoveConsidered" => PackageRecommendation.Remove,
+                    _ => PackageRecommendation.Unknown
+                };
+
+                list.Add(new AppxPackageItem
+                {
+                    Name = name,
+                    PackageFullName = fullName,
+                    Publisher = exp.RecommendationCode == "NeedsReview" ? FormatPublisher(publisher) : exp.Publisher,
+                    Recommendation = rec,
+                    Description = exp.RoleDescription,
+                    Category = exp.Category,
+                    RoleDescription = exp.RoleDescription,
+                    ImpactDescription = exp.ImpactDescription,
+                    RecommendationText = exp.RecommendationText,
+                    RiskText = exp.RiskText,
+                    RiskLevel = exp.RiskLevel,
+                    RecommendationCode = exp.RecommendationCode,
+                    IsProtected = nonRemovable || exp.IsProtected || exp.RecommendationCode == "Protected",
+                    State = DebloatRemovalState.Present
+                });
+            }
+
+            return list;
+        }
+
+        /// <summary>Turns "CN=Spotify AB, O=..., C=SE" into "Spotify AB".</summary>
+        private static string FormatPublisher(string publisher)
+        {
+            var m = Regex.Match(publisher, @"CN=([^,]+)");
+            return m.Success ? m.Groups[1].Value.Trim().Trim('"') : publisher;
+        }
+
         public async Task<DebloatRemovalState> RemovePackageAsync(AppxPackageItem package)
         {
             return await Task.Run(() =>
@@ -166,39 +166,35 @@ namespace Veloce.Management
                     return DebloatRemovalState.RemoveFailed;
                 }
 
+                if (!SafePackageName.IsMatch(package.PackageFullName))
+                {
+                    Logger.Warning($"Rejected removal of package with unexpected name '{package.PackageFullName}'.", "DebloatManager");
+                    package.State = DebloatRemovalState.RemoveFailed;
+                    return DebloatRemovalState.RemoveFailed;
+                }
+
                 try
                 {
                     package.State = DebloatRemovalState.RemoveRequested;
                     Logger.Info($"Removing AppX package: {package.PackageFullName}", "DebloatManager");
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -Command \"Remove-AppxPackage -Package '{package.PackageFullName}'\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
 
-                    using var proc = Process.Start(psi);
-                    proc?.WaitForExit(10000);
+                    var (_, _, removeError) = RunPowerShell(
+                        $"Remove-AppxPackage -Package '{package.PackageFullName}' -ErrorAction Stop",
+                        TimeSpan.FromMinutes(2));
                     package.State = DebloatRemovalState.RemoveExecuted;
 
-                    // Verify removal
-                    var verifyPsi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -Command \"Get-AppxPackage -Package '{package.PackageFullName}'\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var verifyProc = Process.Start(verifyPsi);
-                    string verifyOut = verifyProc?.StandardOutput.ReadToEnd() ?? "";
-                    verifyProc?.WaitForExit(5000);
+                    // Verify removal (Get-AppxPackage has no -Package parameter, so filter explicitly).
+                    var (_, verifyOut, _) = RunPowerShell(
+                        $"Get-AppxPackage | Where-Object {{ $_.PackageFullName -eq '{package.PackageFullName}' }} | ForEach-Object {{ $_.PackageFullName }}",
+                        TimeSpan.FromSeconds(30));
 
                     bool stillPresent = !string.IsNullOrWhiteSpace(verifyOut);
                     package.State = stillPresent ? DebloatRemovalState.RemoveFailed : DebloatRemovalState.RemoveVerified;
 
+                    if (stillPresent && !string.IsNullOrWhiteSpace(removeError))
+                    {
+                        Logger.Warning($"Remove-AppxPackage reported: {removeError.Trim()}", "DebloatManager");
+                    }
                     Logger.Info($"Package removal result for {package.Name}: {package.State}", "DebloatManager");
                     return package.State;
                 }
@@ -209,6 +205,39 @@ namespace Veloce.Management
                     return DebloatRemovalState.RemoveFailed;
                 }
             });
+        }
+
+        private static (int ExitCode, string Output, string Error) RunPowerShell(string command, TimeSpan timeout)
+        {
+            string script = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command;
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-ExecutionPolicy");
+            psi.ArgumentList.Add("Bypass");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(script);
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start PowerShell process.");
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+
+            if (!proc.WaitForExit((int)timeout.TotalMilliseconds))
+            {
+                try { proc.Kill(true); } catch { }
+                throw new TimeoutException($"PowerShell command timed out after {timeout.TotalSeconds:0}s.");
+            }
+
+            return (proc.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
         }
     }
 }

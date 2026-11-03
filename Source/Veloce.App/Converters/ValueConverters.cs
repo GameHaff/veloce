@@ -129,7 +129,6 @@ namespace Veloce.App.Converters
         }
     }
 
-    public class InvertBoolConverter : InverseBoolConverter { }
     public class StatusBgConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

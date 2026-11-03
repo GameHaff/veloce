@@ -14,8 +14,8 @@ namespace Veloce.Tests
         public void InverseBoolConverter_InvertsCorrectly()
         {
             var converter = new InverseBoolConverter();
-            Assert.Equal(false, converter.Convert(true, typeof(bool), null, null!));
-            Assert.Equal(true, converter.Convert(false, typeof(bool), null, null!));
+            Assert.Equal(false, converter.Convert(true, typeof(bool), null!, null!));
+            Assert.Equal(true, converter.Convert(false, typeof(bool), null!, null!));
         }
     }
 

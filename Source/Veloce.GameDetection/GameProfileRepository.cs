@@ -54,9 +54,9 @@ namespace Veloce.GameDetection
         {
             lock (_lock)
             {
-                int index = _profiles.FindIndex(p => p.Id == profile.Id || 
-                    (!string.IsNullOrEmpty(p.ExecutablePath) && !string.IsNullOrEmpty(profile.ExecutablePath) && 
-                     Path.GetFullPath(p.ExecutablePath).Equals(Path.GetFullPath(profile.ExecutablePath), StringComparison.OrdinalIgnoreCase)));
+                string newPath = NormalizePath(profile.ExecutablePath);
+                int index = _profiles.FindIndex(p => p.Id == profile.Id ||
+                    (newPath.Length > 0 && NormalizePath(p.ExecutablePath).Equals(newPath, StringComparison.OrdinalIgnoreCase)));
 
                 if (index >= 0)
                 {
@@ -85,6 +85,7 @@ namespace Veloce.GameDetection
             {
                 _profiles.Clear();
                 string activePath = File.Exists(StoragePath) ? StoragePath : (File.Exists(LegacyStoragePath) ? LegacyStoragePath : StoragePath);
+                bool isFirstRun = !File.Exists(activePath);
 
                 if (File.Exists(activePath))
                 {
@@ -94,7 +95,8 @@ namespace Veloce.GameDetection
                         var loaded = JsonSerializer.Deserialize<List<GameProfile>>(json);
                         if (loaded != null && loaded.Count > 0)
                         {
-                            _profiles.AddRange(loaded);
+                            _profiles.AddRange(loaded.Where(p => p != null));
+                            MigrateLegacyProfiles();
                         }
                     }
                     catch (Exception ex)
@@ -110,10 +112,32 @@ namespace Veloce.GameDetection
                     }
                 }
 
-                // Ensure default popular game templates are seeded if not present
-                EnsureDefaultGameTemplates();
-                SaveProfiles();
+                // Seed popular game templates only on first run so that games the user deleted stay deleted.
+                if (isFirstRun)
+                {
+                    EnsureDefaultGameTemplates();
+                    SaveProfiles();
+                }
             }
+        }
+
+        /// <summary>
+        /// Older Riot discovery stored the VALORANT launcher stub ("VALORANT.exe") as the game process,
+        /// which exits immediately after starting the real game binary. Point it at the real process.
+        /// </summary>
+        private void MigrateLegacyProfiles()
+        {
+            bool changed = false;
+            foreach (var p in _profiles)
+            {
+                if (p.ProcessName.Equals("VALORANT", StringComparison.OrdinalIgnoreCase) &&
+                    p.Launcher.Equals("Riot", StringComparison.OrdinalIgnoreCase))
+                {
+                    p.ProcessName = "VALORANT-Win64-Shipping";
+                    changed = true;
+                }
+            }
+            if (changed) SaveProfiles();
         }
 
         private void EnsureDefaultGameTemplates()
@@ -124,7 +148,8 @@ namespace Veloce.GameDetection
                 {
                     Name = "VALORANT",
                     ProcessName = "VALORANT-Win64-Shipping",
-                    ExecutablePath = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                    ExecutablePath = @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe",
+                    InstallationDirectory = @"C:\Riot Games\VALORANT\live",
                     Launcher = "Riot",
                     DiscoverySource = "AutoDiscovered",
                     Priority = ProcessPriorityLevel.High,
@@ -135,6 +160,7 @@ namespace Veloce.GameDetection
                     Name = "League of Legends",
                     ProcessName = "League of Legends",
                     ExecutablePath = @"C:\Riot Games\League of Legends\Game\League of Legends.exe",
+                    InstallationDirectory = @"C:\Riot Games\League of Legends",
                     Launcher = "Riot",
                     DiscoverySource = "AutoDiscovered",
                     Priority = ProcessPriorityLevel.High,
@@ -145,6 +171,7 @@ namespace Veloce.GameDetection
                     Name = "MapleStory",
                     ProcessName = "MapleStory",
                     ExecutablePath = @"C:\Nexon\Maple\MapleStory.exe",
+                    InstallationDirectory = @"C:\Nexon\Maple",
                     Launcher = "Nexon",
                     DiscoverySource = "AutoDiscovered",
                     Priority = ProcessPriorityLevel.High,
@@ -162,6 +189,12 @@ namespace Veloce.GameDetection
             }
         }
 
+        private static string NormalizePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            try { return Path.GetFullPath(path); } catch { return path; }
+        }
+
         private void SaveProfiles()
         {
             try
@@ -173,8 +206,9 @@ namespace Veloce.GameDetection
 
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(_profiles, options);
-                File.WriteAllText(StoragePath, json);
-                Logger.Info($"Saved {_profiles.Count} game profiles to disk", "GameDetection");
+                string tempPath = StoragePath + ".tmp";
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, StoragePath, true);
             }
             catch (Exception ex)
             {

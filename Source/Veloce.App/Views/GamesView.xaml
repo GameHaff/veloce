@@ -17,7 +17,11 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Games_ScanBtn], Mode=OneWay, FallbackValue='SCAN GAMES'}" 
-                        Command="{Binding ScanGamesCommand}" Height="34" Padding="14,0" Margin="0,0,8,0" />
+                        Command="{Binding ScanGamesCommand}" Height="34" Padding="14,0" Margin="0,0,8,0"
+                        Visibility="{Binding IsGameScanning, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Games_CancelScanBtn], Mode=OneWay, FallbackValue='CANCEL'}" 
+                        Command="{Binding CancelScanGamesCommand}" Height="34" Padding="14,0" Margin="0,0,8,0"
+                        Visibility="{Binding IsGameScanning, Converter={StaticResource BoolToVis}}" />
                 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Games_AddGame], Mode=OneWay, FallbackValue='+ ADD GAME'}" 
                         Command="{Binding AddGameCommand}" Height="34" Padding="14,0" />
             </StackPanel>

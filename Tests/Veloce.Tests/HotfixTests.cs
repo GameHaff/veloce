@@ -39,11 +39,6 @@ namespace Veloce.Tests
             // Navigate up to solution directory
             string solDir = Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\.."));
             string fullPath = Path.Combine(solDir, "Source", "Veloce.App", relativePath);
-            if (!File.Exists(fullPath))
-            {
-                // Fallback direct path
-                fullPath = Path.Combine(@"C:\Users\PC\Desktop\벨로체\Source\Veloce.App", relativePath);
-            }
 
             var keys = new HashSet<string>();
             string content = File.ReadAllText(fullPath);
@@ -121,10 +116,6 @@ namespace Veloce.Tests
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string solDir = Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\.."));
             string viewsDir = Path.Combine(solDir, "Source", "Veloce.App", "Views");
-            if (!Directory.Exists(viewsDir))
-            {
-                viewsDir = @"C:\Users\PC\Desktop\벨로체\Source\Veloce.App\Views";
-            }
 
             var missing = new List<string>();
             foreach (var file in Directory.GetFiles(viewsDir, "*.xaml"))
@@ -149,10 +140,6 @@ namespace Veloce.Tests
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string solDir = Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\.."));
             string viewsDir = Path.Combine(solDir, "Source", "Veloce.App", "Views");
-            if (!Directory.Exists(viewsDir))
-            {
-                viewsDir = @"C:\Users\PC\Desktop\벨로체\Source\Veloce.App\Views";
-            }
 
             var hexMatches = new List<string>();
             foreach (var file in Directory.GetFiles(viewsDir, "*.xaml"))

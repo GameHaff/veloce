@@ -5,14 +5,27 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- WinForms is only used for the system tray NotifyIcon. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Veloce.App</RootNamespace>
     <AssemblyName>Veloce</AssemblyName>
-    <Version>1.0.9</Version>
-    <AssemblyVersion>1.0.9.0</AssemblyVersion>
-    <FileVersion>1.0.9.0</FileVersion>
+    <ApplicationIcon>Assets\Veloce.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
     <Product>Veloce Gaming System Utility</Product>
     <Description>High-performance Windows gaming system optimization utility</Description>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Avoid WPF/WinForms type ambiguities (Application, MessageBox, ...). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Veloce.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />

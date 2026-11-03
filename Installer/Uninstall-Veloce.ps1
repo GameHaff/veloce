@@ -1,4 +1,4 @@
-# Veloce Safe Uninstallation Script
+﻿# Veloce Safe Uninstallation Script
 # Removes shortcuts, startup entries, and optionally cleans configuration data
 
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -7,6 +7,7 @@ Write-Host "==========================================================" -Foregro
 Write-Host ""
 
 # 1. Terminate running Veloce instances
+# Tip: use "Restore System" in Veloce first if a boost is active.
 $proc = Get-Process -Name "Veloce" -ErrorAction SilentlyContinue
 if ($proc) {
     Write-Host "[1/4] Closing running Veloce process..." -ForegroundColor Yellow
@@ -22,11 +23,21 @@ $startMenuShortcut = [System.IO.Path]::Combine([Environment]::GetFolderPath([Env
 if (Test-Path $desktopShortcut) { Remove-Item -Path $desktopShortcut -Force }
 if (Test-Path $startMenuShortcut) { Remove-Item -Path $startMenuShortcut -Force }
 
-# 3. Remove Startup Run Key
+# 3. Remove auto start (Task Scheduler logon task and legacy Run key)
 Write-Host "[3/4] Removing Windows Startup configuration..." -ForegroundColor Yellow
+schtasks.exe /Query /TN "Veloce AutoStart" *> $null
+if ($LASTEXITCODE -eq 0) {
+    schtasks.exe /Delete /F /TN "Veloce AutoStart" | Out-Null
+}
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 if (Get-ItemProperty -Path $runKey -Name "Veloce" -ErrorAction SilentlyContinue) {
     Remove-ItemProperty -Path $runKey -Name "Veloce" -ErrorAction SilentlyContinue
+}
+
+# Remove installed binaries
+$installDir = Join-Path $env:LOCALAPPDATA "Programs\Veloce"
+if (Test-Path $installDir) {
+    Remove-Item -Path $installDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # 4. User Data & Snapshot Preservation Option

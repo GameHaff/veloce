@@ -12,6 +12,17 @@ namespace Veloce.GameDetection.Discovery
     {
         public string LauncherName => "Blizzard";
 
+        // Paths are relative to a "Program Files (x86)" (default) or drive root (custom installs).
+        private static readonly (string Name, string RelativeExe)[] KnownGames =
+        {
+            ("Overwatch 2", @"Overwatch\_retail_\Overwatch.exe"),
+            ("Diablo IV", @"Diablo IV\Diablo IV.exe"),
+            ("World of Warcraft", @"World of Warcraft\_retail_\Wow.exe"),
+            ("StarCraft II", @"StarCraft II\Support64\SC2_x64.exe"),
+            ("Hearthstone", @"Hearthstone\Hearthstone.exe"),
+            ("Call of Duty", @"Call of Duty\_retail_\cod.exe")
+        };
+
         public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default)
         {
             return Task.Run(() =>
@@ -19,33 +30,26 @@ namespace Veloce.GameDetection.Discovery
                 var list = new List<GameProfile>();
                 try
                 {
-                    var knownGames = new[]
+                    var roots = new List<string>();
+                    foreach (var drive in ScannerUtils.FixedDriveRoots())
                     {
-                        (Name: "Overwatch 2", Exe: @"C:\Program Files (x86)\Overwatch\_retail_\Overwatch.exe"),
-                        (Name: "Diablo IV", Exe: @"C:\Program Files (x86)\Diablo IV\Diablo IV.exe"),
-                        (Name: "World of Warcraft", Exe: @"C:\Program Files (x86)\World of Warcraft\_retail_\Wow.exe"),
-                        (Name: "StarCraft II", Exe: @"C:\Program Files (x86)\StarCraft II\Support64\SC2_x64.exe"),
-                        (Name: "Hearthstone", Exe: @"C:\Program Files (x86)\Hearthstone\Hearthstone.exe")
-                    };
+                        roots.Add(Path.Combine(drive, "Program Files (x86)"));
+                        roots.Add(Path.Combine(drive, "Program Files"));
+                        roots.Add(drive);
+                    }
 
-                    foreach (var (name, exe) in knownGames)
+                    foreach (var (name, relativeExe) in KnownGames)
                     {
                         if (ct.IsCancellationRequested) break;
-                        if (File.Exists(exe))
+                        foreach (var root in roots)
                         {
-                            list.Add(new GameProfile
+                            string exe = Path.Combine(root, relativeExe);
+                            if (File.Exists(exe))
                             {
-                                Name = name,
-                                ExecutablePath = exe,
-                                ProcessName = Path.GetFileNameWithoutExtension(exe),
-                                Launcher = "Blizzard",
-                                DiscoverySource = "AutoDiscovered",
-                                InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
-                                AutoBoost = true,
-                                AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
-                                ProfileType = PerformanceProfileType.Gaming
-                            });
+                                string installDir = Path.Combine(root, relativeExe.Split('\\')[0]);
+                                list.Add(ScannerUtils.CreateProfile(name, exe, "Blizzard", installDir));
+                                break;
+                            }
                         }
                     }
                 }

@@ -5,8 +5,9 @@ namespace Veloce.Native
 {
     public static class NativeMethods
     {
+        public const uint ERROR_ACCESS_DENIED = 5;
+
         #region Kernel32
-        public const uint PROCESS_QUERY_INFORMATION = 0x0400;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         public const uint PROCESS_SET_INFORMATION = 0x0200;
 
@@ -14,7 +15,6 @@ namespace Veloce.Native
         public const uint BELOW_NORMAL_PRIORITY_CLASS = 0x00004000;
         public const uint ABOVE_NORMAL_PRIORITY_CLASS = 0x00008000;
         public const uint HIGH_PRIORITY_CLASS = 0x00000080;
-        public const uint REALTIME_PRIORITY_CLASS = 0x00000100;
         public const uint IDLE_PRIORITY_CLASS = 0x00000040;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
@@ -52,9 +52,6 @@ namespace Veloce.Native
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr handle);
 
-        [DllImport("psapi.dll", SetLastError = true)]
-        public static extern bool EmptyWorkingSet(IntPtr hProcess);
-
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetSystemTimes(out long lpIdleTime, out long lpKernelTime, out long lpUserTime);
 
@@ -82,12 +79,6 @@ namespace Veloce.Native
         [DllImport("powrprof.dll")]
         public static extern uint PowerWriteACValueIndex(IntPtr RootPowerKey, ref Guid SchemeGuid, ref Guid SubGroupOfPowerSettingsGuid, ref Guid PowerSettingGuid, uint AcValueIndex);
 
-        [DllImport("powrprof.dll")]
-        public static extern uint PowerEnumerate(IntPtr RootPowerKey, IntPtr SchemeGuid, IntPtr SubGroupOfPowerSettingGuid, uint AccessFlags, uint Index, IntPtr Buffer, ref uint BufferSize);
-
-        [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
-        public static extern uint PowerReadFriendlyName(IntPtr RootPowerKey, ref Guid SchemeGuid, IntPtr SubGroupOfPowerSettingsGuid, IntPtr PowerSettingGuid, IntPtr Buffer, ref uint BufferSize);
-
         [DllImport("kernel32.dll")]
         public static extern IntPtr LocalFree(IntPtr hMem);
         #endregion
@@ -97,22 +88,28 @@ namespace Veloce.Native
         public const uint SHERB_NOPROGRESSUI = 0x00000002;
         public const uint SHERB_NOSOUND = 0x00000004;
 
+        /// <summary>Returned by SHEmptyRecycleBin when the bin is already empty.</summary>
+        public const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
+
+        [StructLayout(LayoutKind.Sequential, Pack = 0)]
+        public struct SHQUERYRBINFO
+        {
+            public int cbSize;
+            public long i64Size;
+            public long i64NumItems;
+        }
+
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern int SHEmptyRecycleBin(IntPtr hwnd, string? pszRootPath, uint dwFlags);
-        #endregion
 
-        #region User32
-        [DllImport("user32.dll")]
-        public static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-        public const int SW_RESTORE = 9;
-        public const int SW_SHOW = 5;
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        public static extern int SHQueryRecycleBin(string? pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
         #endregion
 
         #region Ntdll
+        /// <summary>NTSTATUS returned when revoking a timer request this process never made.</summary>
+        public const int STATUS_TIMER_RESOLUTION_NOT_SET = unchecked((int)0xC0000245);
+
         [DllImport("ntdll.dll", SetLastError = true)]
         public static extern int NtQueryTimerResolution(out uint MinimumResolution, out uint MaximumResolution, out uint CurrentResolution);
 

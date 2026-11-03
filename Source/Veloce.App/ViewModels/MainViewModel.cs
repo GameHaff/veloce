@@ -1,5 +1,3 @@
-using Veloce.Core.Metadata;
-using Veloce.App.Preload;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -8,17 +6,18 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using Microsoft.Win32;
+using Veloce.App.Preload;
 using Veloce.Cleaner;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
+using Veloce.Core.Metadata;
 using Veloce.Core.Models;
 using Veloce.Core.Recovery;
 using Veloce.Core.Snapshot;
@@ -35,13 +34,15 @@ namespace Veloce.App.ViewModels
     public class ViewModelBase : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             try
             {
-                if (Application.Current?.Dispatcher != null && !Application.Current.Dispatcher.CheckAccess())
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
                 {
-                    Application.Current.Dispatcher.BeginInvoke(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
+                    dispatcher.BeginInvoke(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
                 }
                 else
                 {
@@ -59,17 +60,18 @@ namespace Veloce.App.ViewModels
             return true;
         }
 
-        protected void RunOnUI(Action action)
+        protected static void RunOnUI(Action action)
         {
             try
             {
-                if (Application.Current?.Dispatcher == null || Application.Current.Dispatcher.CheckAccess())
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.CheckAccess())
                 {
                     action();
                 }
                 else
                 {
-                    Application.Current.Dispatcher.Invoke(action);
+                    dispatcher.Invoke(action);
                 }
             }
             catch (Exception ex)
@@ -129,9 +131,15 @@ namespace Veloce.App.ViewModels
 
     public class MainViewModel : ViewModelBase
     {
+        private const int MaxLogLines = 300;
+        private const string GlobalBoostName = "Global Gaming";
+
         public LocalizationManager Loc => LocalizationManager.Instance;
 
-        private readonly VeloceStateMachine _stateMachine;
+        private readonly VeloceStateMachine _stateMachine = new();
+        // Serializes boost/restore so overlapping triggers (auto + manual + tray) cannot interleave snapshots.
+        private readonly SemaphoreSlim _operationLock = new(1, 1);
+
         private HardwareMonitorEngine? _hardwareEngine;
         private GameProfileRepository? _gameRepo;
         private GameDetectionEngine? _gameDetectionEngine;
@@ -139,32 +147,30 @@ namespace Veloce.App.ViewModels
         private SnapshotEngine? _snapshotEngine;
         private CrashRecoveryEngine? _recoveryEngine;
         private BoostEngine? _boostEngine;
-        public DebloatViewModel DebloatVM { get; } = new DebloatViewModel();
-        public CleanerViewModel CleanerVM { get; } = new CleanerViewModel();
         private ServiceManager? _serviceManager;
         private SecurityScanner? _securityScanner;
         private StartupManager? _startupManager;
+
+        public DebloatViewModel DebloatVM { get; } = new DebloatViewModel();
+        public CleanerViewModel CleanerVM { get; } = new CleanerViewModel();
 
         private readonly object _gamesLock = new();
         private readonly object _filteredGamesLock = new();
         private readonly object _snapshotsLock = new();
         private readonly object _logsLock = new();
         private readonly object _optimizersLock = new();
-        private readonly object _debloatLock = new();
         private readonly object _servicesLock = new();
         private readonly object _securityLock = new();
         private readonly object _startupLock = new();
-        private readonly object _cleanerLock = new();
         private readonly object _boostResultsLock = new();
 
         private CancellationTokenSource? _discoveryCts;
         private string _currentView = "Dashboard";
         private OptimizationState _currentState = OptimizationState.Idle;
-        private string _statusDisplay = "SYSTEM READY";
+        private string _statusDisplay = "";
         private string _activeGameName = "";
         private string _currentPowerPlan = "Balanced";
-        private bool _isFirstRun = false;
-        private string _hardwareSummary = "Scanning hardware...";
+        private string _hardwareSummary = "";
 
         private double _cpuUsage;
         private double _ramUsage;
@@ -177,16 +183,10 @@ namespace Veloce.App.ViewModels
         private bool _isBusy;
         private string _busyMessage = "";
 
-        // Game Discovery & Filter
         private bool _isGameScanning;
         private string _discoveryStatusText = "";
         private string _currentGameFilter = "All";
         private string _gameSearchQuery = "";
-
-        private CleanerStage _cleanerStage = CleanerStage.ReadyToScan;
-        private string _cleanableBytesFormatted = "0 MB";
-        private string _freedBytesFormatted = "0 MB";
-        private long _cleanableBytes;
 
         private bool _hasErrorMessage;
         private string _errorTitle = "";
@@ -194,84 +194,80 @@ namespace Veloce.App.ViewModels
         private string _errorDetails = "";
         private bool _settingsSavedNoticeVisible;
 
+        private ItemExplanation? _selectedDrawerItem;
+        private bool _isDrawerOpen;
+
+        private string _servicesSearchQuery = "";
+        private string _servicesFilter = "All";
+        private string _startupSearchQuery = "";
+        private string _startupFilter = "All";
+        private string _selectedTheme;
+
+        /// <summary>Raised for tray balloon notifications: (title, message, isWarning).</summary>
+        public event Action<string, string, bool>? NotificationRequested;
+
         public ObservableCollection<GameProfile> Games { get; } = new();
         public ObservableCollection<GameProfile> FilteredGames { get; } = new();
         public ObservableCollection<SnapshotRecord> Snapshots { get; } = new();
         public ObservableCollection<string> RecentLogs { get; } = new();
         public ObservableCollection<IOptimizer> Optimizers { get; } = new();
-        public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
-        public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
-        public string DebloatSearchResultText => DebloatVM.DebloatSearchResultText;
-
         public ObservableCollection<WindowsServiceItem> Services { get; } = new();
+        public ObservableCollection<WindowsServiceItem> FilteredServices { get; } = new();
         public ObservableCollection<DetectedSecurityModule> SecurityModules { get; } = new();
         public ObservableCollection<StartupItem> StartupItems { get; } = new();
-        public ObservableCollection<CleanerCategoryResult> CleanerResults => CleanerVM.CleanerResults;
+        public ObservableCollection<StartupItem> FilteredStartupItems { get; } = new();
         public ObservableCollection<OptimizationResult> LastBoostResults { get; } = new();
 
-        private ItemExplanation? _selectedDrawerItem;
-        private bool _isDrawerOpen;
+        public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
+        public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
+        public ObservableCollection<CleanerCategoryResult> CleanerResults => CleanerVM.CleanerResults;
+        public ObservableCollection<string> AvailableThemes { get; } = new() { "Dark", "Light", "System" };
 
-        private string _debloatSearchQuery = "";
-        private string _debloatFilter = "All";
-        private string _servicesSearchQuery = "";
-        private string _servicesFilter = "All";
-        private string _startupSearchQuery = "";
-        private string _startupFilter = "All";
-
-                public ObservableCollection<WindowsServiceItem> FilteredServices { get; } = new();
-        public ObservableCollection<StartupItem> FilteredStartupItems { get; } = new();
-        public ObservableCollection<DetectedSecurityModule> FilteredSecurityModules { get; } = new();
+        // ---------------- Simple bindable properties ----------------
 
         public ItemExplanation? SelectedDrawerItem { get => _selectedDrawerItem; set => SetProperty(ref _selectedDrawerItem, value); }
         public bool IsDrawerOpen { get => _isDrawerOpen; set => SetProperty(ref _isDrawerOpen, value); }
 
         public string DebloatSearchQuery { get => DebloatVM.DebloatSearchQuery; set => DebloatVM.DebloatSearchQuery = value; }
-        public string DebloatFilter { get => ""; set { } }
+        public string DebloatSearchResultText => DebloatVM.DebloatSearchResultText;
 
-        public string ServicesSearchQuery 
-        { 
-            get => _servicesSearchQuery; 
-            set { if (SetProperty(ref _servicesSearchQuery, value)) ApplyServicesFilters(); } 
-        }
-        public string ServicesFilter 
-        { 
-            get => _servicesFilter; 
-            set { if (SetProperty(ref _servicesFilter, value)) ApplyServicesFilters(); } 
+        public string ServicesSearchQuery
+        {
+            get => _servicesSearchQuery;
+            set { if (SetProperty(ref _servicesSearchQuery, value)) ApplyServicesFilters(); }
         }
 
-        public string StartupSearchQuery 
-        { 
-            get => _startupSearchQuery; 
-            set { if (SetProperty(ref _startupSearchQuery, value)) ApplyStartupFilters(); } 
-        }
-        public string StartupFilter 
-        { 
-            get => _startupFilter; 
-            set { if (SetProperty(ref _startupFilter, value)) ApplyStartupFilters(); } 
+        public string ServicesFilter
+        {
+            get => _servicesFilter;
+            set { if (SetProperty(ref _servicesFilter, value)) ApplyServicesFilters(); }
         }
 
-        public ICommand OpenDrawerCommand { get; }
-        public ICommand CloseDrawerCommand { get; }
-        public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
-        public ICommand DeselectAllCleanerCommand => CleanerVM.DeselectAllCleanerCommand;
-        public ICommand ToggleCleanerItemCommand => CleanerVM.ToggleCleanerItemCommand;
-        public ICommand SetDebloatFilterCommand => DebloatVM.SetDebloatFilterCommand;
-        public ICommand SetServicesFilterCommand { get; }
-        public ICommand SetStartupFilterCommand { get; }
-
-
-        public string CurrentView 
-        { 
-            get => _currentView; 
-            set 
-            { 
-                if (SetProperty(ref _currentView, value)) 
-                { 
-                    OnPropertyChanged(nameof(CurrentViewTitle)); 
-                } 
-            } 
+        public string StartupSearchQuery
+        {
+            get => _startupSearchQuery;
+            set { if (SetProperty(ref _startupSearchQuery, value)) ApplyStartupFilters(); }
         }
+
+        public string StartupFilter
+        {
+            get => _startupFilter;
+            set { if (SetProperty(ref _startupFilter, value)) ApplyStartupFilters(); }
+        }
+
+        public string CurrentView
+        {
+            get => _currentView;
+            set
+            {
+                if (SetProperty(ref _currentView, value))
+                {
+                    OnPropertyChanged(nameof(CurrentViewTitle));
+                    IsDrawerOpen = false;
+                }
+            }
+        }
+
         public string CurrentViewTitle => CurrentView switch
         {
             "Dashboard" => Loc["Nav_Dashboard"],
@@ -288,27 +284,33 @@ namespace Veloce.App.ViewModels
             "Settings" => Loc["Nav_Settings"],
             _ => CurrentView
         };
+
         public string CurrentPowerPlanDisplay
         {
             get
             {
-                if (Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (CurrentPowerPlan.Contains("High", StringComparison.OrdinalIgnoreCase) || CurrentPowerPlan.Contains("고성능")) return Loc["PowerPlan_High"];
-                    if (CurrentPowerPlan.Contains("Balanced", StringComparison.OrdinalIgnoreCase) || CurrentPowerPlan.Contains("균형")) return Loc["PowerPlan_Balanced"];
-                    if (CurrentPowerPlan.Contains("Saver", StringComparison.OrdinalIgnoreCase) || CurrentPowerPlan.Contains("절전")) return Loc["PowerPlan_PowerSaver"];
-                    if (CurrentPowerPlan.Contains("Ultimate", StringComparison.OrdinalIgnoreCase) || CurrentPowerPlan.Contains("최고")) return Loc["PowerPlan_Ultimate"];
-                }
-                return CurrentPowerPlan;
+                string plan = CurrentPowerPlan;
+                if (plan.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)) return Loc["PowerPlan_Ultimate"];
+                if (plan.Contains("High", StringComparison.OrdinalIgnoreCase)) return Loc["PowerPlan_High"];
+                if (plan.Contains("Balanced", StringComparison.OrdinalIgnoreCase)) return Loc["PowerPlan_Balanced"];
+                if (plan.Contains("Saver", StringComparison.OrdinalIgnoreCase)) return Loc["PowerPlan_PowerSaver"];
+                return plan;
             }
         }
-        public string GamePriorityDisplay => Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? Loc["Priority_High"] : "High";
-        public string ProfileDisplay => Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? Loc["Profile_Gaming"] : "Gaming";
+
+        public string GamePriorityDisplay => Loc["Priority_High"];
+        public string ProfileDisplay => Loc["Profile_Gaming"];
+
         public OptimizationState CurrentState { get => _currentState; set => SetProperty(ref _currentState, value); }
         public string StatusDisplay { get => _statusDisplay; set => SetProperty(ref _statusDisplay, value); }
         public string ActiveGameName { get => _activeGameName; set => SetProperty(ref _activeGameName, value); }
-        public string CurrentPowerPlan { get => _currentPowerPlan; set => SetProperty(ref _currentPowerPlan, value); }
-        public bool IsFirstRun { get => _isFirstRun; set => SetProperty(ref _isFirstRun, value); }
+
+        public string CurrentPowerPlan
+        {
+            get => _currentPowerPlan;
+            set { if (SetProperty(ref _currentPowerPlan, value)) OnPropertyChanged(nameof(CurrentPowerPlanDisplay)); }
+        }
+
         public string HardwareSummary { get => _hardwareSummary; set => SetProperty(ref _hardwareSummary, value); }
 
         public double CpuUsage { get => _cpuUsage; set => SetProperty(ref _cpuUsage, value); }
@@ -323,18 +325,17 @@ namespace Veloce.App.ViewModels
         public string BusyMessage { get => _busyMessage; set => SetProperty(ref _busyMessage, value); }
 
         public bool IsGameScanning { get => _isGameScanning; set => SetProperty(ref _isGameScanning, value); }
-        public string DiscoveryStatusText { get => _discoveryStatusText; set => SetProperty(ref _discoveryStatusText, value); }
+        public string DiscoveryStatusText
+        {
+            get => string.IsNullOrEmpty(_discoveryStatusText) ? Loc["Games_Subtitle_Default"] : _discoveryStatusText;
+            set => SetProperty(ref _discoveryStatusText, value);
+        }
         public string CurrentGameFilter { get => _currentGameFilter; set => SetProperty(ref _currentGameFilter, value); }
-        public string GameSearchQuery 
-        { 
-            get => _gameSearchQuery; 
-            set 
-            { 
-                if (SetProperty(ref _gameSearchQuery, value)) 
-                { 
-                    ApplyGameFilters(); 
-                } 
-            } 
+
+        public string GameSearchQuery
+        {
+            get => _gameSearchQuery;
+            set { if (SetProperty(ref _gameSearchQuery, value)) ApplyGameFilters(); }
         }
 
         public CleanerStage CleanerStage => CleanerVM.CleanerStage;
@@ -346,71 +347,13 @@ namespace Veloce.App.ViewModels
         public string ErrorSummary { get => _errorSummary; set => SetProperty(ref _errorSummary, value); }
         public string ErrorDetails { get => _errorDetails; set => SetProperty(ref _errorDetails, value); }
         public bool SettingsSavedNoticeVisible { get => _settingsSavedNoticeVisible; set => SetProperty(ref _settingsSavedNoticeVisible, value); }
+
         public bool IsSafeModeActive => App.IsSafeMode;
-        public string VersionDisplay => "v1.0.9";
-        public string DeploymentDisplay => File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll")) ? "Framework Release" : "Standalone Single-File";
+        public string VersionDisplay => App.VersionString;
+        public string DeploymentDisplay => File.Exists(Path.Combine(AppContext.BaseDirectory, "Veloce.dll")) ? "Framework Release" : "Standalone Single-File";
 
         public AppConfig Config => ConfigurationManager.Current;
 
-        public BackgroundPreloadManager Preload => BackgroundPreloadManager.Instance;
-
-        public string DebloatLastUpdated { get => DebloatVM.DebloatLastUpdated; set => DebloatVM.DebloatLastUpdated = value; }
-        public string ServicesLastUpdated => Preload.ServiceCache.LastUpdatedDisplay;
-        public string StartupLastUpdated => Preload.StartupCache.LastUpdatedDisplay;
-        public string SecurityLastUpdated => Preload.SecurityCache.LastUpdatedDisplay;
-        public string CleanerLastUpdated { get => CleanerVM.CleanerLastUpdated; set => CleanerVM.CleanerLastUpdated = value; }
-        public string SnapshotsLastUpdated => Preload.SnapshotCache.LastUpdatedDisplay;
-        public string LogsLastUpdated => Preload.LogCache.LastUpdatedDisplay;
-
-
-        // Navigation & General Commands
-        public ICommand NavigateCommand { get; }
-        public ICommand DismissFirstRunCommand { get; }
-        public ICommand DismissErrorCommand { get; }
-
-        // Core Optimization Commands
-        public ICommand OneClickBoostCommand { get; }
-        public ICommand OneClickCleanCommand { get; }
-        public ICommand OneClickRestoreCommand { get; }
-        public ICommand StartBoostCommand { get; }
-        public ICommand StopRestoreCommand { get; }
-        public ICommand ApplySingleOptimizerCommand { get; }
-        public ICommand RestoreSingleOptimizerCommand { get; }
-
-        // Cleaner Commands
-        public ICommand ScanCleanerCommand => CleanerVM.ScanCleanerCommand;
-        public ICommand ExecuteCleanCommand => CleanerVM.ExecuteCleanCommand;
-
-        // Game Profile & Discovery Commands
-        public ICommand ScanGamesCommand { get; }
-        public ICommand CancelScanGamesCommand { get; }
-        public ICommand FilterGamesCommand { get; }
-        public ICommand AddGameCommand { get; }
-        public ICommand DeleteGameCommand { get; }
-        public ICommand ToggleAutoBoostCommand { get; }
-
-        // Debloat & Services & Startup Commands
-        public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
-        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => await DebloatVM.RemoveDebloatPackageAsync(p));
-        public ICommand RefreshServicesCommand { get; }
-        public ICommand StopServiceCommand { get; }
-        public ICommand StartServiceCommand { get; }
-        public ICommand RefreshSecurityCommand { get; }
-        public ICommand LaunchUninstallerCommand { get; }
-        public ICommand VerifySecurityModuleCommand { get; }
-        public ICommand RefreshStartupCommand { get; }
-        public ICommand ToggleStartupItemCommand { get; }
-
-        // Snapshots & Logs & Settings Commands
-        public ICommand RestoreSnapshotCommand { get; }
-        public ICommand RestoreAllSnapshotsCommand { get; }
-        public ICommand RecoverCrashSessionCommand { get; }
-        public ICommand RefreshLogsCommand { get; }
-        public ICommand ClearLogsCommand { get; }
-        public ICommand ExportLogsCommand { get; }
-        public ICommand SaveSettingsCommand { get; }
-                public ObservableCollection<string> AvailableThemes { get; } = new ObservableCollection<string> { "Dark", "Light", "System" };
-        private string _selectedTheme = "Dark";
         public string SelectedTheme
         {
             get => _selectedTheme;
@@ -420,94 +363,162 @@ namespace Veloce.App.ViewModels
                 {
                     Config.Theme = value;
                     ConfigurationManager.Save(Config);
-                    App.ApplyTheme(_selectedTheme);
+                    App.ApplyTheme(value);
                 }
             }
         }
 
-public ICommand SwitchLanguageCommand { get; }
+        public BackgroundPreloadManager Preload => BackgroundPreloadManager.Instance;
+
+        public string DebloatLastUpdated => DebloatVM.DebloatLastUpdated;
+        public string CleanerLastUpdated => CleanerVM.CleanerLastUpdated;
+        public string ServicesLastUpdated => Preload.ServiceCache.LastUpdatedDisplay;
+        public string StartupLastUpdated => Preload.StartupCache.LastUpdatedDisplay;
+        public string SecurityLastUpdated => Preload.SecurityCache.LastUpdatedDisplay;
+        public string SnapshotsLastUpdated => Preload.SnapshotCache.LastUpdatedDisplay;
+        public string LogsLastUpdated => Preload.LogCache.LastUpdatedDisplay;
+
+        // ---------------- Commands ----------------
+
+        public ICommand NavigateCommand { get; }
+        public ICommand DismissErrorCommand { get; }
+        public ICommand OpenDrawerCommand { get; }
+        public ICommand CloseDrawerCommand { get; }
+
+        public ICommand OneClickBoostCommand { get; }
+        public ICommand OneClickCleanCommand { get; }
+        public ICommand OneClickRestoreCommand { get; }
+        public ICommand StartBoostCommand { get; }
+        public ICommand StopRestoreCommand { get; }
+        public ICommand ApplySingleOptimizerCommand { get; }
+        public ICommand RestoreSingleOptimizerCommand { get; }
+
+        public ICommand ScanCleanerCommand => CleanerVM.ScanCleanerCommand;
+        public ICommand ExecuteCleanCommand => CleanerVM.ExecuteCleanCommand;
+        public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
+        public ICommand DeselectAllCleanerCommand => CleanerVM.DeselectAllCleanerCommand;
+        public ICommand ToggleCleanerItemCommand => CleanerVM.ToggleCleanerItemCommand;
+
+        public ICommand ScanGamesCommand { get; }
+        public ICommand CancelScanGamesCommand { get; }
+        public ICommand FilterGamesCommand { get; }
+        public ICommand AddGameCommand { get; }
+        public ICommand DeleteGameCommand { get; }
+        public ICommand ToggleAutoBoostCommand { get; }
+
+        public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
+        public ICommand SetDebloatFilterCommand => DebloatVM.SetDebloatFilterCommand;
+        public ICommand RemoveDebloatPackageCommand { get; }
+        public ICommand RefreshServicesCommand { get; }
+        public ICommand StopServiceCommand { get; }
+        public ICommand StartServiceCommand { get; }
+        public ICommand SetServicesFilterCommand { get; }
+        public ICommand RefreshSecurityCommand { get; }
+        public ICommand LaunchUninstallerCommand { get; }
+        public ICommand VerifySecurityModuleCommand { get; }
+        public ICommand RefreshStartupCommand { get; }
+        public ICommand ToggleStartupItemCommand { get; }
+        public ICommand SetStartupFilterCommand { get; }
+
+        public ICommand RestoreSnapshotCommand { get; }
+        public ICommand RestoreAllSnapshotsCommand { get; }
+        public ICommand RecoverCrashSessionCommand { get; }
+        public ICommand RefreshLogsCommand { get; }
+        public ICommand ClearLogsCommand { get; }
+        public ICommand ExportLogsCommand { get; }
+        public ICommand OpenLogFolderCommand { get; }
+        public ICommand SaveSettingsCommand { get; }
+        public ICommand SwitchLanguageCommand { get; }
 
         public MainViewModel()
         {
-            // Register Cross-Thread Collection Synchronization
             BindingOperations.EnableCollectionSynchronization(Games, _gamesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredGames, _filteredGamesLock);
             BindingOperations.EnableCollectionSynchronization(Snapshots, _snapshotsLock);
             BindingOperations.EnableCollectionSynchronization(RecentLogs, _logsLock);
             BindingOperations.EnableCollectionSynchronization(Optimizers, _optimizersLock);
-
             BindingOperations.EnableCollectionSynchronization(Services, _servicesLock);
+            BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(SecurityModules, _securityLock);
             BindingOperations.EnableCollectionSynchronization(StartupItems, _startupLock);
-            BindingOperations.EnableCollectionSynchronization(LastBoostResults, _boostResultsLock);
-            
-            BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredStartupItems, _startupLock);
-            BindingOperations.EnableCollectionSynchronization(FilteredSecurityModules, _securityLock);
+            BindingOperations.EnableCollectionSynchronization(LastBoostResults, _boostResultsLock);
+
+            _selectedTheme = AvailableThemes.Contains(Config.Theme) ? Config.Theme : "Dark";
 
             DebloatVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
             CleanerVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
+            DebloatVM.ErrorAction = (title, summary, details) => ShowError(title, summary, details);
+            DebloatVM.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(DebloatViewModel.DebloatLastUpdated)) OnPropertyChanged(nameof(DebloatLastUpdated));
+                if (e.PropertyName == nameof(DebloatViewModel.DebloatSearchResultText)) OnPropertyChanged(nameof(DebloatSearchResultText));
+            };
+            CleanerVM.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CleanerViewModel.CleanerStage)) OnPropertyChanged(nameof(CleanerStage));
+                if (e.PropertyName == nameof(CleanerViewModel.CleanableBytesFormatted)) OnPropertyChanged(nameof(CleanableBytesFormatted));
+                if (e.PropertyName == nameof(CleanerViewModel.FreedBytesFormatted)) OnPropertyChanged(nameof(FreedBytesFormatted));
+                if (e.PropertyName == nameof(CleanerViewModel.CleanerLastUpdated)) OnPropertyChanged(nameof(CleanerLastUpdated));
+            };
 
-            _stateMachine = new VeloceStateMachine();
-
-            // Wire Navigation & General Commands
             NavigateCommand = new RelayCommand(p => CurrentView = p?.ToString() ?? "Dashboard");
-            DismissFirstRunCommand = new RelayCommand(_ => IsFirstRun = false);
             DismissErrorCommand = new RelayCommand(_ => HasErrorMessage = false);
+            OpenDrawerCommand = new RelayCommand(OpenItemDrawer);
+            CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
 
-            // Wire Core Optimization Commands
             OneClickBoostCommand = new RelayCommand(async _ => await ExecuteOneClickBoostAsync());
             OneClickCleanCommand = new RelayCommand(async _ => await ExecuteOneClickCleanAsync());
-            OneClickRestoreCommand = new RelayCommand(async _ => await ExecuteOneClickRestoreAsync());
-
+            OneClickRestoreCommand = new RelayCommand(async _ => await ExecuteRestoreAsync());
             StartBoostCommand = new RelayCommand(async p => await ExecuteBoostForProfileAsync(p as GameProfile));
             StopRestoreCommand = new RelayCommand(async _ => await ExecuteRestoreAsync());
             ApplySingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await ApplySingleOptimizerAsync(opt));
-            RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async o => await RestoreSingleOptimizerAsync(o));
+            RestoreSingleOptimizerCommand = new RelayCommand<IOptimizer>(async opt => await RestoreSingleOptimizerAsync(opt));
 
-            // Wire Game Catalog Commands
             ScanGamesCommand = new RelayCommand(async _ => await ScanGamesAsync());
-            CancelScanGamesCommand = new RelayCommand(_ => CancelGameScan());
+            CancelScanGamesCommand = new RelayCommand(_ => _discoveryCts?.Cancel());
             FilterGamesCommand = new RelayCommand(p => SetGameFilter(p?.ToString() ?? "All"));
             AddGameCommand = new RelayCommand(_ => AddNewGameManually());
-            DeleteGameCommand = new RelayCommand<GameProfile>(p => DeleteGame(p));
-            ToggleAutoBoostCommand = new RelayCommand<GameProfile>(p => ToggleAutoBoost(p));
+            DeleteGameCommand = new RelayCommand<GameProfile>(DeleteGame);
+            ToggleAutoBoostCommand = new RelayCommand<GameProfile>(ToggleAutoBoost);
 
-            // Wire Management Commands
+            RemoveDebloatPackageCommand = new RelayCommand<AppxPackageItem>(async p => { if (p != null) await DebloatVM.RemoveDebloatPackageAsync(p); });
             RefreshServicesCommand = new RelayCommand(async _ => await RefreshServicesAsync());
             StopServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StopServiceAsync(s));
             StartServiceCommand = new RelayCommand<WindowsServiceItem>(async s => await StartServiceAsync(s));
+            SetServicesFilterCommand = new RelayCommand(p => ServicesFilter = p?.ToString() ?? "All");
             RefreshSecurityCommand = new RelayCommand(async _ => await RefreshSecurityAsync());
-            LaunchUninstallerCommand = new RelayCommand<DetectedSecurityModule>(m => LaunchUninstaller(m));
+            LaunchUninstallerCommand = new RelayCommand<DetectedSecurityModule>(LaunchUninstaller);
             VerifySecurityModuleCommand = new RelayCommand<DetectedSecurityModule>(async m => await VerifySecurityModuleAsync(m));
             RefreshStartupCommand = new RelayCommand(async _ => await RefreshStartupAsync());
             ToggleStartupItemCommand = new RelayCommand<StartupItem>(async i => await ToggleStartupItemAsync(i));
+            SetStartupFilterCommand = new RelayCommand(p => StartupFilter = p?.ToString() ?? "All");
 
-            // Wire Snapshots & Settings Commands
             RestoreSnapshotCommand = new RelayCommand<SnapshotRecord>(async s => await RestoreSnapshotAsync(s));
-            RestoreAllSnapshotsCommand = new RelayCommand(async _ => await RestoreAllSnapshotsAsync());
+            RestoreAllSnapshotsCommand = new RelayCommand(async _ => await ExecuteRestoreAsync());
             RecoverCrashSessionCommand = new RelayCommand(async _ => await RecoverCrashSessionAsync());
-
             RefreshLogsCommand = new RelayCommand(_ => RefreshLogs());
             ClearLogsCommand = new RelayCommand(_ => ClearLogs());
             ExportLogsCommand = new RelayCommand(_ => ExportLogs());
-
-            SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
-
-            OpenDrawerCommand = new RelayCommand(p => OpenItemDrawer(p));
-            CloseDrawerCommand = new RelayCommand(_ => IsDrawerOpen = false);
-            SetServicesFilterCommand = new RelayCommand(p => ServicesFilter = p?.ToString() ?? "All");
-            SetStartupFilterCommand = new RelayCommand(p => StartupFilter = p?.ToString() ?? "All");
-
+            OpenLogFolderCommand = new RelayCommand(_ => OpenLogFolder());
+            SaveSettingsCommand = new RelayCommand(async _ => await SaveSettingsAsync());
             SwitchLanguageCommand = new RelayCommand(p => SwitchLanguage(p?.ToString() ?? "ko-KR"));
 
-            // Launch non-blocking background initialization after UI First Paint
+            UpdateStatusDisplay();
+            Logger.LogAdded += OnLogAdded;
+            Loc.LanguageChanged += OnLanguageChanged;
+
+            // Non-blocking background initialization after the first paint
             Task.Run(async () =>
             {
                 await Task.Delay(100);
                 await InitializeAsync();
             });
         }
+
+        // ======================================================================
+        // Initialization & shutdown
+        // ======================================================================
 
         private async Task InitializeAsync()
         {
@@ -521,69 +532,97 @@ public ICommand SwitchLanguageCommand { get; }
                 _snapshotEngine = container.SnapshotEngine;
                 _recoveryEngine = container.RecoveryEngine;
                 _boostEngine = container.BoostEngine;
-_serviceManager = container.ServiceManager;
+                _serviceManager = container.ServiceManager;
                 _securityScanner = container.SecurityScanner;
                 _startupManager = container.StartupManager;
 
                 _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
                 _stateMachine.StateChanged += OnStateChanged;
 
-                if (!App.IsSafeMode && _gameDetectionEngine != null)
+                if (!App.IsSafeMode)
                 {
                     _gameDetectionEngine.GameStarted += (prof, proc) => RunOnUI(() => OnGameStarted(prof, proc));
                     _gameDetectionEngine.GameExited += prof => RunOnUI(() => OnGameExited(prof));
                 }
 
-                Loc.LanguageChanged += () => RunOnUI(() =>
-                {
-                    UpdateStatusDisplay();
-                    OnPropertyChanged(nameof(Loc));
-                });
-
-                // Populate UI collections
                 ReloadGameProfiles();
                 ReloadSnapshots();
                 ReloadOptimizers();
                 RefreshLogs();
 
-                // Check crash recovery
                 if (_recoveryEngine.HasUnfinishedSessions(out var unfinished) && unfinished.Count > 0)
                 {
                     HasUnfinishedSessions = true;
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
 
-                HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
+                HardwareSummary = $"{Environment.ProcessorCount} Threads | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
                 UpdateStatusDisplay();
                 await QueryActivePowerPlanAsync();
 
-                // Wire and trigger background preload of all read-only subsystems
-                Preload.PreloadProgressChanged += (mod, current, total) => RunOnUI(() =>
-                {
-                    OnPreloadModuleCompleted(mod);
-                });
-
+                Preload.PreloadProgressChanged += (mod, _, _) => RunOnUI(() => OnPreloadModuleCompleted(mod));
                 Preload.PreloadCompleted += () => RunOnUI(() =>
                 {
-                    OnPropertyChanged(nameof(DebloatLastUpdated));
                     OnPropertyChanged(nameof(ServicesLastUpdated));
                     OnPropertyChanged(nameof(StartupLastUpdated));
                     OnPropertyChanged(nameof(SecurityLastUpdated));
-                    OnPropertyChanged(nameof(CleanerLastUpdated));
                     OnPropertyChanged(nameof(SnapshotsLastUpdated));
                     OnPropertyChanged(nameof(LogsLastUpdated));
                 });
 
-                _ = Task.Run(async () =>
+                _ = Task.Run(() => Preload.StartPreloadAsync(container));
+
+                // Keep the logon task in sync with the current executable location.
+                if (Config.AutoStartWithWindows && !App.IsSafeMode)
                 {
-                    await Preload.StartPreloadAsync(container);
-                });
+                    string exePath = App.ExecutablePath;
+                    _ = Task.Run(() => AutoStartManager.Apply(true, exePath));
+                }
             }
             catch (Exception ex)
             {
                 Logger.Error($"Subsystem initialization warning: {ex.Message}", "MainViewModel");
             }
         }
+
+        /// <summary>
+        /// Stops background engines and restores every active boost. Must not depend on the UI thread
+        /// (it is also called while Windows is ending the session).
+        /// </summary>
+        public async Task ShutdownAsync()
+        {
+            Logger.LogAdded -= OnLogAdded;
+            try { Preload.Cancel(); } catch { }
+            try { _gameDetectionEngine?.Stop(); } catch { }
+            try { _hardwareEngine?.Stop(); } catch { }
+
+            if (_boostEngine == null || _snapshotEngine == null) return;
+
+            bool lockTaken = await _operationLock.WaitAsync(TimeSpan.FromSeconds(10));
+            try
+            {
+                foreach (var snapshot in _snapshotEngine.GetAllSnapshots().Where(s => s.IsActive && !s.IsRestored))
+                {
+                    Logger.Info($"Restoring active snapshot [{snapshot.Id}] before exit", "MainViewModel");
+                    await _boostEngine.RestoreSnapshotAsync(snapshot);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Restore on exit failed: {ex.Message}", "MainViewModel");
+            }
+            finally
+            {
+                if (lockTaken) _operationLock.Release();
+            }
+
+            try { _gameDetectionEngine?.Dispose(); } catch { }
+            try { _hardwareEngine?.Dispose(); } catch { }
+        }
+
+        // ======================================================================
+        // Telemetry, state & status
+        // ======================================================================
 
         private void OnTelemetryUpdated(HardwareTelemetryData data)
         {
@@ -599,13 +638,30 @@ _serviceManager = container.ServiceManager;
             });
         }
 
-        private void OnStateChanged(OptimizationState oldState, OptimizationState newState, string? detail)
+        private void OnStateChanged(OptimizationState oldState, OptimizationState newState, string description)
         {
             RunOnUI(() =>
             {
                 CurrentState = newState;
-                ActiveGameName = detail ?? "";
+                ActiveGameName = _stateMachine.ActiveGameName;
                 UpdateStatusDisplay();
+            });
+        }
+
+        private void OnLanguageChanged()
+        {
+            RunOnUI(() =>
+            {
+                UpdateStatusDisplay();
+                OnPropertyChanged(nameof(Loc));
+                OnPropertyChanged(nameof(CurrentViewTitle));
+                OnPropertyChanged(nameof(CurrentPowerPlanDisplay));
+                OnPropertyChanged(nameof(GamePriorityDisplay));
+                OnPropertyChanged(nameof(ProfileDisplay));
+                OnPropertyChanged(nameof(DiscoveryStatusText));
+                ApplyServicesFilters();
+                ApplyStartupFilters();
+                ApplyGameFilters();
             });
         }
 
@@ -617,13 +673,14 @@ _serviceManager = container.ServiceManager;
                 return;
             }
 
+            string game = string.IsNullOrEmpty(ActiveGameName) ? "" : $" ({ActiveGameName})";
             StatusDisplay = CurrentState switch
             {
                 OptimizationState.Idle => Loc["State_Idle"],
-                OptimizationState.Detecting => $"{Loc["State_Detecting"]}: {ActiveGameName}",
+                OptimizationState.Detecting => $"{Loc["State_Detecting"]}{game}",
                 OptimizationState.Snapshotting => Loc["State_Snapshotting"],
                 OptimizationState.Boosting => Loc["State_Boosting"],
-                OptimizationState.BoostActive => $"{Loc["State_BoostActive"]} ({ActiveGameName})",
+                OptimizationState.BoostActive => $"{Loc["State_BoostActive"]}{game}",
                 OptimizationState.Restoring => Loc["State_Restoring"],
                 OptimizationState.Restored => Loc["State_Restored"],
                 OptimizationState.Error => Loc["State_Error"],
@@ -632,22 +689,27 @@ _serviceManager = container.ServiceManager;
             };
         }
 
+        // ======================================================================
+        // Boost & restore
+        // ======================================================================
+
         private async void OnGameStarted(GameProfile profile, Process process)
         {
             try
             {
-                if (!Config.EnableAutoBoost || App.IsSafeMode || _boostEngine == null) return;
-                AddLog($"[Auto-Boost] {Loc["Dash_GameDetected"]}: {process.ProcessName} ({profile.Name})");
-                _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
-                _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
-                var summary = await _boostEngine.BoostAsync(profile.Name, process.ProcessName, profile.ProfileType, process);
-                _stateMachine.TransitionTo(OptimizationState.BoostActive, profile.Name);
-                ReloadSnapshots();
+                if (App.IsSafeMode || _boostEngine == null) return;
+                if (!Config.EnableAutoBoost || !profile.AutoBoost || !profile.IsEnabled)
+                {
+                    Logger.Info($"[Auto-Boost] {profile.Name} detected, auto boost disabled for this game or globally.", "MainViewModel");
+                    return;
+                }
+
+                await RunBoostAsync(profile.Name, process.ProcessName, profile.ProfileType, process, isAutomatic: true);
             }
             catch (Exception ex)
             {
                 _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("AUTO BOOST ERROR", Loc["State_Error"], ex.Message);
+                ShowError(Loc["Err_Boost_Title"], Loc["State_Error"], ex.Message);
             }
         }
 
@@ -655,37 +717,45 @@ _serviceManager = container.ServiceManager;
         {
             try
             {
-                if (!Config.EnableAutoRestore || App.IsSafeMode || _boostEngine == null || _snapshotEngine == null) return;
-                AddLog($"[Auto-Restore] {profile.Name} exited. Restoring system state.");
-                _stateMachine.TransitionTo(OptimizationState.Restoring, profile.Name);
-                var activeSnapshot = _snapshotEngine.GetAllSnapshots()
-                    .OrderByDescending(s => s.CreatedAt)
-                    .FirstOrDefault(s => s.IsActive && s.GameName == profile.Name);
-                if (activeSnapshot != null)
+                if (App.IsSafeMode || _boostEngine == null || _snapshotEngine == null) return;
+                if (!Config.EnableAutoRestore || !profile.AutoRestore)
                 {
-                    await _boostEngine.RestoreSnapshotAsync(activeSnapshot);
+                    Logger.Info($"[Auto-Restore] {profile.Name} exited, auto restore disabled. Boost remains active.", "MainViewModel");
+                    return;
                 }
-                _stateMachine.TransitionTo(OptimizationState.Restored, profile.Name);
-                _stateMachine.TransitionTo(OptimizationState.Idle);
-                ReloadSnapshots();
+
+                var snapshots = _snapshotEngine.GetActiveUnrestoredSnapshots()
+                    .Where(s => s.GameName == profile.Name)
+                    .ToList();
+                if (snapshots.Count == 0) return;
+
+                bool ok = await RunRestoreAsync(snapshots, profile.Name);
+                NotificationRequested?.Invoke("Veloce",
+                    ok ? string.Format(Loc["Notify_Restored"], profile.Name) : Loc["Err_Restore_Partial"], !ok);
             }
             catch (Exception ex)
             {
                 _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("AUTO RESTORE ERROR", Loc["State_Error"], ex.Message);
+                ShowError(Loc["Err_Restore_Title"], Loc["State_Error"], ex.Message);
             }
         }
 
         public async Task ExecuteOneClickBoostAsync()
         {
-            var target = Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault();
-            if (target != null)
+            // Prefer the game that is running right now; otherwise apply a global gaming boost.
+            var activeProfile = _gameDetectionEngine?.ActiveGameProfile;
+            if (activeProfile != null)
             {
-                await ExecuteBoostForProfileAsync(target);
+                await ExecuteBoostForProfileAsync(activeProfile);
             }
             else
             {
-                await ExecuteBoostForProfileAsync(new GameProfile { Name = "Global Gaming", ProcessName = "System", ProfileType = PerformanceProfileType.Gaming });
+                await ExecuteBoostForProfileAsync(new GameProfile
+                {
+                    Name = GlobalBoostName,
+                    ProcessName = "System",
+                    ProfileType = Config.DefaultPerformanceProfile
+                });
             }
         }
 
@@ -695,21 +765,75 @@ _serviceManager = container.ServiceManager;
             await CleanerVM.ScanCleanerAsync();
         }
 
-        public async Task ExecuteOneClickRestoreAsync()
-        {
-            await ExecuteRestoreAsync();
-        }
-
         public async Task ExecuteBoostForProfileAsync(GameProfile? profile)
         {
             if (profile == null || _boostEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["State_Boosting"];
-            _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
-            _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
+
+            Process? process = FindRunningProcess(profile);
             try
             {
-                var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType);
+                await RunBoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, process, isAutomatic: false);
+            }
+            finally
+            {
+                // Only dispose processes we looked up ourselves, never the detection engine's tracked one.
+                if (process != null && !ReferenceEquals(process, _gameDetectionEngine?.ActiveGameProcess))
+                {
+                    process.Dispose();
+                }
+            }
+        }
+
+        private Process? FindRunningProcess(GameProfile profile)
+        {
+            var tracked = _gameDetectionEngine?.ActiveGameProcess;
+            if (tracked != null && _gameDetectionEngine?.ActiveGameProfile?.Id == profile.Id)
+            {
+                return tracked;
+            }
+
+            if (string.IsNullOrWhiteSpace(profile.ProcessName) || profile.ProcessName == "System") return null;
+            try
+            {
+                var matches = Process.GetProcessesByName(profile.ProcessName);
+                var first = matches.FirstOrDefault();
+                foreach (var p in matches.Where(p => !ReferenceEquals(p, first))) p.Dispose();
+                return first;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async Task RunBoostAsync(string gameName, string processName, PerformanceProfileType profileType, Process? process, bool isAutomatic)
+        {
+            if (_boostEngine == null) return;
+
+            if (!await _operationLock.WaitAsync(0))
+            {
+                Logger.Warning($"Boost for '{gameName}' ignored: another boost/restore is in progress.", "MainViewModel");
+                return;
+            }
+
+            try
+            {
+                if (CurrentState == OptimizationState.BoostActive)
+                {
+                    Logger.Info($"Boost for '{gameName}' skipped: a boost is already active.", "MainViewModel");
+                    return;
+                }
+
+                IsBusy = !isAutomatic;
+                BusyMessage = Loc["State_Boosting"];
+                if (isAutomatic) _stateMachine.TransitionTo(OptimizationState.Detecting, gameName);
+                _stateMachine.TransitionTo(OptimizationState.Snapshotting, gameName);
+                _stateMachine.TransitionTo(OptimizationState.Boosting, gameName);
+
+                // Optimizers call blocking Win32 APIs / powercfg; keep the UI thread responsive.
+                var engine = _boostEngine;
+                var summary = await Task.Run(() => engine.BoostAsync(gameName, processName, profileType, process));
+
                 RunOnUI(() =>
                 {
                     lock (_boostResultsLock)
@@ -718,87 +842,258 @@ _serviceManager = container.ServiceManager;
                         foreach (var r in summary.Results) LastBoostResults.Add(r);
                     }
                 });
-                _stateMachine.TransitionTo(OptimizationState.BoostActive, profile.Name);
+
+                if (summary.IsSuccessful && !summary.PersistenceFailed)
+                {
+                    _stateMachine.TransitionTo(OptimizationState.BoostActive, gameName);
+                    Logger.Info($"[{(isAutomatic ? "Auto-Boost" : "Manual Boost")}] {gameName}: {summary.AppliedCount} applied, {summary.SkippedCount} skipped", "MainViewModel");
+                    NotificationRequested?.Invoke("Veloce", string.Format(Loc["Notify_BoostApplied"], gameName, summary.AppliedCount), false);
+                }
+                else
+                {
+                    // BoostEngine already rolled back; surface the failure and return to a clean state.
+                    _stateMachine.TransitionTo(OptimizationState.Error, gameName);
+                    string details = string.Join(Environment.NewLine, summary.Results
+                        .Where(r => r.Status == OptimizerStatus.Failed)
+                        .Select(r => $"{r.OptimizerName}: {r.Message}"));
+                    ShowError(Loc["Err_Boost_Title"], string.Format(Loc["Notify_BoostFailed"], gameName), details);
+                    NotificationRequested?.Invoke("Veloce", string.Format(Loc["Notify_BoostFailed"], gameName), true);
+
+                    bool needsRecovery = summary.Snapshot?.RecoveryRequired == true;
+                    HasUnfinishedSessions = needsRecovery;
+                    _stateMachine.TransitionTo(needsRecovery ? OptimizationState.RecoveryRequired : OptimizationState.Idle);
+                }
+
                 ReloadSnapshots();
-                AddLog($"[Manual Boost] Successfully boosted for {profile.Name}");
-            }
-            catch (Exception ex)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("BOOST ERROR", Loc["State_Error"], ex.Message);
+                await QueryActivePowerPlanAsync();
             }
             finally
             {
                 IsBusy = false;
+                _operationLock.Release();
             }
         }
 
         public async Task ExecuteRestoreAsync()
         {
-            if (_boostEngine == null || _snapshotEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["State_Restoring"];
-            _stateMachine.TransitionTo(OptimizationState.Restoring);
+            if (_snapshotEngine == null) return;
+            var snapshots = _snapshotEngine.GetActiveUnrestoredSnapshots();
+            bool ok = await RunRestoreAsync(snapshots, null, showBusy: true);
+            if (!ok)
+            {
+                ShowError(Loc["Err_Restore_Title"], Loc["Err_Restore_Partial"], string.Empty);
+            }
+        }
+
+        public async Task RecoverCrashSessionAsync()
+        {
+            await ExecuteRestoreAsync();
+        }
+
+        public async Task RestoreSnapshotAsync(SnapshotRecord? snapshot)
+        {
+            if (snapshot == null) return;
+            bool ok = await RunRestoreAsync(new List<SnapshotRecord> { snapshot }, null, showBusy: true);
+            if (!ok)
+            {
+                ShowError(Loc["Err_Restore_Title"], Loc["Err_Restore_Partial"], string.Empty);
+            }
+        }
+
+        /// <summary>Restores the given snapshots newest-first. Returns true when everything was restored.</summary>
+        private async Task<bool> RunRestoreAsync(List<SnapshotRecord> snapshots, string? gameName, bool showBusy = false)
+        {
+            if (_boostEngine == null || _snapshotEngine == null) return false;
+
+            await _operationLock.WaitAsync();
             try
             {
-                var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.IsActive).ToList();
-                foreach (var s in snapshots)
+                IsBusy = showBusy;
+                BusyMessage = Loc["State_Restoring"];
+                _stateMachine.TransitionTo(OptimizationState.Restoring, gameName ?? "");
+
+                bool allOk = true;
+                var engine = _boostEngine;
+                foreach (var s in snapshots.OrderByDescending(s => s.CreatedAt))
                 {
-                    await _boostEngine.RestoreSnapshotAsync(s);
+                    allOk &= await Task.Run(() => engine.RestoreSnapshotAsync(s));
                 }
-                _stateMachine.TransitionTo(OptimizationState.Restored);
-                _stateMachine.TransitionTo(OptimizationState.Idle);
+
+                bool stillPending = _snapshotEngine.GetActiveUnrestoredSnapshots().Any();
+                HasUnfinishedSessions = stillPending && !allOk;
+
+                if (allOk && !stillPending)
+                {
+                    _stateMachine.TransitionTo(OptimizationState.Restored);
+                    _stateMachine.TransitionTo(OptimizationState.Idle);
+                }
+                else if (allOk)
+                {
+                    // Other boosts (e.g. a manual global boost) remain active.
+                    _stateMachine.TransitionTo(OptimizationState.Restored);
+                    _stateMachine.TransitionTo(OptimizationState.Idle);
+                    _stateMachine.TransitionTo(OptimizationState.Boosting);
+                    _stateMachine.TransitionTo(OptimizationState.BoostActive);
+                }
+                else
+                {
+                    _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
+                }
+
+                Logger.Info($"[Restore] {snapshots.Count} snapshot(s) processed. Success: {allOk}", "MainViewModel");
                 ReloadSnapshots();
-                AddLog("[Restore] All active system optimizations restored.");
+                await QueryActivePowerPlanAsync();
+                return allOk;
             }
             catch (Exception ex)
             {
                 _stateMachine.TransitionTo(OptimizationState.Error);
-                ShowError("RESTORE ERROR", Loc["State_Error"], ex.Message);
+                Logger.Error($"Restore failed: {ex.Message}", "MainViewModel");
+                return false;
             }
             finally
             {
                 IsBusy = false;
+                _operationLock.Release();
             }
         }
+
+        public async Task ApplySingleOptimizerAsync(IOptimizer? opt)
+        {
+            if (opt == null || _snapshotEngine == null) return;
+
+            await _operationLock.WaitAsync();
+            try
+            {
+                var snapshot = _snapshotEngine.CreateSnapshot($"Manual: {opt.Name}", opt.Id, PerformanceProfileType.Gaming);
+                // Persist before mutating, exactly like the boost pipeline, so a crash stays recoverable.
+                if (!_snapshotEngine.SaveSnapshot(snapshot)) return;
+
+                var res = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming, _gameDetectionEngine?.ActiveGameProcess);
+                if (snapshot.Items.Any(i => i.IsMutated))
+                {
+                    _snapshotEngine.SaveSnapshot(snapshot);
+                }
+                else
+                {
+                    _snapshotEngine.DeleteSnapshot(snapshot.Id);
+                }
+
+                Logger.Info($"[Optimizer] {opt.Name}: {res.StatusDisplay} - {res.Message}", "MainViewModel");
+                if (res.Status == OptimizerStatus.Failed)
+                {
+                    ShowError(opt.Name, res.StatusDisplay, res.Message);
+                }
+                ReloadSnapshots();
+                await QueryActivePowerPlanAsync();
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+        }
+
+        public async Task RestoreSingleOptimizerAsync(IOptimizer? opt)
+        {
+            if (opt == null || _snapshotEngine == null) return;
+
+            await _operationLock.WaitAsync();
+            try
+            {
+                var snapshots = _snapshotEngine.GetActiveUnrestoredSnapshots()
+                    .Where(s => s.Items.Any(i => i.Category == opt.Id && i.IsMutated))
+                    .ToList();
+
+                foreach (var s in snapshots)
+                {
+                    var res = await opt.RestoreAsync(s);
+                    if (res.Status == OptimizerStatus.Failed)
+                    {
+                        ShowError(opt.Name, res.StatusDisplay, res.Message);
+                        continue;
+                    }
+
+                    foreach (var item in s.Items.Where(i => i.Category == opt.Id)) item.IsMutated = false;
+                    if (!s.Items.Any(i => i.IsMutated))
+                    {
+                        s.IsActive = false;
+                        s.IsRestored = true;
+                        s.RecoveryRequired = false;
+                        s.RestoredAt = DateTime.UtcNow;
+                    }
+                    _snapshotEngine.SaveSnapshot(s);
+                }
+
+                Logger.Info($"[Optimizer] {opt.Name} restored ({snapshots.Count} snapshot(s)).", "MainViewModel");
+                ReloadSnapshots();
+                await QueryActivePowerPlanAsync();
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
+        }
+
+        private async Task QueryActivePowerPlanAsync()
+        {
+            try
+            {
+                var opt = _boostEngine?.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault();
+                if (opt != null)
+                {
+                    string plan = await opt.QueryCurrentValueAsync();
+                    RunOnUI(() => CurrentPowerPlan = plan);
+                }
+            }
+            catch { }
+        }
+
+        // ======================================================================
+        // Game catalog
+        // ======================================================================
 
         public async Task ScanGamesAsync()
         {
             if (IsGameScanning || _discoveryEngine == null || _gameRepo == null) return;
             IsGameScanning = true;
             _discoveryCts = new CancellationTokenSource();
-            DiscoveryStatusText = Loc["Games_ScanBtn"];
+            DiscoveryStatusText = Loc["Common_Scanning"];
 
             try
             {
-                var progress = new Progress<DiscoveryProgress>(report => RunOnUI(() =>
+                var progress = new Progress<DiscoveryProgress>(report =>
                 {
-                    DiscoveryStatusText = $"{report.CurrentLauncher}: {report.TotalDiscoveredSoFar} found";
-                }));
+                    if (!report.IsFinished)
+                    {
+                        DiscoveryStatusText = string.Format(Loc["Games_ScanProgress"], report.CurrentLauncher, report.TotalDiscoveredSoFar);
+                    }
+                });
 
                 var results = await _discoveryEngine.DiscoverAllGamesAsync(progress, _discoveryCts.Token);
+                if (_discoveryCts.IsCancellationRequested)
+                {
+                    DiscoveryStatusText = Loc["Games_ScanCancelled"];
+                    return;
+                }
+
                 _discoveryEngine.MergeDiscoveredIntoRepository(results, _gameRepo);
                 ReloadGameProfiles();
-                DiscoveryStatusText = $"Scan complete. {results.Count} games verified.";
+                DiscoveryStatusText = string.Format(Loc["Games_ScanComplete"], results.Count);
             }
             catch (OperationCanceledException)
             {
-                DiscoveryStatusText = Loc["Games_CancelScanBtn"];
+                DiscoveryStatusText = Loc["Games_ScanCancelled"];
             }
             catch (Exception ex)
             {
-                DiscoveryStatusText = $"Scan error: {ex.Message}";
+                DiscoveryStatusText = string.Format(Loc["Games_ScanError"], ex.Message);
             }
             finally
             {
                 IsGameScanning = false;
+                _discoveryCts?.Dispose();
                 _discoveryCts = null;
             }
-        }
-
-        public void CancelGameScan()
-        {
-            _discoveryCts?.Cancel();
         }
 
         public void SetGameFilter(string filter)
@@ -814,7 +1109,8 @@ _serviceManager = container.ServiceManager;
                 lock (_filteredGamesLock)
                 {
                     FilteredGames.Clear();
-                    var query = Games.AsEnumerable();
+                    IEnumerable<GameProfile> query;
+                    lock (_gamesLock) query = Games.ToList();
 
                     if (!string.IsNullOrWhiteSpace(GameSearchQuery))
                     {
@@ -830,7 +1126,7 @@ _serviceManager = container.ServiceManager;
                         _ => query
                     };
 
-                    foreach (var g in query) FilteredGames.Add(g);
+                    foreach (var g in query.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)) FilteredGames.Add(g);
                 }
             });
         }
@@ -840,31 +1136,31 @@ _serviceManager = container.ServiceManager;
             if (_gameRepo == null) return;
             var ofd = new OpenFileDialog
             {
-                Filter = "Executable Files (*.exe)|*.exe|All Files (*.*)|*.*",
+                Filter = "Executable Files (*.exe)|*.exe",
                 Title = Loc["Games_AddGame"]
             };
 
-            if (ofd.ShowDialog() == true)
+            if (ofd.ShowDialog() != true) return;
+
+            string path = ofd.FileName;
+            string name = Path.GetFileNameWithoutExtension(path);
+            var profile = new GameProfile
             {
-                string path = ofd.FileName;
-                string name = Path.GetFileNameWithoutExtension(path);
-                var profile = new GameProfile
-                {
-                    Name = name,
-                    ProcessName = name,
-                    ExecutablePath = path,
-                    Launcher = "Manual",
-                    DiscoverySource = "Manual",
-                    InstallationDirectory = Path.GetDirectoryName(path) ?? "",
-                    AutoBoost = true,
-                    AutoRestore = true,
-                    Priority = ProcessPriorityLevel.High,
-                    ProfileType = PerformanceProfileType.Gaming
-                };
-                _gameRepo.AddOrUpdateProfile(profile);
-                ReloadGameProfiles();
-                AddLog($"[Game Catalog] Added game manually: {profile.Name}");
-            }
+                Name = name,
+                ProcessName = name,
+                ExecutablePath = path,
+                Launcher = "Manual",
+                DiscoverySource = "Manual",
+                InstallationDirectory = Path.GetDirectoryName(path) ?? "",
+                AutoBoost = true,
+                AutoRestore = true,
+                IsCustom = true,
+                Priority = ProcessPriorityLevel.High,
+                ProfileType = PerformanceProfileType.Gaming
+            };
+            _gameRepo.AddOrUpdateProfile(profile);
+            ReloadGameProfiles();
+            Logger.Info($"[Game Catalog] Added game manually: {profile.Name}", "MainViewModel");
         }
 
         public void DeleteGame(GameProfile? profile)
@@ -872,7 +1168,7 @@ _serviceManager = container.ServiceManager;
             if (profile == null || _gameRepo == null) return;
             _gameRepo.DeleteProfile(profile.Id);
             ReloadGameProfiles();
-            AddLog($"[Game Catalog] Removed game: {profile.Name}");
+            Logger.Info($"[Game Catalog] Removed game: {profile.Name}", "MainViewModel");
         }
 
         public void ToggleAutoBoost(GameProfile? profile)
@@ -881,11 +1177,28 @@ _serviceManager = container.ServiceManager;
             profile.AutoBoost = !profile.AutoBoost;
             _gameRepo.AddOrUpdateProfile(profile);
             ReloadGameProfiles();
-            AddLog($"[Game Catalog] Auto-boost for {profile.Name}: {(profile.AutoBoost ? "ENABLED" : "DISABLED")}");
+            Logger.Info($"[Game Catalog] Auto-boost for {profile.Name}: {(profile.AutoBoost ? "ENABLED" : "DISABLED")}", "MainViewModel");
         }
 
-        
-        
+        public void ReloadGameProfiles()
+        {
+            if (_gameRepo == null) return;
+            var profiles = _gameRepo.GetAllProfiles();
+            RunOnUI(() =>
+            {
+                lock (_gamesLock)
+                {
+                    Games.Clear();
+                    foreach (var p in profiles) Games.Add(p);
+                }
+                ApplyGameFilters();
+            });
+        }
+
+        // ======================================================================
+        // Detail drawer
+        // ======================================================================
+
         public void OpenItemDrawer(object? item)
         {
             if (item == null) return;
@@ -893,97 +1206,89 @@ _serviceManager = container.ServiceManager;
             try
             {
                 bool isKr = Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
-                if (item is AppxPackageItem pkg)
+                string noDesc = isKr ? "설명이 제공되지 않습니다." : "No description available.";
+                string unknown = isKr ? "알 수 없음" : "Unknown";
+
+                SelectedDrawerItem = item switch
                 {
-                    SelectedDrawerItem = new ItemExplanation
+                    AppxPackageItem pkg => new ItemExplanation
                     {
-                        Identifier = pkg.Name ?? "",
-                        DisplayName = pkg.Name ?? "",
-                        Publisher = pkg.Publisher ?? "",
-                        Category = pkg.Category ?? (isKr ? "Windows 기본 앱" : "Windows Built-in App"),
-                        RoleDescription = string.IsNullOrWhiteSpace(pkg.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : pkg.RoleDescription,
-                        ImpactDescription = string.IsNullOrWhiteSpace(pkg.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : pkg.ImpactDescription,
-                        RecommendationText = pkg.RecommendationText ?? "",
-                        RiskText = pkg.RiskText ?? "",
+                        Identifier = pkg.Name,
+                        DisplayName = pkg.Name,
+                        Publisher = pkg.Publisher,
+                        Category = string.IsNullOrWhiteSpace(pkg.Category) ? (isKr ? "Windows 기본 앱" : "Windows Built-in App") : pkg.Category,
+                        RoleDescription = string.IsNullOrWhiteSpace(pkg.RoleDescription) ? noDesc : pkg.RoleDescription,
+                        ImpactDescription = string.IsNullOrWhiteSpace(pkg.ImpactDescription) ? unknown : pkg.ImpactDescription,
+                        RecommendationText = pkg.RecommendationText,
+                        RiskText = pkg.RiskText,
                         RiskLevel = pkg.RiskLevel,
-                        RecommendationCode = pkg.RecommendationCode ?? "Keep",
+                        RecommendationCode = pkg.RecommendationCode,
                         IsProtected = pkg.IsProtected,
                         SourceInfo = isKr ? "AppX 패키지 메타데이터" : "AppX Package Metadata"
-                    };
-                }
-                else if (item is WindowsServiceItem svc)
-                {
-                    SelectedDrawerItem = new ItemExplanation
+                    },
+                    WindowsServiceItem svc => new ItemExplanation
                     {
-                        Identifier = svc.ServiceName ?? "",
-                        DisplayName = string.IsNullOrWhiteSpace(svc.DisplayName) ? (svc.ServiceName ?? "") : svc.DisplayName,
+                        Identifier = svc.ServiceName,
+                        DisplayName = string.IsNullOrWhiteSpace(svc.DisplayName) ? svc.ServiceName : svc.DisplayName,
                         Publisher = "Microsoft Windows",
                         Category = isKr ? "시스템 서비스" : "System Service",
-                        RoleDescription = string.IsNullOrWhiteSpace(svc.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : svc.RoleDescription,
-                        ImpactDescription = string.IsNullOrWhiteSpace(svc.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : svc.ImpactDescription,
-                        RecommendationText = svc.RecommendationText ?? "",
-                        RiskText = svc.RiskText ?? "",
+                        RoleDescription = string.IsNullOrWhiteSpace(svc.RoleDescription) ? noDesc : svc.RoleDescription,
+                        ImpactDescription = string.IsNullOrWhiteSpace(svc.ImpactDescription) ? unknown : svc.ImpactDescription,
+                        RecommendationText = svc.RecommendationText,
+                        RiskText = svc.RiskText,
                         RiskLevel = svc.IsProtected ? "Protected" : "Low",
-                        RecommendationCode = svc.RecommendationCode ?? "Keep",
+                        RecommendationCode = svc.RecommendationCode,
                         IsProtected = svc.IsProtected,
                         SourceInfo = isKr ? $"시작 유형: {svc.StartTypeDisplay} | 상태: {svc.StatusDisplay}" : $"Start Type: {svc.StartType} | Status: {svc.Status}"
-                    };
-                }
-                else if (item is StartupItem st)
-                {
-                    SelectedDrawerItem = new ItemExplanation
+                    },
+                    StartupItem st => new ItemExplanation
                     {
-                        Identifier = st.Name ?? "",
-                        DisplayName = st.Name ?? "",
-                        Publisher = st.Publisher ?? "",
+                        Identifier = st.Name,
+                        DisplayName = st.Name,
+                        Publisher = st.Publisher,
                         Category = isKr ? "시작 프로그램" : "Startup App",
-                        RoleDescription = string.IsNullOrWhiteSpace(st.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : st.RoleDescription,
-                        ImpactDescription = string.IsNullOrWhiteSpace(st.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : st.ImpactDescription,
-                        RecommendationText = st.RecommendationText ?? "",
-                        RiskText = st.RiskText ?? "",
+                        RoleDescription = string.IsNullOrWhiteSpace(st.RoleDescription) ? noDesc : st.RoleDescription,
+                        ImpactDescription = string.IsNullOrWhiteSpace(st.ImpactDescription) ? unknown : st.ImpactDescription,
+                        RecommendationText = st.RecommendationText,
+                        RiskText = st.RiskText,
                         RiskLevel = st.RiskLevel,
-                        RecommendationCode = st.RecommendationCode ?? "Keep",
+                        RecommendationCode = st.RecommendationCode,
                         IsProtected = st.IsProtected,
-                        SourceInfo = st.LocationDisplay ?? ""
-                    };
-                }
-                else if (item is DetectedSecurityModule sec)
-                {
-                    SelectedDrawerItem = new ItemExplanation
+                        SourceInfo = $"{st.LocationDisplay} | {st.Command}"
+                    },
+                    DetectedSecurityModule sec => new ItemExplanation
                     {
-                        Identifier = sec.Name ?? "",
-                        DisplayName = sec.Name ?? "",
-                        Publisher = sec.Vendor ?? "",
+                        Identifier = sec.Name,
+                        DisplayName = sec.Name,
+                        Publisher = sec.Vendor,
                         Category = isKr ? "보안 & 그리드 모듈" : "Security & Grid Module",
-                        RoleDescription = string.IsNullOrWhiteSpace(sec.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : sec.RoleDescription,
-                        ImpactDescription = string.IsNullOrWhiteSpace(sec.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : sec.ImpactDescription,
-                        RecommendationText = sec.RecommendationText ?? "",
-                        RiskText = sec.RiskText ?? "",
+                        RoleDescription = string.IsNullOrWhiteSpace(sec.RoleDescription) ? noDesc : sec.RoleDescription,
+                        ImpactDescription = string.IsNullOrWhiteSpace(sec.ImpactDescription) ? unknown : sec.ImpactDescription,
+                        RecommendationText = sec.RecommendationText,
+                        RiskText = sec.RiskText,
                         RiskLevel = sec.RiskLevel,
-                        RecommendationCode = sec.RecommendationCode ?? "Remove",
+                        RecommendationCode = sec.RecommendationCode,
                         IsProtected = false,
-                        SourceInfo = sec.DetectedPath ?? ""
-                    };
-                }
-                else if (item is CleanerCategoryResult cln)
-                {
-                    SelectedDrawerItem = new ItemExplanation
+                        SourceInfo = sec.DetectedPath
+                    },
+                    CleanerCategoryResult cln => new ItemExplanation
                     {
-                        Identifier = cln.CategoryName ?? "",
-                        DisplayName = cln.DisplayName ?? "",
+                        Identifier = cln.CategoryName,
+                        DisplayName = cln.DisplayName,
                         Publisher = "Veloce Cleaner",
                         Category = isKr ? "저장공간 정리" : "Disk Cleanup",
-                        RoleDescription = string.IsNullOrWhiteSpace(cln.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : cln.RoleDescription,
-                        ImpactDescription = string.IsNullOrWhiteSpace(cln.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : cln.ImpactDescription,
-                        RecommendationText = cln.Recommendation ?? "",
-                        RiskText = cln.RiskLevel ?? "",
+                        RoleDescription = string.IsNullOrWhiteSpace(cln.RoleDescription) ? noDesc : cln.RoleDescription,
+                        ImpactDescription = string.IsNullOrWhiteSpace(cln.ImpactDescription) ? unknown : cln.ImpactDescription,
+                        RecommendationText = cln.Recommendation,
+                        RiskText = cln.RiskLevel,
                         RiskLevel = cln.RiskLevel,
                         RecommendationCode = "Optional",
                         IsProtected = false,
-                        SourceInfo = cln.SizeDisplay ?? ""
-                    };
-                }
-                
+                        SourceInfo = $"{cln.SizeDisplay} ({cln.FileCount})"
+                    },
+                    _ => null
+                };
+
                 IsDrawerOpen = SelectedDrawerItem != null;
             }
             catch (Exception ex)
@@ -991,32 +1296,17 @@ _serviceManager = container.ServiceManager;
                 Logger.Error($"Failed to open detail drawer: {ex.Message}", "MainViewModel");
                 SelectedDrawerItem = new ItemExplanation
                 {
-                    DisplayName = "?ㅻ쪟",
-                    RoleDescription = "?쒕퉬???뺣낫瑜?遺덈윭?ㅼ? 紐삵뻽?듬땲??",
+                    DisplayName = Loc["Common_Error"],
+                    RoleDescription = Loc["Drawer_Error_Desc"],
                     ImpactDescription = ex.Message
                 };
                 IsDrawerOpen = true;
             }
         }
 
-        
-
-        
-
-        public void RecalculateSelectedCleanerBytes()
-        {
-            lock (_cleanerLock)
-            {
-                _cleanableBytes = CleanerResults.Where(r => r.IsSelected).Sum(r => r.BytesTotal);
-}
-        }
-
-        
-        
-        
-
-
-        
+        // ======================================================================
+        // Services, startup & security
+        // ======================================================================
 
         private void ApplyServicesFilters()
         {
@@ -1024,9 +1314,8 @@ _serviceManager = container.ServiceManager;
             {
                 lock (_servicesLock)
                 {
-                    FilteredServices.Clear();
                     var q = ServicesSearchQuery.Trim();
-                    var list = Services.AsEnumerable();
+                    IEnumerable<WindowsServiceItem> list = Services.ToList();
 
                     if (!string.IsNullOrEmpty(q))
                     {
@@ -1035,11 +1324,16 @@ _serviceManager = container.ServiceManager;
                                                s.RoleDescription.Contains(q, StringComparison.OrdinalIgnoreCase));
                     }
 
-                    if (ServicesFilter == "Running") list = list.Where(s => s.IsRunning);
-                    else if (ServicesFilter == "Stopped") list = list.Where(s => !s.IsRunning);
-                    else if (ServicesFilter == "Protected") list = list.Where(s => s.IsProtected);
-                    else if (ServicesFilter == "Optimizable") list = list.Where(s => s.IsOptimizable);
+                    list = ServicesFilter switch
+                    {
+                        "Running" => list.Where(s => s.IsRunning),
+                        "Stopped" => list.Where(s => !s.IsRunning),
+                        "Protected" => list.Where(s => s.IsProtected),
+                        "Optimizable" => list.Where(s => s.IsOptimizable),
+                        _ => list
+                    };
 
+                    FilteredServices.Clear();
                     foreach (var item in list) FilteredServices.Add(item);
                 }
             });
@@ -1051,9 +1345,8 @@ _serviceManager = container.ServiceManager;
             {
                 lock (_startupLock)
                 {
-                    FilteredStartupItems.Clear();
                     var q = StartupSearchQuery.Trim();
-                    var list = StartupItems.AsEnumerable();
+                    IEnumerable<StartupItem> list = StartupItems.ToList();
 
                     if (!string.IsNullOrEmpty(q))
                     {
@@ -1065,7 +1358,46 @@ _serviceManager = container.ServiceManager;
                     if (StartupFilter == "Enabled") list = list.Where(i => i.IsEnabled);
                     else if (StartupFilter == "Disabled") list = list.Where(i => !i.IsEnabled);
 
+                    FilteredStartupItems.Clear();
                     foreach (var item in list) FilteredStartupItems.Add(item);
+                }
+            });
+        }
+
+        private void SetServices(IEnumerable<WindowsServiceItem> services)
+        {
+            RunOnUI(() =>
+            {
+                lock (_servicesLock)
+                {
+                    Services.Clear();
+                    foreach (var s in services) Services.Add(s);
+                }
+                ApplyServicesFilters();
+            });
+        }
+
+        private void SetStartupItems(IEnumerable<StartupItem> items)
+        {
+            RunOnUI(() =>
+            {
+                lock (_startupLock)
+                {
+                    StartupItems.Clear();
+                    foreach (var i in items) StartupItems.Add(i);
+                }
+                ApplyStartupFilters();
+            });
+        }
+
+        private void SetSecurityModules(IEnumerable<DetectedSecurityModule> modules)
+        {
+            RunOnUI(() =>
+            {
+                lock (_securityLock)
+                {
+                    SecurityModules.Clear();
+                    foreach (var m in modules) SecurityModules.Add(m);
                 }
             });
         }
@@ -1075,66 +1407,26 @@ _serviceManager = container.ServiceManager;
             switch (moduleName)
             {
                 case "Debloat":
-                    if (Preload.DebloatCache.Data != null)
-                    {
-                        lock (_debloatLock)
-                        {
-                            DebloatPackages.Clear();
-                            foreach (var p in Preload.DebloatCache.Data) DebloatPackages.Add(p);
-}
-                        OnPropertyChanged(nameof(DebloatLastUpdated));
-                    }
+                    if (Preload.DebloatCache.Data != null) DebloatVM.LoadPackages(Preload.DebloatCache.Data);
                     break;
 
                 case "Services":
-                    if (Preload.ServiceCache.Data != null)
-                    {
-                        lock (_servicesLock)
-                        {
-                            Services.Clear();
-                            foreach (var s in Preload.ServiceCache.Data) Services.Add(s);
-                        ApplyServicesFilters();
-                        }
-                        OnPropertyChanged(nameof(ServicesLastUpdated));
-                    }
+                    if (Preload.ServiceCache.Data != null) SetServices(Preload.ServiceCache.Data);
+                    OnPropertyChanged(nameof(ServicesLastUpdated));
                     break;
 
                 case "Startup":
-                    if (Preload.StartupCache.Data != null)
-                    {
-                        lock (_startupLock)
-                        {
-                            StartupItems.Clear();
-                            foreach (var i in Preload.StartupCache.Data) StartupItems.Add(i);
-                        ApplyStartupFilters();
-                        }
-                        OnPropertyChanged(nameof(StartupLastUpdated));
-                    }
+                    if (Preload.StartupCache.Data != null) SetStartupItems(Preload.StartupCache.Data);
+                    OnPropertyChanged(nameof(StartupLastUpdated));
                     break;
 
                 case "Security":
-                    if (Preload.SecurityCache.Data != null)
-                    {
-                        lock (_securityLock)
-                        {
-                            SecurityModules.Clear();
-                            foreach (var m in Preload.SecurityCache.Data) SecurityModules.Add(m);
-                        }
-                        OnPropertyChanged(nameof(SecurityLastUpdated));
-                    }
+                    if (Preload.SecurityCache.Data != null) SetSecurityModules(Preload.SecurityCache.Data);
+                    OnPropertyChanged(nameof(SecurityLastUpdated));
                     break;
 
                 case "Cleaner":
-                    if (Preload.CleanerCache.Data != null)
-                    {
-                        lock (_cleanerLock)
-                        {
-                            CleanerResults.Clear();
-                            foreach (var r in Preload.CleanerCache.Data) CleanerResults.Add(r);
-                        }
-                        _cleanableBytes = CleanerResults.Sum(r => r.BytesTotal);
-OnPropertyChanged(nameof(CleanerLastUpdated));
-                    }
+                    if (Preload.CleanerCache.Data != null) CleanerVM.LoadResults(Preload.CleanerCache.Data);
                     break;
 
                 case "Snapshots":
@@ -1143,7 +1435,6 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                     break;
 
                 case "Logs":
-                    RefreshLogs();
                     OnPropertyChanged(nameof(LogsLastUpdated));
                     break;
 
@@ -1153,29 +1444,16 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
             }
         }
 
-        
-
-        
-
-        
-
-        
-
         public async Task RefreshServicesAsync()
         {
             if (_serviceManager == null) return;
             IsBusy = true;
+            BusyMessage = Loc["Common_Scanning"];
             try
             {
-                var list = await _serviceManager.GetAllServicesAsync();
-                RunOnUI(() =>
-                {
-                    lock (_servicesLock)
-                    {
-                        Services.Clear();
-                        foreach (var s in list) Services.Add(s);
-                    }
-                });
+                SetServices(await _serviceManager.GetAllServicesAsync());
+                Preload.ServiceCache.LastUpdated = DateTime.Now;
+                OnPropertyChanged(nameof(ServicesLastUpdated));
             }
             finally { IsBusy = false; }
         }
@@ -1184,51 +1462,42 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         {
             if (service == null || _serviceManager == null) return;
             IsBusy = true;
+            BusyMessage = Loc["Common_Working"];
             try
             {
                 var (success, msg) = await _serviceManager.StopServiceAsync(service);
-                AddLog($"[Service] Stop {service.ServiceName}: {msg}");
-                await RefreshServicesAsync();
-                if (!success)
-                {
-                    ShowError("SERVICE CONTROL", "Cannot stop service", msg);
-                }
+                Logger.Info($"[Service] Stop {service.ServiceName}: {msg}", "MainViewModel");
+                if (!success) ShowError(Loc["Err_Service_Title"], service.DisplayName, msg);
             }
             finally { IsBusy = false; }
+            await RefreshServicesAsync();
         }
 
         public async Task StartServiceAsync(WindowsServiceItem? service)
         {
             if (service == null || _serviceManager == null) return;
             IsBusy = true;
+            BusyMessage = Loc["Common_Working"];
             try
             {
                 var (success, msg) = await _serviceManager.StartServiceAsync(service);
-                AddLog($"[Service] Start {service.ServiceName}: {msg}");
-                await RefreshServicesAsync();
-                if (!success)
-                {
-                    ShowError("SERVICE CONTROL", "Cannot start service", msg);
-                }
+                Logger.Info($"[Service] Start {service.ServiceName}: {msg}", "MainViewModel");
+                if (!success) ShowError(Loc["Err_Service_Title"], service.DisplayName, msg);
             }
             finally { IsBusy = false; }
+            await RefreshServicesAsync();
         }
 
         public async Task RefreshSecurityAsync()
         {
             if (_securityScanner == null) return;
             IsBusy = true;
+            BusyMessage = Loc["Common_Scanning"];
             try
             {
-                var mods = await _securityScanner.ScanModulesAsync();
-                RunOnUI(() =>
-                {
-                    lock (_securityLock)
-                    {
-                        SecurityModules.Clear();
-                        foreach (var m in mods) SecurityModules.Add(m);
-                    }
-                });
+                SetSecurityModules(await _securityScanner.ScanModulesAsync());
+                Preload.SecurityCache.LastUpdated = DateTime.Now;
+                OnPropertyChanged(nameof(SecurityLastUpdated));
             }
             finally { IsBusy = false; }
         }
@@ -1250,17 +1519,12 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         {
             if (_startupManager == null) return;
             IsBusy = true;
+            BusyMessage = Loc["Common_Scanning"];
             try
             {
-                var items = await _startupManager.GetStartupItemsAsync();
-                RunOnUI(() =>
-                {
-                    lock (_startupLock)
-                    {
-                        StartupItems.Clear();
-                        foreach (var i in items) StartupItems.Add(i);
-                    }
-                });
+                SetStartupItems(await _startupManager.GetStartupItemsAsync());
+                Preload.StartupCache.LastUpdated = DateTime.Now;
+                OnPropertyChanged(nameof(StartupLastUpdated));
             }
             finally { IsBusy = false; }
         }
@@ -1268,107 +1532,26 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         public async Task ToggleStartupItemAsync(StartupItem? item)
         {
             if (item == null || _startupManager == null) return;
-            IsBusy = true;
-            try
-            {
-                var (success, msg) = await _startupManager.ToggleStartupItemAsync(item);
-                AddLog($"[Startup] Toggle {item.Name}: {msg}");
-                await RefreshStartupAsync();
-                if (!success)
-                {
-                    ShowError("STARTUP CONTROL", "Cannot modify startup item", msg);
-                }
-            }
-            finally { IsBusy = false; }
+            var (success, msg) = await _startupManager.ToggleStartupItemAsync(item);
+            Logger.Info($"[Startup] Toggle {item.Name}: {msg}", "MainViewModel");
+            if (!success) ShowError(Loc["Err_Startup_Title"], item.Name, msg);
+            await RefreshStartupAsync();
         }
 
-        public async Task ApplySingleOptimizerAsync(IOptimizer? opt)
-        {
-            if (opt == null || _snapshotEngine == null) return;
-            var snapshot = _snapshotEngine.CreateSnapshot("ManualApply", opt.Id, PerformanceProfileType.Gaming);
-            var res = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
-            _snapshotEngine.SaveSnapshot(snapshot);
-            ReloadSnapshots();
-            AddLog($"[Optimizer] {opt.Name} applied: {res.Message}");
-        }
-
-        public async Task RestoreSingleOptimizerAsync(IOptimizer? opt)
-        {
-            if (opt == null || _snapshotEngine == null) return;
-            var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.Items.Any(i => i.Category == opt.Id)).ToList();
-            foreach (var s in snapshots)
-            {
-                await opt.RestoreAsync(s);
-            }
-            AddLog($"[Optimizer] {opt.Name} restored.");
-        }
-
-        public async Task RestoreSnapshotAsync(SnapshotRecord? snapshot)
-        {
-            if (snapshot == null || _boostEngine == null) return;
-            IsBusy = true;
-            try
-            {
-                await _boostEngine.RestoreSnapshotAsync(snapshot);
-                ReloadSnapshots();
-                AddLog($"[Snapshot] Restored snapshot [{snapshot.Id.Substring(0, 8)}]");
-            }
-            finally { IsBusy = false; }
-        }
-
-        public async Task RestoreAllSnapshotsAsync()
-        {
-            await ExecuteRestoreAsync();
-        }
-
-        public async Task RecoverCrashSessionAsync()
-        {
-            if (_boostEngine == null || _snapshotEngine == null) return;
-            IsBusy = true;
-            try
-            {
-                var unrestored = _snapshotEngine.GetActiveUnrestoredSnapshots();
-                foreach (var s in unrestored)
-                {
-                    await _boostEngine.RestoreSnapshotAsync(s);
-                }
-                HasUnfinishedSessions = false;
-                _stateMachine.TransitionTo(OptimizationState.Idle);
-                ReloadSnapshots();
-                AddLog("[Recovery] All unfinished sessions successfully recovered.");
-            }
-            finally { IsBusy = false; }
-        }
-
-        public void ReloadGameProfiles()
-        {
-            if (_gameRepo == null) return;
-            RunOnUI(() =>
-            {
-                lock (_gamesLock)
-                {
-                    Games.Clear();
-                    foreach (var p in _gameRepo.GetAllProfiles())
-                    {
-                        Games.Add(p);
-                    }
-                }
-                ApplyGameFilters();
-            });
-        }
+        // ======================================================================
+        // Snapshots, logs & settings
+        // ======================================================================
 
         public void ReloadSnapshots()
         {
             if (_snapshotEngine == null) return;
+            var snapshots = _snapshotEngine.GetAllSnapshots();
             RunOnUI(() =>
             {
                 lock (_snapshotsLock)
                 {
                     Snapshots.Clear();
-                    foreach (var s in _snapshotEngine.GetAllSnapshots().OrderByDescending(s => s.CreatedAt))
-                    {
-                        Snapshots.Add(s);
-                    }
+                    foreach (var s in snapshots) Snapshots.Add(s);
                 }
             });
         }
@@ -1381,22 +1564,37 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                 lock (_optimizersLock)
                 {
                     Optimizers.Clear();
-                    foreach (var o in _boostEngine.Optimizers)
-                    {
-                        Optimizers.Add(o);
-                    }
+                    foreach (var o in _boostEngine.Optimizers) Optimizers.Add(o);
+                }
+            });
+        }
+
+        private void OnLogAdded(LogEntry entry)
+        {
+            if (entry.Level == LogLevel.Debug) return;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+
+            // BeginInvoke: never block the logging thread on the UI.
+            dispatcher.BeginInvoke(() =>
+            {
+                lock (_logsLock)
+                {
+                    RecentLogs.Insert(0, entry.ToString());
+                    while (RecentLogs.Count > MaxLogLines) RecentLogs.RemoveAt(RecentLogs.Count - 1);
                 }
             });
         }
 
         public void RefreshLogs()
         {
+            var entries = Logger.GetRecentEntries();
             RunOnUI(() =>
             {
                 lock (_logsLock)
                 {
                     RecentLogs.Clear();
-                    foreach (var l in Logger.RecentLogs)
+                    foreach (var l in Enumerable.Reverse(entries).Where(e => e.Level != LogLevel.Debug).Take(MaxLogLines))
                     {
                         RecentLogs.Add(l.ToString());
                     }
@@ -1406,12 +1604,10 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
 
         public void ClearLogs()
         {
+            Logger.ClearRecentEntries();
             RunOnUI(() =>
             {
-                lock (_logsLock)
-                {
-                    RecentLogs.Clear();
-                }
+                lock (_logsLock) RecentLogs.Clear();
             });
         }
 
@@ -1419,23 +1615,49 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         {
             var sfd = new SaveFileDialog
             {
-                Filter = "Text Files (*.txt)|*.txt|Log Files (*.log)|*.log",
+                Filter = "Log Files (*.log)|*.log|Text Files (*.txt)|*.txt",
                 FileName = $"veloce-audit-{DateTime.Now:yyyyMMdd-HHmmss}.log"
             };
-            if (sfd.ShowDialog() == true)
+            if (sfd.ShowDialog() != true) return;
+
+            try
             {
-                lock (_logsLock)
-                {
-                    File.WriteAllLines(sfd.FileName, RecentLogs);
-                }
+                List<string> lines;
+                lock (_logsLock) lines = RecentLogs.Reverse().ToList();
+                File.WriteAllLines(sfd.FileName, lines);
+            }
+            catch (Exception ex)
+            {
+                ShowError(Loc["Common_Error"], Loc["Dialog_OpFailed_Text"], ex.Message);
             }
         }
 
-        public void SaveSettings()
+        private void OpenLogFolder()
         {
-            ConfigurationManager.Save(Config);
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = Logger.GetLogDirectory(), UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"Failed to open log folder: {ex.Message}", "MainViewModel");
+            }
+        }
+
+        public async Task SaveSettingsAsync()
+        {
+            var config = Config;
+            ConfigurationManager.Save(config);
+
+            string exePath = App.ExecutablePath;
+            bool autoStartOk = await Task.Run(() => AutoStartManager.Apply(config.AutoStartWithWindows, exePath));
+            if (!autoStartOk)
+            {
+                ShowError(Loc["Common_Error"], Loc["Settings_AutoStart"], Loc["Dialog_AdminRequired_Text"]);
+            }
+
             SettingsSavedNoticeVisible = true;
-            Task.Run(async () =>
+            _ = Task.Run(async () =>
             {
                 await Task.Delay(3000);
                 RunOnUI(() => SettingsSavedNoticeVisible = false);
@@ -1447,56 +1669,11 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
             Loc.CurrentLanguage = lang;
             Config.Language = lang;
             ConfigurationManager.Save(Config);
-            RunOnUI(() =>
-            {
-                UpdateStatusDisplay();
-                OnPropertyChanged(nameof(CurrentViewTitle));
-                OnPropertyChanged(nameof(StatusDisplay));
-                OnPropertyChanged(nameof(HardwareSummary));
-                OnPropertyChanged(nameof(CleanableBytesFormatted));
-                OnPropertyChanged(nameof(FreedBytesFormatted));
-                OnPropertyChanged(nameof(DiscoveryStatusText));
-                OnPropertyChanged(nameof(ActiveGameName));
-                OnPropertyChanged(nameof(CurrentPowerPlanDisplay));
-                OnPropertyChanged(nameof(GamePriorityDisplay));
-                OnPropertyChanged(nameof(ProfileDisplay));
-                OnPropertyChanged(nameof(VersionDisplay));
-                OnPropertyChanged(nameof(DeploymentDisplay));
-ApplyServicesFilters();
-                ApplyStartupFilters();
-                ApplyGameFilters();
-            });
-        }
-
-        private async Task QueryActivePowerPlanAsync()
-        {
-            try
-            {
-                if (_boostEngine == null) return;
-                var opt = _boostEngine.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault();
-                if (opt != null)
-                {
-                    CurrentPowerPlan = await opt.QueryCurrentValueAsync();
-                }
-            }
-            catch { }
-        }
-
-        private void AddLog(string msg)
-        {
-            Logger.Info(msg, "App");
-            RunOnUI(() =>
-            {
-                lock (_logsLock)
-                {
-                    RecentLogs.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {msg}");
-                    if (RecentLogs.Count > 50) RecentLogs.RemoveAt(RecentLogs.Count - 1);
-                }
-            });
         }
 
         private void ShowError(string title, string summary, string details)
         {
+            Logger.Warning($"{title}: {summary} {details}".Trim(), "MainViewModel");
             RunOnUI(() =>
             {
                 ErrorTitle = title;
@@ -1505,14 +1682,5 @@ ApplyServicesFilters();
                 HasErrorMessage = true;
             });
         }
-
-        private static string FormatBytes(long bytes)
-        {
-            if (bytes < 1024) return $"{bytes} B";
-            if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
-            if (bytes < 1024 * 1024 * 1024) return $"{bytes / (1024.0 * 1024):F1} MB";
-            return $"{bytes / (1024.0 * 1024 * 1024):F2} GB";
-        }
     }
 }
-

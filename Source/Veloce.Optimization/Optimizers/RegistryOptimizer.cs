@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Veloce.Core.Logging;
 using Veloce.Core.Models;
 
 namespace Veloce.Optimization.Optimizers
@@ -42,6 +41,21 @@ namespace Veloce.Optimization.Optimizers
                 using (var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
                 {
                     if (readKey != null) beforeSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
+                }
+
+                if (beforeSysResp == 0)
+                {
+                    return Task.FromResult(new OptimizationResult
+                    {
+                        OptimizerName = Name,
+                        RiskLevel = RiskLevel,
+                        Status = OptimizerStatus.Skipped,
+                        BeforeValue = "0",
+                        TargetValue = "0",
+                        ActualValue = "0",
+                        Message = "SystemResponsiveness is already 0",
+                        Duration = sw.Elapsed
+                    });
                 }
 
                 // 2. Apply
@@ -85,6 +99,18 @@ namespace Veloce.Optimization.Optimizers
                     TargetValue = "0",
                     ActualValue = actualSysResp.ToString(),
                     Message = success ? "SystemResponsiveness set to 0 (Gaming priority)" : "Skipped (Requires Admin rights)",
+                    Duration = sw.Elapsed
+                });
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            {
+                // Not elevated: nothing was written, so skip instead of aborting the boost.
+                return Task.FromResult(new OptimizationResult
+                {
+                    OptimizerName = Name,
+                    RiskLevel = RiskLevel,
+                    Status = OptimizerStatus.Skipped,
+                    Message = "Skipped (Requires Admin rights)",
                     Duration = sw.Elapsed
                 });
             }

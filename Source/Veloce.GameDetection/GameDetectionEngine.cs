@@ -19,11 +19,11 @@ namespace Veloce.GameDetection
         private int _activeProcessId = 0;
         private int _missingHeartbeats = 0;
         private bool _isRunning = false;
+        private int _scanInProgress = 0;
         private const int MissingHeartbeatThreshold = 2;
 
         public GameProfile? ActiveGameProfile => _activeGameProfile;
         public Process? ActiveGameProcess => _activeGameProcess;
-        public bool IsGameRunning => _activeGameProfile != null && _activeGameProcess != null && !_activeGameProcess.HasExited;
         public bool IsMonitoring => _isRunning;
 
         public event Action<GameProfile, Process>? GameStarted;
@@ -54,6 +54,8 @@ namespace Veloce.GameDetection
         private void OnScanTick(object? state)
         {
             if (!_isRunning) return;
+            // System.Threading.Timer callbacks can overlap when a scan takes longer than the interval.
+            if (Interlocked.Exchange(ref _scanInProgress, 1) == 1) return;
 
             try
             {
@@ -71,7 +73,9 @@ namespace Veloce.GameDetection
                     }
                     catch
                     {
-                        isStillRunning = false;
+                        // HasExited can throw for protected processes; fall back to a PID lookup.
+                        isStillRunning = IsProcessAlive(_activeProcessId, _activeGameProfile?.ProcessName);
+                        if (isStillRunning) _missingHeartbeats = 0;
                     }
 
                     if (!isStillRunning)
@@ -94,7 +98,11 @@ namespace Veloce.GameDetection
 
                 // If no active game, scan running processes
                 // Only scan processes that match our known Game Profiles to minimize overhead
-                var knownNames = _profileRepo.GetAllProfiles().Select(p => p.ProcessName.ToLowerInvariant()).ToHashSet();
+                var knownNames = _profileRepo.GetAllProfiles()
+                    .Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.ProcessName))
+                    .Select(p => p.ProcessName.ToLowerInvariant())
+                    .ToHashSet();
+                if (knownNames.Count == 0) return;
                 
                 var processes = Process.GetProcesses();
                 try
@@ -103,24 +111,22 @@ namespace Veloce.GameDetection
                     {
                         try
                         {
-                            if (proc.HasExited) continue;
+                            bool exited;
+                            try { exited = proc.HasExited; } catch { exited = false; }
+                            if (exited) continue;
 
                             string processName = proc.ProcessName;
                             if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
 
                             var profile = _profileRepo.FindByProcessName(processName);
-                            if (profile != null)
+                            if (profile != null && profile.IsEnabled)
                             {
-                                // Verify executable path if possible (prevents fake/spoofed processes)
+                                // Verify the executable location when possible (prevents unrelated processes
+                                // that merely share a name from triggering a boost).
                                 string? exePath = GetProcessExecutablePath(proc);
-                                
-                                // If ExecutablePath is configured, strictly match it
-                                if (!string.IsNullOrEmpty(profile.ExecutablePath))
+                                if (!IsExecutableMatch(profile, exePath))
                                 {
-                                    if (!string.Equals(profile.ExecutablePath, exePath, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
+                                    continue;
                                 }
 
                                 DateTime? startTime = null;
@@ -158,6 +164,55 @@ namespace Veloce.GameDetection
             {
                 Logger.Error($"Game scan error: {ex.Message}", "GameDetection");
             }
+            finally
+            {
+                Interlocked.Exchange(ref _scanInProgress, 0);
+            }
+        }
+
+        /// <summary>
+        /// Decides whether a running executable belongs to the given profile. The path check is only enforced
+        /// when both sides are known: protected/elevated games often deny path queries, and profiles may point
+        /// at a launcher stub whose real game binary lives in a sub folder of the same installation.
+        /// </summary>
+        public static bool IsExecutableMatch(GameProfile profile, string? runningExePath)
+        {
+            if (string.IsNullOrWhiteSpace(runningExePath)) return true;
+            if (string.IsNullOrWhiteSpace(profile.ExecutablePath) || !File.Exists(profile.ExecutablePath)) return true;
+
+            if (string.Equals(NormalizePath(profile.ExecutablePath), NormalizePath(runningExePath), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string runningFull = NormalizePath(runningExePath);
+            foreach (var root in new[] { profile.InstallationDirectory, Path.GetDirectoryName(profile.ExecutablePath) })
+            {
+                if (string.IsNullOrWhiteSpace(root)) continue;
+                string rootFull = NormalizePath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (runningFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsProcessAlive(int pid, string? expectedName)
+        {
+            if (pid <= 0) return false;
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                return expectedName == null || p.ProcessName.Equals(expectedName, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string NormalizePath(string path)
+        {
+            try { return Path.GetFullPath(path); } catch { return path; }
         }
 
         private string? GetProcessExecutablePath(Process process)
