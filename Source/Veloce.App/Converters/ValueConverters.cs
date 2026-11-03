@@ -24,6 +24,20 @@ namespace Veloce.App.Converters
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
     }
 
+    /// <summary>
+    /// Binds a navigation RadioButton's IsChecked to MainViewModel.CurrentView. Checking the button by
+    /// any means (mouse, keyboard, UI Automation "Select") switches the view, and switching the view
+    /// from code checks the matching button.
+    /// </summary>
+    public class ViewKeyToCheckedConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => string.Equals(value as string, parameter as string, StringComparison.Ordinal);
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is true && parameter is string key ? key : Binding.DoNothing;
+    }
+
     public class StringToVisibilityConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

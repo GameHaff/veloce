@@ -389,7 +389,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border Name="NavBorder" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                    <Border Name="NavBorder" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -410,6 +410,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource AccentCyanBrush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                             <Setter TargetName="Indicator" Property="Background" Value="{DynamicResource AccentCyanBrush}" />
+                        </Trigger>
+                        <!-- Keyboard focus indicator (the default focus visual is disabled for this style) -->
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="NavBorder" Property="BorderBrush" Value="{DynamicResource AccentCyanBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
