@@ -51,6 +51,21 @@ namespace Veloce.Management
             "mpssvc", "BrokerInfrastructure", "LSM", "SamSs", "UserManager", "CoreMessagingRegistrar"
         };
 
+        /// <summary>
+        /// Refills the language-dependent description texts of an already scanned service with the
+        /// current UI language. Classification (risk, protection, recommendation code) is untouched.
+        /// </summary>
+        public static void ApplyLocalizedTexts(WindowsServiceItem item)
+        {
+            bool isKr = LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+            var exp = ExplanationMetadataRepository.GetServiceExplanation(item.ServiceName);
+            item.Recommendation = exp.RecommendationText ?? "";
+            item.RoleDescription = string.IsNullOrWhiteSpace(exp.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : exp.RoleDescription;
+            item.ImpactDescription = string.IsNullOrWhiteSpace(exp.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : exp.ImpactDescription;
+            item.RecommendationText = exp.RecommendationText ?? (isKr ? "확인 필요" : "Needs Review");
+            item.RiskText = exp.RiskText ?? (isKr ? "안전" : "Safe");
+        }
+
         public Task<List<WindowsServiceItem>> GetAllServicesAsync()
         {
             return Task.Run(() =>

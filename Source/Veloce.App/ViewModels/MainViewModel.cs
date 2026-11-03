@@ -225,6 +225,7 @@ namespace Veloce.App.ViewModels
 
         // ---------------- Simple bindable properties ----------------
 
+        private object? _drawerSource;
         public ItemExplanation? SelectedDrawerItem { get => _selectedDrawerItem; set => SetProperty(ref _selectedDrawerItem, value); }
         public bool IsDrawerOpen { get => _isDrawerOpen; set => SetProperty(ref _isDrawerOpen, value); }
 
@@ -659,10 +660,40 @@ namespace Veloce.App.ViewModels
                 OnPropertyChanged(nameof(GamePriorityDisplay));
                 OnPropertyChanged(nameof(ProfileDisplay));
                 OnPropertyChanged(nameof(DiscoveryStatusText));
+                RelocalizeScannedItems();
                 ApplyServicesFilters();
                 ApplyStartupFilters();
                 ApplyGameFilters();
+
+                // The drawer holds a snapshot built in the previous language; rebuild it from its source.
+                if (IsDrawerOpen && _drawerSource != null) OpenItemDrawer(_drawerSource);
             });
+        }
+
+        /// <summary>
+        /// Scanned items (services, startup apps, security modules, packages, cleaner results) carry
+        /// their descriptions as plain strings filled in the language active at scan time. Refill them
+        /// in the current language; the filter calls that follow rebuild the visible lists.
+        /// </summary>
+        private void RelocalizeScannedItems()
+        {
+            lock (_servicesLock)
+            {
+                foreach (var s in Services) ServiceManager.ApplyLocalizedTexts(s);
+            }
+            lock (_startupLock)
+            {
+                foreach (var i in StartupItems) StartupManager.ApplyLocalizedTexts(i);
+            }
+            lock (_securityLock)
+            {
+                var modules = SecurityModules.ToList();
+                foreach (var m in modules) SecurityScanner.ApplyLocalizedTexts(m);
+                SecurityModules.Clear();
+                foreach (var m in modules) SecurityModules.Add(m);
+            }
+            DebloatVM.RelocalizeItems();
+            CleanerVM.RelocalizeItems();
         }
 
         private void UpdateStatusDisplay()
@@ -1202,6 +1233,7 @@ namespace Veloce.App.ViewModels
         public void OpenItemDrawer(object? item)
         {
             if (item == null) return;
+            _drawerSource = item;
 
             try
             {

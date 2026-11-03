@@ -48,8 +48,7 @@ namespace Veloce.Management
     {
         private const string RunRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string DisabledRunKey = @"Software\Veloce\DisabledStartup";
-        private static readonly string DisabledFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "DisabledStartup");
+        private static readonly string DisabledFolder = Veloce.Core.AppPaths.DisabledStartupDirectory;
 
         public StartupManager()
         {
@@ -61,6 +60,20 @@ namespace Veloce.Management
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Refills the language-dependent description texts of an already scanned startup item with the
+        /// current UI language. Classification (risk, protection, recommendation code) is untouched.
+        /// </summary>
+        public static void ApplyLocalizedTexts(StartupItem item)
+        {
+            var exp = ExplanationMetadataRepository.GetStartupExplanation(item.Name);
+            item.Publisher = exp.Publisher;
+            item.RoleDescription = exp.RoleDescription;
+            item.ImpactDescription = exp.ImpactDescription;
+            item.RecommendationText = exp.RecommendationText;
+            item.RiskText = exp.RiskText;
         }
 
         public Task<List<StartupItem>> GetStartupItemsAsync()

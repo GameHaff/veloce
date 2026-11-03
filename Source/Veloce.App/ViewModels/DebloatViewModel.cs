@@ -118,6 +118,21 @@ namespace Veloce.App.ViewModels
             });
         }
 
+        /// <summary>
+        /// Re-applies the current UI language to the already scanned packages. Their descriptions are
+        /// plain strings filled at scan time, so without this they stay in the previous language.
+        /// </summary>
+        public void RelocalizeItems()
+        {
+            RunOnUI(() =>
+            {
+                foreach (var p in DebloatPackages) DebloatManager.ApplyLocalizedTexts(p);
+                // Refresh regenerates the item containers, so the rows re-read the updated texts.
+                DebloatItemsView.Refresh();
+                UpdateDebloatSearchResultText();
+            });
+        }
+
         public async Task RefreshDebloatAsync()
         {
             SetBusyAction(true, Loc["Common_Scanning"]);

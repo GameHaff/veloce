@@ -76,6 +76,22 @@ namespace Veloce.App.ViewModels
             });
         }
 
+        /// <summary>
+        /// Re-applies the current UI language to the existing scan results (selection is kept).
+        /// </summary>
+        public void RelocalizeItems()
+        {
+            RunOnUI(() =>
+            {
+                var items = CleanerResults.ToList();
+                foreach (var r in items) CleanerEngine.ApplyLocalizedTexts(r);
+                // The result texts do not raise change notifications; re-adding the same objects
+                // makes the rows re-read them.
+                CleanerResults.Clear();
+                foreach (var r in items) CleanerResults.Add(r);
+            });
+        }
+
         public async Task ScanCleanerAsync()
         {
             SetBusyAction(true, Loc["Common_Scanning"]);

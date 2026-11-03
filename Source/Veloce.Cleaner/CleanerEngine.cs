@@ -30,7 +30,7 @@ namespace Veloce.Cleaner
                 try
                 {
                     var result = await module.ScanAsync();
-                    PopulateMetadata(result);
+                    ApplyLocalizedTexts(result);
                     list.Add(result);
                 }
                 catch (Exception ex)
@@ -76,7 +76,11 @@ namespace Veloce.Cleaner
             return summary;
         }
 
-        private static void PopulateMetadata(CleanerCategoryResult item)
+        /// <summary>
+        /// Fills the language-dependent display texts of a scan result with the current UI language.
+        /// Also used to re-localize existing results when the language changes.
+        /// </summary>
+        public static void ApplyLocalizedTexts(CleanerCategoryResult item)
         {
             var loc = LocalizationManager.Instance;
             bool isKr = loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);

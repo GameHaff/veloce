@@ -150,6 +150,23 @@ namespace Veloce.Management
         }
 
         /// <summary>Turns "CN=Spotify AB, O=..., C=SE" into "Spotify AB".</summary>
+        /// <summary>
+        /// Refills the language-dependent description texts of an already scanned package with the
+        /// current UI language. Classification (recommendation, risk, protection) is untouched.
+        /// </summary>
+        public static void ApplyLocalizedTexts(AppxPackageItem item)
+        {
+            var exp = ExplanationMetadataRepository.GetDebloatExplanation(item.Name);
+            // Unknown packages show their real publisher from the scan; only known entries use metadata.
+            if (exp.RecommendationCode != "NeedsReview") item.Publisher = exp.Publisher;
+            item.Description = exp.RoleDescription;
+            item.Category = exp.Category;
+            item.RoleDescription = exp.RoleDescription;
+            item.ImpactDescription = exp.ImpactDescription;
+            item.RecommendationText = exp.RecommendationText;
+            item.RiskText = exp.RiskText;
+        }
+
         private static string FormatPublisher(string publisher)
         {
             var m = Regex.Match(publisher, @"CN=([^,]+)");

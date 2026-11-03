@@ -58,6 +58,20 @@ namespace Veloce.Management
             ("FGrid Service", "FGrid", "fgridsvc", @"C:\Program Files\FGrid", "unins000.exe", "Grid computing distribution service")
         };
 
+        /// <summary>
+        /// Refills the language-dependent description texts of an already detected module with the
+        /// current UI language. Classification (risk, recommendation code) is untouched.
+        /// </summary>
+        public static void ApplyLocalizedTexts(DetectedSecurityModule module)
+        {
+            var exp = ExplanationMetadataRepository.GetSecurityExplanation(module.Name);
+            module.Description = exp.RoleDescription;
+            module.RoleDescription = exp.RoleDescription;
+            module.ImpactDescription = exp.ImpactDescription;
+            module.RecommendationText = exp.RecommendationText;
+            module.RiskText = exp.RiskText;
+        }
+
         public Task<List<DetectedSecurityModule>> ScanModulesAsync()
         {
             return Task.Run(() =>
