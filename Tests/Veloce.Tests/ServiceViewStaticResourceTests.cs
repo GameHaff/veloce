@@ -24,7 +24,7 @@ namespace Veloce.Tests
         [Fact]
         public void OpenItemDrawer_WithServiceItem_PopulatesCorrectly()
         {
-            var vm = new MainViewModel();
+            var vm = WpfTestHost.CreateSafeMainViewModel();
             var service = new WindowsServiceItem
             {
                 ServiceName = "WSearch",
@@ -46,7 +46,7 @@ namespace Veloce.Tests
         [Fact]
         public void OpenItemDrawer_WithNullItem_DoesNotCrash()
         {
-            var vm = new MainViewModel();
+            var vm = WpfTestHost.CreateSafeMainViewModel();
             vm.OpenItemDrawer(null);
             Assert.False(vm.IsDrawerOpen);
         }

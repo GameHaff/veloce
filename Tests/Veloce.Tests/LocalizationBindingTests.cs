@@ -151,7 +151,7 @@ namespace Veloce.Tests
         public void Runtime_AllViewsRenderAndSwitchLanguages_WithoutBindingExceptions()
         {
             Exception? ex = null;
-            var thread = new Thread(() =>
+            WpfTestHost.Run(() =>
             {
                 try
                 {
@@ -183,18 +183,14 @@ namespace Veloce.Tests
                     }
 
                     LocalizationManager.Instance.CurrentLanguage = "ko-KR";
+                    // The dispatcher is shared by every WPF test, so only the window is closed here.
                     try { mainWindow.Close(); } catch { }
-                    try { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); } catch { }
                 }
                 catch (Exception e)
                 {
                     ex = e;
                 }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.IsBackground = true;
-            thread.Start();
-            thread.Join(8000);
 
             if (ex != null)
             {

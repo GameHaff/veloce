@@ -13,62 +13,45 @@ namespace Veloce.Tests
 {
     public class StartupXamlTests
     {
-        private static readonly object _appLock = new();
-
+        /// <summary>
+        /// Loads the app theme and converters into the shared test Application.
+        /// Must run on the WPF test dispatcher thread (see <see cref="WpfTestHost"/>).
+        /// </summary>
         internal static void EnsureTestAppResources()
         {
-            lock (_appLock)
-            {
-                if (Application.Current == null)
-                {
-                    try
-                    {
-                        new Application();
-                    }
-                    catch (InvalidOperationException) { }
-                }
+            WpfTestHost.Dispatcher.VerifyAccess();
 
-                if (Application.Current != null && !Application.Current.Resources.Contains("BgMainBrush"))
+            if (!Application.Current.Resources.Contains("BgMainBrush"))
+            {
+                var themeDict = new ResourceDictionary
                 {
-                    var themeDict = new ResourceDictionary 
-                    { 
-                        Source = new Uri("pack://application:,,,/Veloce;component/Themes/Theme.xaml", UriKind.RelativeOrAbsolute) 
-                    };
-                    Application.Current.Resources.MergedDictionaries.Add(themeDict);
-                    Application.Current.Resources["BoolToVis"] = new BoolToVisibilityConverter();
-                    Application.Current.Resources["StringToVis"] = new StringToVisibilityConverter();
-                    Application.Current.Resources["StateToColor"] = new StateToColorConverter();
-                    Application.Current.Resources["RiskToColor"] = new RiskToColorConverter();
-                    Application.Current.Resources["BoolToToggleText"] = new BoolToToggleTextConverter();
-                    Application.Current.Resources["CountToVis"] = new CountToVisibilityConverter();
-                    Application.Current.Resources["InvertBool"] = new InverseBoolConverter();
-                    Application.Current.Resources["InverseBool"] = new InverseBoolConverter();
-                    Application.Current.Resources["StatusBgConverter"] = new StatusBgConverter();
-                    Application.Current.Resources["StatusTextConverter"] = new StatusTextConverter();
-                }
+                    Source = new Uri("pack://application:,,,/Veloce;component/Themes/Theme.xaml", UriKind.RelativeOrAbsolute)
+                };
+                Application.Current.Resources.MergedDictionaries.Add(themeDict);
+                Application.Current.Resources["BoolToVis"] = new BoolToVisibilityConverter();
+                Application.Current.Resources["StringToVis"] = new StringToVisibilityConverter();
+                Application.Current.Resources["StateToColor"] = new StateToColorConverter();
+                Application.Current.Resources["RiskToColor"] = new RiskToColorConverter();
+                Application.Current.Resources["BoolToToggleText"] = new BoolToToggleTextConverter();
+                Application.Current.Resources["CountToVis"] = new CountToVisibilityConverter();
+                Application.Current.Resources["InvertBool"] = new InverseBoolConverter();
+                Application.Current.Resources["InverseBool"] = new InverseBoolConverter();
+                Application.Current.Resources["StatusBgConverter"] = new StatusBgConverter();
+                Application.Current.Resources["StatusTextConverter"] = new StatusTextConverter();
             }
         }
 
         private void RunInSta(Action action)
         {
-            Exception? ex = null;
-            var thread = new Thread(() =>
+            try
             {
-                try
+                WpfTestHost.Run(() =>
                 {
                     EnsureTestAppResources();
                     action();
-                }
-                catch (Exception e)
-                {
-                    ex = e;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join(5000);
-
-            if (ex != null)
+                });
+            }
+            catch (Exception ex) when (ex is not TimeoutException)
             {
                 string msg = $"STA Exception: {ex.GetType().Name}: {ex.Message}\nInner: {ex.InnerException?.GetType().Name}: {ex.InnerException?.Message}\nStack: {ex.StackTrace}";
                 throw new Exception(msg, ex);
@@ -225,6 +208,31 @@ namespace Veloce.Tests
             {
                 var v = new LogsView();
                 Assert.NotNull(v);
+            });
+        }
+
+        [Fact]
+        public void AllViews_BindToMainViewModel_WithoutBindingExceptions()
+        {
+            // Bindings only activate once a view has a DataContext; a TwoWay-by-default binding
+            // (e.g. Run.Text) on a read-only view-model property throws at that point.
+            RunInSta(() =>
+            {
+                var vm = WpfTestHost.CreateSafeMainViewModel();
+                FrameworkElement[] views =
+                {
+                    new DashboardView(), new BoostView(), new GamesView(), new OptimizerView(),
+                    new CleanerView(), new DebloatView(), new ServicesView(), new SecurityView(),
+                    new StartupView(), new SnapshotsView(), new LogsView(), new SettingsView()
+                };
+
+                foreach (var view in views)
+                {
+                    view.DataContext = vm;
+                    view.Measure(new Size(1280, 800));
+                    view.Arrange(new Rect(0, 0, 1280, 800));
+                    view.UpdateLayout();
+                }
             });
         }
 

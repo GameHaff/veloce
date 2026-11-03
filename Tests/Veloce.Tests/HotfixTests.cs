@@ -15,7 +15,7 @@ namespace Veloce.Tests
         [Fact]
         public void DebloatSearchTests_FiltersCorrectly()
         {
-            var vm = new MainViewModel();
+            var vm = WpfTestHost.CreateSafeMainViewModel();
             var p1 = new AppxPackageItem { Name = "Microsoft.XboxApp", Publisher = "Microsoft", IsProtected = true, RecommendationCode = "Protected" };
             var p2 = new AppxPackageItem { Name = "CandyCrush", Publisher = "King", RecommendationCode = "Remove" };
             var p3 = new AppxPackageItem { Name = "UnknownApp", RecommendationCode = "Unknown" };
