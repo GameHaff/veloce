@@ -27,9 +27,7 @@ namespace Veloce.Core.Logging
     /// </summary>
     public static class Logger
     {
-        private static readonly string LogDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "Logs");
+        private static readonly string LogDirectory = AppPaths.LogsDirectory;
 
         private const int MaxInMemoryLogs = 500;
         private const int LogRetentionDays = 14;

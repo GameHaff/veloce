@@ -10,8 +10,7 @@ namespace Veloce.GameDetection
 {
     public class GameProfileRepository
     {
-        private static readonly string StorageDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce");
+        private static readonly string StorageDir = Veloce.Core.AppPaths.DataRoot;
         private static readonly string StoragePath = Path.Combine(StorageDir, "games.json");
         private static readonly string LegacyStoragePath = Path.Combine(StorageDir, "game_profiles.json");
 

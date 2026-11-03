@@ -6,6 +6,9 @@
     <RootNamespace>Veloce.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Veloce.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
   </ItemGroup>
 </Project>

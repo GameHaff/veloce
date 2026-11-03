@@ -889,8 +889,7 @@ namespace Veloce.Core.Localization
             // Log missing key safely without exposing raw [KEY] on the UI
             try
             {
-                var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                var logDir = Path.Combine(appData, "Veloce", "Logs");
+                var logDir = AppPaths.LogsDirectory;
                 Directory.CreateDirectory(logDir);
                 File.AppendAllText(
                     Path.Combine(logDir, "localization.log"),

@@ -28,9 +28,7 @@ namespace Veloce.Core.Configuration
 
     public static class ConfigurationManager
     {
-        private static readonly string ConfigPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "config.json");
+        private static readonly string ConfigPath = AppPaths.ConfigFile;
 
         private static readonly object FileLock = new();
         private static AppConfig? _current;

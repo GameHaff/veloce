@@ -10,9 +10,7 @@ namespace Veloce.Core.Snapshot
 {
     public class SnapshotEngine
     {
-        private static readonly string SnapshotDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "Snapshots");
+        private static readonly string SnapshotDirectory = AppPaths.SnapshotsDirectory;
 
         private static readonly object FileLock = new();
 
