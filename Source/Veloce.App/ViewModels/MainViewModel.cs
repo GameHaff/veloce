@@ -557,7 +557,7 @@ namespace Veloce.App.ViewModels
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
 
-                HardwareSummary = $"{Environment.ProcessorCount} Threads | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
+                HardwareSummary = $"{Environment.ProcessorCount} Threads | {Veloce.Core.WindowsVersionInfo.GetDisplayName(Environment.OSVersion.Version)} (Build {Environment.OSVersion.Version.Build})";
                 UpdateStatusDisplay();
                 await QueryActivePowerPlanAsync();
 
