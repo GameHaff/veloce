@@ -85,7 +85,9 @@
 
                                 <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="✕" 
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DeleteGameCommand}" 
-                                        CommandParameter="{Binding}" Width="28" Height="28" Padding="0" VerticalAlignment="Center" />
+                                        CommandParameter="{Binding}" Width="28" Height="28" Padding="0" VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_DeleteProfile], Mode=OneWay}"
+                                        AutomationProperties.HelpText="{Binding Name, Mode=OneWay}" />
                             </Grid>
                         </Border>
                     </DataTemplate>

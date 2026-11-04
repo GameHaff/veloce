@@ -7,9 +7,15 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Data;
 using Veloce.App;
+using Veloce.App.Controls;
 using Veloce.App.Converters;
+using Veloce.App.Views;
+using Veloce.Core.Models;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
 using Xunit;
@@ -80,6 +86,92 @@ namespace Veloce.Tests
                     window.Close();
                 }
             });
+        }
+
+        [Theory]
+        [InlineData(0, Key.Down, 1)]
+        [InlineData(11, Key.Down, 0)]
+        [InlineData(0, Key.Up, 11)]
+        [InlineData(5, Key.Up, 4)]
+        [InlineData(7, Key.Home, 0)]
+        [InlineData(3, Key.End, 11)]
+        public void NavKeyboard_MovesFocusWithArrows(int current, Key key, int expected)
+        {
+            Assert.Equal(expected, NavKeyboard.TargetIndex(current, 12, key));
+        }
+
+        [Fact]
+        public void NavKeyboard_IgnoresOtherKeys_AndUnfocusedSidebar()
+        {
+            Assert.Null(NavKeyboard.TargetIndex(3, 12, Key.Space));
+            Assert.Null(NavKeyboard.TargetIndex(3, 12, Key.Left));
+            Assert.Null(NavKeyboard.TargetIndex(-1, 12, Key.Down));
+            Assert.Null(NavKeyboard.TargetIndex(0, 0, Key.Down));
+        }
+
+        /// <summary>
+        /// Every button in the window and in all 12 views must expose a non-empty accessible name.
+        /// WPF only derives one from string content, so icon buttons ("✕") and buttons whose content
+        /// is a panel (icon + label) read as unnamed unless AutomationProperties.Name is set.
+        /// </summary>
+        [Fact]
+        public void AllButtons_HaveAccessibleNames()
+        {
+            WpfTestHost.Run(() =>
+            {
+                StartupXamlTests.EnsureTestAppResources();
+                Veloce.App.App.IsSafeMode = true;
+                LocalizationManager.Instance.CurrentLanguage = "ko-KR";
+
+                var window = new MainWindow();
+                try
+                {
+                    var vm = Assert.IsType<MainViewModel>(window.DataContext);
+                    // A game row, so the per-row delete button is generated.
+                    vm.FilteredGames.Add(new GameProfile { Name = "Test Game", ProcessName = "testgame" });
+
+                    var roots = new List<FrameworkElement> { window };
+                    roots.AddRange(new FrameworkElement[]
+                    {
+                        new DashboardView(), new BoostView(), new GamesView(), new OptimizerView(),
+                        new CleanerView(), new DebloatView(), new ServicesView(), new SecurityView(),
+                        new StartupView(), new SnapshotsView(), new LogsView(), new SettingsView()
+                    });
+
+                    var unnamed = new List<string>();
+                    foreach (var root in roots)
+                    {
+                        if (root != window) root.DataContext = vm;
+                        root.Measure(new Size(1320, 820));
+                        root.Arrange(new Rect(0, 0, 1320, 820));
+                        root.UpdateLayout();
+
+                        foreach (var button in FindVisual<ButtonBase>(root))
+                        {
+                            var name = UIElementAutomationPeer.CreatePeerForElement(button)?.GetName();
+                            if (string.IsNullOrWhiteSpace(name))
+                                unnamed.Add($"{root.GetType().Name}: {button.GetType().Name} content='{button.Content}'");
+                        }
+                    }
+
+                    Assert.True(unnamed.Count == 0, "Buttons without an accessible name:\n" + string.Join("\n", unnamed));
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        private static IEnumerable<T> FindVisual<T>(DependencyObject root) where T : DependencyObject
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var nested in FindVisual<T>(child)) yield return nested;
+            }
         }
 
         private static IEnumerable<T> FindLogical<T>(DependencyObject root) where T : DependencyObject

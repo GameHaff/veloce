@@ -1,8 +1,12 @@
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using Veloce.App.Controls;
 using Veloce.Core.Configuration;
 
 namespace Veloce.App
@@ -20,6 +24,18 @@ namespace Veloce.App
             InitializeComponent();
             SourceInitialized += (_, _) => ApplyTitleBarTheme();
             Closing += MainWindow_Closing;
+        }
+
+        private void NavPanel_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            var items = NavPanel.Children.OfType<RadioButton>().Where(r => r.IsVisible && r.IsEnabled).ToList();
+            int current = items.FindIndex(r => r.IsKeyboardFocusWithin);
+            if (NavKeyboard.TargetIndex(current, items.Count, e.Key) is int target)
+            {
+                items[target].Focus();
+                items[target].BringIntoView();
+                e.Handled = true;
+            }
         }
 
         private void MainWindow_Closing(object? sender, CancelEventArgs e)

@@ -47,7 +47,7 @@
 
                 <!-- Navigation Menu (Grouped with Custom Ultra-Slim ScrollBar) -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,6,0,6">
-                    <StackPanel Margin="6,0,6,8">
+                    <StackPanel x:Name="NavPanel" Margin="6,0,6,8" PreviewKeyDown="NavPanel_PreviewKeyDown">
                         <!-- OVERVIEW -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Overview], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,8,0,3" />
                         <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Dashboard}" AutomationProperties.Name="{Binding Loc[Nav_Dashboard], Mode=OneWay}">
@@ -194,7 +194,8 @@
                         </Border>
 
                         <!-- Header Quick Action -->
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding OneClickBoostCommand}" Padding="14,6" FontSize="12">
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding OneClickBoostCommand}" Padding="14,6" FontSize="12"
+                                AutomationProperties.Name="{Binding Loc[Dash_Btn_BoostNow], Mode=OneWay}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⚡ " />
                                 <TextBlock Text="{Binding Loc[Dash_Btn_BoostNow], Mode=OneWay}" />
@@ -229,6 +230,7 @@
                             <TextBlock Text="{Binding ErrorDetails}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
                         <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding DismissErrorCommand}" Width="28" Height="28" Padding="0"
+                                AutomationProperties.Name="{Binding Loc[Common_Close], Mode=OneWay}"
                                 HorizontalAlignment="Right" VerticalAlignment="Top" />
                     </Grid>
                 </Border>
@@ -304,7 +306,7 @@
                                 <TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="ExtraBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"><Run Text="{Binding Loc[Drawer_PublisherLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.Publisher, Mode=OneWay}" /></TextBlock>
                             </StackPanel>
-                            <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding CloseDrawerCommand}" Width="28" Height="28" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                            <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding CloseDrawerCommand}" Width="28" Height="28" Padding="0" AutomationProperties.Name="{Binding Loc[Drawer_Close], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top" />
                         </Grid>
 
                         <!-- Drawer Scrollable Content -->
