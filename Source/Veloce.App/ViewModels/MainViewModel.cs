@@ -345,7 +345,7 @@ namespace Veloce.App.ViewModels
         public bool HasLastBoost => _lastBoost != null;
         public string LastBoostSummary => _lastBoost is not { } r
             ? string.Empty
-            : string.Format(Loc["Boost_LastSummary"], r.TimestampUtc.ToLocalTime(),
+            : string.Format(Loc["Boost_LastSummary"], r.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                 r.GameName == GlobalBoostName ? Loc["Boost_Target_SystemShort"] : r.GameName,
                 Loc[GameProfile.GetProfileLocKey(r.Profile)], r.AppliedCount, r.SkippedCount, r.FailedCount);
         public bool IsCheckingBoostValues => Volatile.Read(ref _checkingBoostValues) != 0;
