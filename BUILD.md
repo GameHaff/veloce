@@ -5,6 +5,12 @@
 - .NET 8.0 SDK (8.0.400+)
 - An **elevated** terminal for running/debugging (the app manifest requires administrator rights)
 
+## One-click update (double-click)
+`Veloce-Update.cmd` in the repository root asks for administrator rights, pulls the latest code
+(skipped when there are uncommitted changes), waits until a running Veloce is closed, runs
+`Scripts\Publish.ps1` and launches the new `Build\Standalone\Veloce.exe`.
+Options: `Veloce-Update.cmd -SkipPull`, `Veloce-Update.cmd -NoLaunch`.
+
 ## One-step release
 ```powershell
 .\Scripts\Publish.ps1            # build + test + publish both distributions
