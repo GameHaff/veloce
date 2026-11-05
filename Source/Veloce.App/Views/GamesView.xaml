@@ -70,9 +70,20 @@
                                     <TextBlock Text="{Binding ExecutablePath}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
-                                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="10,4" Margin="12,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding PriorityDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="Bold" />
-                                </Border>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                                    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="10,4" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding PriorityDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="Bold" />
+                                    </Border>
+                                    <!-- Per-game boost profile: click cycles Safe -> Balanced -> Gaming -->
+                                    <Button Style="{StaticResource SecondaryButton}" Height="26" Padding="10,0"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.CycleGameProfileCommand}"
+                                            CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileCycle], Mode=OneWay}"
+                                            AutomationProperties.HelpText="{Binding ProfileDisplay, Mode=OneWay}"
+                                            ToolTip="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileCycle], Mode=OneWay}">
+                                        <TextBlock FontSize="11"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileLabel], Mode=OneWay}" /><Run Text="{Binding ProfileDisplay, Mode=OneWay}" FontWeight="Bold" /></TextBlock>
+                                    </Button>
+                                </StackPanel>
 
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                                     <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_AutoBoost], Mode=OneWay, FallbackValue='Auto-Boost'}" 

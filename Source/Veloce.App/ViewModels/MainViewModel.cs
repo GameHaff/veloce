@@ -15,6 +15,7 @@ using Microsoft.Win32;
 using Veloce.App.Preload;
 using Veloce.Cleaner;
 using Veloce.Core.Configuration;
+using Veloce.Core.History;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
 using Veloce.Core.Metadata;
@@ -163,6 +164,8 @@ namespace Veloce.App.ViewModels
         private readonly object _securityLock = new();
         private readonly object _startupLock = new();
         private readonly object _boostResultsLock = new();
+        private BoostRecord? _lastBoost;
+        private int _checkingBoostValues;
 
         private CancellationTokenSource? _discoveryCts;
         private string _currentView = "Dashboard";
@@ -217,6 +220,8 @@ namespace Veloce.App.ViewModels
         public ObservableCollection<StartupItem> StartupItems { get; } = new();
         public ObservableCollection<StartupItem> FilteredStartupItems { get; } = new();
         public ObservableCollection<OptimizationResult> LastBoostResults { get; } = new();
+        /// <summary>What a boost will do with each optimizer (Boost screen).</summary>
+        public ObservableCollection<BoostPlanItem> BoostPlan { get; } = new();
 
         public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
         public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
@@ -265,6 +270,11 @@ namespace Veloce.App.ViewModels
                 {
                     OnPropertyChanged(nameof(CurrentViewTitle));
                     IsDrawerOpen = false;
+                    if (value == "Boost")
+                    {
+                        RefreshBoostPlan();
+                        _ = CheckBoostValuesAsync();
+                    }
                 }
             }
         }
@@ -299,8 +309,46 @@ namespace Veloce.App.ViewModels
             }
         }
 
-        public string GamePriorityDisplay => Loc["Priority_High"];
-        public string ProfileDisplay => Loc["Profile_Gaming"];
+        // Dashboard pills: the running game's settings, or the manual-boost default when no game runs.
+        public string GamePriorityDisplay => ActiveGameProfile?.PriorityDisplay ?? "-";
+        public string ProfileDisplay => Loc[GameProfile.GetProfileLocKey(EffectiveBoostProfile)];
+
+        // ---------------- Boost screen ----------------
+
+        private GameProfile? ActiveGameProfile => _gameDetectionEngine?.ActiveGameProfile;
+        public bool HasActiveGame => ActiveGameProfile != null;
+
+        /// <summary>Profile for a manual boost when no game is running (Config.DefaultPerformanceProfile).</summary>
+        public PerformanceProfileType BoostProfile
+        {
+            get => Config.DefaultPerformanceProfile;
+            set
+            {
+                if (Config.DefaultPerformanceProfile == value) return;
+                Config.DefaultPerformanceProfile = value;
+                ConfigurationManager.Save(Config);
+                Logger.Info($"[Boost] Default profile set to {value}", "MainViewModel");
+                OnPropertyChanged();
+                RefreshBoostPlan();
+            }
+        }
+
+        /// <summary>The profile the next boost uses: the running game's, otherwise the default.</summary>
+        public PerformanceProfileType EffectiveBoostProfile => ActiveGameProfile?.ProfileType ?? Config.DefaultPerformanceProfile;
+
+        public string BoostTargetDisplay => ActiveGameProfile?.Name ?? Loc["Boost_Target_System"];
+        public string BoostProfileDescription => Loc[GameProfile.GetProfileLocKey(BoostProfile) + "_Desc"];
+        public string BoostActiveGameNote => ActiveGameProfile is { } game
+            ? string.Format(Loc["Boost_Profile_ActiveGameNote"], game.Name, Loc[GameProfile.GetProfileLocKey(game.ProfileType)])
+            : string.Empty;
+        public string BoostPlanSummary => string.Format(Loc["Boost_Plan_Summary"], BoostPlan.Count(i => i.WillApply), BoostPlan.Count(i => !i.WillApply));
+        public bool HasLastBoost => _lastBoost != null;
+        public string LastBoostSummary => _lastBoost is not { } r
+            ? string.Empty
+            : string.Format(Loc["Boost_LastSummary"], r.TimestampUtc.ToLocalTime(),
+                r.GameName == GlobalBoostName ? Loc["Boost_Target_SystemShort"] : r.GameName,
+                Loc[GameProfile.GetProfileLocKey(r.Profile)], r.AppliedCount, r.SkippedCount, r.FailedCount);
+        public bool IsCheckingBoostValues => Volatile.Read(ref _checkingBoostValues) != 0;
 
         public OptimizationState CurrentState { get => _currentState; set => SetProperty(ref _currentState, value); }
         public string StatusDisplay { get => _statusDisplay; set => SetProperty(ref _statusDisplay, value); }
@@ -406,6 +454,8 @@ namespace Veloce.App.ViewModels
         public ICommand AddGameCommand { get; }
         public ICommand DeleteGameCommand { get; }
         public ICommand ToggleAutoBoostCommand { get; }
+        public ICommand CycleGameProfileCommand { get; }
+        public ICommand CheckBoostValuesCommand { get; }
 
         public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
         public ICommand SetDebloatFilterCommand => DebloatVM.SetDebloatFilterCommand;
@@ -482,6 +532,8 @@ namespace Veloce.App.ViewModels
             AddGameCommand = new RelayCommand(_ => AddNewGameManually());
             DeleteGameCommand = new RelayCommand<GameProfile>(DeleteGame);
             ToggleAutoBoostCommand = new RelayCommand<GameProfile>(ToggleAutoBoost);
+            CycleGameProfileCommand = new RelayCommand<GameProfile>(CycleGameProfile);
+            CheckBoostValuesCommand = new RelayCommand(async _ => await CheckBoostValuesAsync());
 
             RemoveDebloatPackageCommand = new RelayCommand<AppxPackageItem>(async p => { if (p != null) await DebloatVM.RemoveDebloatPackageAsync(p); });
             RefreshServicesCommand = new RelayCommand(async _ => await RefreshServicesAsync());
@@ -505,6 +557,7 @@ namespace Veloce.App.ViewModels
             SaveSettingsCommand = new RelayCommand(async _ => await SaveSettingsAsync());
             SwitchLanguageCommand = new RelayCommand(p => SwitchLanguage(p?.ToString() ?? "ko-KR"));
 
+            LoadLastBoost();
             UpdateStatusDisplay();
             Logger.LogAdded += OnLogAdded;
             Loc.LanguageChanged += OnLanguageChanged;
@@ -646,6 +699,8 @@ namespace Veloce.App.ViewModels
                 CurrentState = newState;
                 ActiveGameName = _stateMachine.ActiveGameName;
                 UpdateStatusDisplay();
+                // The running game decides the target, profile and priority shown on Dashboard and Boost.
+                RefreshBoostPlan();
             });
         }
 
@@ -661,6 +716,7 @@ namespace Veloce.App.ViewModels
                 OnPropertyChanged(nameof(ProfileDisplay));
                 OnPropertyChanged(nameof(DiscoveryStatusText));
                 RelocalizeScannedItems();
+                RelocalizeBoostScreen();
                 ApplyServicesFilters();
                 ApplyStartupFilters();
                 ApplyGameFilters();
@@ -872,6 +928,7 @@ namespace Veloce.App.ViewModels
                         LastBoostResults.Clear();
                         foreach (var r in summary.Results) LastBoostResults.Add(r);
                     }
+                    RecordLastBoost(summary);
                 });
 
                 if (summary.IsSuccessful && !summary.PersistenceFailed)
@@ -897,6 +954,7 @@ namespace Veloce.App.ViewModels
 
                 ReloadSnapshots();
                 await QueryActivePowerPlanAsync();
+                if (CurrentView == "Boost") _ = CheckBoostValuesAsync();
             }
             finally
             {
@@ -974,6 +1032,7 @@ namespace Veloce.App.ViewModels
                 Logger.Info($"[Restore] {snapshots.Count} snapshot(s) processed. Success: {allOk}", "MainViewModel");
                 ReloadSnapshots();
                 await QueryActivePowerPlanAsync();
+                if (CurrentView == "Boost") _ = CheckBoostValuesAsync();
                 return allOk;
             }
             catch (Exception ex)
@@ -1598,7 +1657,120 @@ namespace Veloce.App.ViewModels
                     Optimizers.Clear();
                     foreach (var o in _boostEngine.Optimizers) Optimizers.Add(o);
                 }
+
+                BoostPlan.Clear();
+                foreach (var o in _boostEngine.Optimizers) BoostPlan.Add(new BoostPlanItem(o, OnBoostPlanItemToggled));
+                RefreshBoostPlan();
             });
+        }
+
+        // ======================================================================
+        // Boost screen: plan, profile, current values, last result
+        // ======================================================================
+
+        public void RefreshBoostPlan()
+        {
+            RunOnUI(() =>
+            {
+                var profile = EffectiveBoostProfile;
+                foreach (var item in BoostPlan) item.Refresh(profile);
+                OnPropertyChanged(nameof(BoostPlanSummary));
+                OnPropertyChanged(nameof(BoostProfile));
+                OnPropertyChanged(nameof(EffectiveBoostProfile));
+                OnPropertyChanged(nameof(BoostProfileDescription));
+                OnPropertyChanged(nameof(HasActiveGame));
+                OnPropertyChanged(nameof(BoostTargetDisplay));
+                OnPropertyChanged(nameof(BoostActiveGameNote));
+                OnPropertyChanged(nameof(ProfileDisplay));
+                OnPropertyChanged(nameof(GamePriorityDisplay));
+            });
+        }
+
+        private void OnBoostPlanItemToggled(BoostPlanItem item, bool enabled)
+        {
+            BoostPolicy.SetEnabled(item.Id, Config, enabled);
+            ConfigurationManager.Save(Config);
+            Logger.Info($"[Boost] {item.Id} {(enabled ? "enabled" : "disabled")}", "MainViewModel");
+            // Settings binds the same switches through Config; make it re-read them.
+            OnPropertyChanged(nameof(Config));
+            RefreshBoostPlan();
+        }
+
+        /// <summary>Reads each optimizer's current system value (read-only queries) for the Boost screen.</summary>
+        public async Task CheckBoostValuesAsync()
+        {
+            if (Interlocked.Exchange(ref _checkingBoostValues, 1) == 1) return;
+            OnPropertyChanged(nameof(IsCheckingBoostValues));
+            try
+            {
+                foreach (var item in BoostPlan.ToList())
+                {
+                    string value;
+                    if (item.Id == "ProcessPriority")
+                    {
+                        // Priority is applied to the game process only.
+                        value = ActiveGameProfile?.PriorityDisplay ?? Loc["Boost_Plan_PriorityPerGame"];
+                    }
+                    else
+                    {
+                        try { value = await Task.Run(() => item.Optimizer.QueryCurrentValueAsync()); }
+                        catch { value = Loc["Boost_Plan_ValueUnknown"]; }
+                    }
+                    RunOnUI(() => item.CurrentValue = value);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _checkingBoostValues, 0);
+                OnPropertyChanged(nameof(IsCheckingBoostValues));
+            }
+        }
+
+        private void LoadLastBoost()
+        {
+            _lastBoost = BoostHistoryStore.Load();
+            if (_lastBoost == null) return;
+            lock (_boostResultsLock)
+            {
+                LastBoostResults.Clear();
+                foreach (var r in _lastBoost.ToResults()) LastBoostResults.Add(r);
+            }
+        }
+
+        private void RecordLastBoost(BoostSummary summary)
+        {
+            _lastBoost = BoostRecord.FromSummary(summary);
+            BoostHistoryStore.Save(_lastBoost);
+            OnPropertyChanged(nameof(HasLastBoost));
+            OnPropertyChanged(nameof(LastBoostSummary));
+        }
+
+        private void RelocalizeBoostScreen()
+        {
+            foreach (var item in BoostPlan) item.RefreshTexts();
+            // Result rows compute their status text from the language; re-add them so they re-read it.
+            lock (_boostResultsLock)
+            {
+                var results = LastBoostResults.ToList();
+                LastBoostResults.Clear();
+                foreach (var r in results) LastBoostResults.Add(r);
+            }
+            OnPropertyChanged(nameof(LastBoostSummary));
+            RefreshBoostPlan();
+            if (CurrentView == "Boost") _ = CheckBoostValuesAsync();
+        }
+
+        public void CycleGameProfile(GameProfile? profile)
+        {
+            if (profile == null || _gameRepo == null) return;
+            var choices = BoostPolicy.SelectableProfiles;
+            int index = -1;
+            for (int i = 0; i < choices.Count; i++) if (choices[i] == profile.ProfileType) index = i;
+            profile.ProfileType = choices[(index + 1) % choices.Count];
+            _gameRepo.AddOrUpdateProfile(profile);
+            ReloadGameProfiles();
+            RefreshBoostPlan();
+            Logger.Info($"[Game Catalog] Profile for {profile.Name}: {profile.ProfileType}", "MainViewModel");
         }
 
         private void OnLogAdded(LogEntry entry)

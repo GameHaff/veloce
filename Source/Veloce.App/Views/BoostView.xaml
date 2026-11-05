@@ -1,48 +1,184 @@
 <UserControl x:Class="Veloce.App.Views.BoostView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:Veloce.App.Converters">
+    <UserControl.Resources>
+        <converters:EnumToCheckedConverter x:Key="EnumChecked" />
+    </UserControl.Resources>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,0,24">
+
+            <!-- Header: what this screen is, boost / restore -->
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                 <Grid>
-                    <StackPanel>
-                        <TextBlock Text="{Binding Loc[Boost_HeaderTitle], Mode=OneWay, FallbackValue='MANUAL PERFORMANCE BOOST'}" 
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="{Binding Loc[Boost_HeaderTitle], Mode=OneWay, FallbackValue='Game Boost'}"
                                    Foreground="{DynamicResource AccentCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay, FallbackValue='Apply system-wide low latency power scheme, core unparking, and priority tuning.'}" 
-                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}" 
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay}"
                                 Command="{Binding OneClickBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}" 
+                        <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay}"
                                 Command="{Binding StopRestoreCommand}" Height="36" Padding="18,0" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <TextBlock Text="{Binding Loc[Boost_ResultsTitle], Mode=OneWay, FallbackValue='APPLIED OPTIMIZATION LOG'}" 
+            <!-- Current status -->
+            <TextBlock Text="{Binding Loc[Boost_Status_Title], Mode=OneWay}"
                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                <WrapPanel>
+                    <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
+                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"><Run Text="{Binding Loc[Boost_State_Label], Mode=OneWay}" /><Run Text="{Binding StatusDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" /></TextBlock>
+                    </Border>
+                    <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
+                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"><Run Text="{Binding Loc[Boost_Target_Label], Mode=OneWay}" /><Run Text="{Binding BoostTargetDisplay, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Bold" /></TextBlock>
+                    </Border>
+                    <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
+                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"><Run Text="{Binding Loc[Dash_Hero_PowerPlan], Mode=OneWay}" />: <Run Text="{Binding CurrentPowerPlanDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" /></TextBlock>
+                    </Border>
+                    <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
+                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"><Run Text="{Binding Loc[Dash_Hero_Priority], Mode=OneWay}" />: <Run Text="{Binding GamePriorityDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" /></TextBlock>
+                    </Border>
+                    <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
+                        <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"><Run Text="{Binding Loc[Dash_Hero_Profile], Mode=OneWay}" />: <Run Text="{Binding ProfileDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontWeight="Bold" /></TextBlock>
+                    </Border>
+                </WrapPanel>
+            </Border>
+
+            <!-- Profile for a manual boost -->
+            <TextBlock Text="{Binding Loc[Boost_Profile_Title], Mode=OneWay}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="{Binding Loc[Boost_Profile_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,8">
+                        <RadioButton Style="{StaticResource FilterChipButton}" GroupName="BoostProfile" Margin="0,0,6,0"
+                                     Content="{Binding Loc[Profile_Safe], Mode=OneWay}"
+                                     IsChecked="{Binding BoostProfile, Mode=TwoWay, Converter={StaticResource EnumChecked}, ConverterParameter=Safe}" />
+                        <RadioButton Style="{StaticResource FilterChipButton}" GroupName="BoostProfile" Margin="0,0,6,0"
+                                     Content="{Binding Loc[Profile_Balanced], Mode=OneWay}"
+                                     IsChecked="{Binding BoostProfile, Mode=TwoWay, Converter={StaticResource EnumChecked}, ConverterParameter=Balanced}" />
+                        <RadioButton Style="{StaticResource FilterChipButton}" GroupName="BoostProfile"
+                                     Content="{Binding Loc[Profile_Gaming], Mode=OneWay}"
+                                     IsChecked="{Binding BoostProfile, Mode=TwoWay, Converter={StaticResource EnumChecked}, ConverterParameter=Gaming}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding BoostProfileDescription, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding BoostActiveGameNote, Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding HasActiveGame, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Plan: what the next boost does with each optimizer -->
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Loc[Boost_Plan_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding BoostPlanSummary, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Boost_Plan_RefreshValues], Mode=OneWay}"
+                        Command="{Binding CheckBoostValuesCommand}" Height="28" Padding="12,0" />
+            </Grid>
+            <TextBlock Text="{Binding Loc[Boost_Plan_NotLoaded], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,0,0,16"
+                       Visibility="{Binding BoostPlan.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}" />
+            <ItemsControl ItemsSource="{Binding BoostPlan}" Margin="0,0,0,8">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Margin="0,0,0,8">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource SurfaceCard}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding WillApply}" Value="False">
+                                            <Setter Property="Opacity" Value="0.6" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <CheckBox VerticalAlignment="Center" Margin="0,0,14,0"
+                                          IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}"
+                                          AutomationProperties.Name="{Binding Name, Mode=OneWay}"
+                                          AutomationProperties.HelpText="{Binding Description, Mode=OneWay}" />
+
+                                <StackPanel Grid.Column="1">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <TextBlock Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
+                                        <Border Background="{Binding RiskLevel, Converter={StaticResource RiskToColor}}" CornerRadius="3" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding RiskDisplay, Mode=OneWay}" Foreground="{DynamicResource BgMainBrush}" FontSize="10" FontWeight="Bold" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Description, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,3,0,0"
+                                               Visibility="{Binding HasCurrentValue, Converter={StaticResource BoolToVis}}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Boost_Plan_CurrentLabel], Mode=OneWay}" /><Run Text="{Binding CurrentValue, Mode=OneWay}" /></TextBlock>
+                                </StackPanel>
+
+                                <Border Grid.Column="2" Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                        CornerRadius="4" Padding="8,3" Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding StateDisplay, Mode=OneWay}" FontSize="11" FontWeight="Bold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding WillApply}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Last boost result (persisted across restarts) -->
+            <TextBlock Text="{Binding Loc[Boost_LastTitle], Mode=OneWay}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,8,0,8" />
             <Border Style="{StaticResource SurfaceCard}">
-                <ItemsControl ItemsSource="{Binding LastBoostResults}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200" />
-                                        <ColumnDefinition Width="100" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="80" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding OptimizerName}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="12" />
-                                    <TextBlock Grid.Column="1" Text="{Binding StatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" FontSize="11" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                                    <TextBlock Grid.Column="3" Text="{Binding Duration, StringFormat={}{0:mm\\:ss\\.fff}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Right" />
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <StackPanel>
+                    <TextBlock Text="{Binding LastBoostSummary, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"
+                               Visibility="{Binding HasLastBoost, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding Loc[Boost_Empty], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"
+                               Visibility="{Binding HasLastBoost, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                    <ItemsControl ItemsSource="{Binding LastBoostResults}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="80" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding OptimizerName}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding StatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Duration, StringFormat={}{0:mm\\:ss\\.fff}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </Border>
         </StackPanel>
     </ScrollViewer>

@@ -38,6 +38,26 @@ namespace Veloce.App.Converters
             => value is true && parameter is string key ? key : Binding.DoNothing;
     }
 
+    /// <summary>
+    /// Binds a RadioButton's IsChecked to an enum property: checked when the value equals the
+    /// ConverterParameter name; checking it sets the property to that value.
+    /// </summary>
+    public class EnumToCheckedConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value != null && string.Equals(value.ToString(), parameter as string, StringComparison.Ordinal);
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (value is true && parameter is string name)
+            {
+                var enumType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+                if (enumType.IsEnum && Enum.TryParse(enumType, name, out var parsed)) return parsed!;
+            }
+            return Binding.DoNothing;
+        }
+    }
+
     public class StringToVisibilityConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

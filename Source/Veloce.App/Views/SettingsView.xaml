@@ -119,6 +119,14 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,12">
                         <StackPanel>
+                            <TextBlock Text="{Binding Loc[Settings_PowerPlan_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Loc[Settings_PowerPlan_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox IsChecked="{Binding Config.EnablePowerPlanOptimization}" AutomationProperties.Name="{Binding Loc[Settings_PowerPlan_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_PowerPlan_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <StackPanel>
                             <TextBlock Text="{Binding Loc[Settings_CoreParking_Title], Mode=OneWay, FallbackValue='CPU 코어 파킹 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_CoreParking_Desc], Mode=OneWay, FallbackValue='게임 중 모든 CPU 코어를 활성 상태로 유지합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
