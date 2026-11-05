@@ -42,6 +42,9 @@ namespace Veloce.Management
         public string RiskLevel { get; set; } = "Low";
         public string RecommendationCode { get; set; } = "Optional";
         public bool IsProtected { get; set; }
+        /// <summary>Description/publisher Windows provides for this item (null when unavailable).</summary>
+        public SystemItemInfo? SystemInfo { get; set; }
+
     }
 
     public class StartupManager
@@ -68,7 +71,7 @@ namespace Veloce.Management
         /// </summary>
         public static void ApplyLocalizedTexts(StartupItem item)
         {
-            var exp = ExplanationMetadataRepository.GetStartupExplanation(item.Name);
+            var exp = ExplanationMetadataRepository.GetStartupExplanation(item.Name, null, item.SystemInfo);
             item.Publisher = exp.Publisher;
             item.RoleDescription = exp.RoleDescription;
             item.ImpactDescription = exp.ImpactDescription;
@@ -232,6 +235,13 @@ namespace Veloce.Management
                     }
                 }
                 catch { }
+
+                // File description and company of each startup program's executable.
+                foreach (var item in list)
+                {
+                    item.SystemInfo = SystemDescriptionProvider.GetExecutableInfo(item.Command);
+                    ApplyLocalizedTexts(item);
+                }
 
                 return list;
             });

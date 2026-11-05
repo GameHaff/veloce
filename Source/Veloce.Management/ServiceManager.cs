@@ -37,6 +37,8 @@ namespace Veloce.Management
         public string RecommendationText { get; set; } = string.Empty;
         public string RiskText { get; set; } = string.Empty;
         public string RecommendationCode { get; set; } = "Keep";
+        /// <summary>Description/publisher Windows provides for this item (null when unavailable).</summary>
+        public SystemItemInfo? SystemInfo { get; set; }
         public bool IsProtected => RiskLevel == ServiceRiskLevel.Protected;
         public bool IsOptimizable => !IsProtected && (RiskLevel == ServiceRiskLevel.Safe || RiskLevel == ServiceRiskLevel.LowRisk);
         public bool IsRunning => Status.Equals("Running", StringComparison.OrdinalIgnoreCase);
@@ -58,7 +60,7 @@ namespace Veloce.Management
         public static void ApplyLocalizedTexts(WindowsServiceItem item)
         {
             bool isKr = LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
-            var exp = ExplanationMetadataRepository.GetServiceExplanation(item.ServiceName);
+            var exp = ExplanationMetadataRepository.GetServiceExplanation(item.ServiceName, null, item.SystemInfo);
             item.Recommendation = exp.RecommendationText ?? "";
             item.RoleDescription = string.IsNullOrWhiteSpace(exp.RoleDescription) ? (isKr ? "설명이 제공되지 않습니다." : "No description available.") : exp.RoleDescription;
             item.ImpactDescription = string.IsNullOrWhiteSpace(exp.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : exp.ImpactDescription;
@@ -115,6 +117,13 @@ namespace Veloce.Management
                 catch (Exception ex)
                 {
                     Logger.Error($"Error enumerating services: {ex.Message}", "ServiceManager");
+                }
+
+                // Windows' own service descriptions for services Veloce has no curated entry for.
+                foreach (var item in list)
+                {
+                    item.SystemInfo = SystemDescriptionProvider.GetServiceInfo(item.ServiceName);
+                    ApplyLocalizedTexts(item);
                 }
 
                 return list.OrderBy(s => s.RiskLevel).ThenBy(s => s.DisplayName).ToList();

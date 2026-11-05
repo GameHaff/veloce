@@ -25,6 +25,7 @@ namespace Veloce.Management
     {
         public string Name { get; set; } = string.Empty;
         public string PackageFullName { get; set; } = string.Empty;
+        public string InstallLocation { get; set; } = string.Empty;
         public string Publisher { get; set; } = string.Empty;
         public PackageRecommendation Recommendation { get; set; } = PackageRecommendation.Keep;
         public string Description { get; set; } = string.Empty;
@@ -38,6 +39,8 @@ namespace Veloce.Management
         public bool IsProtected { get; set; }
         public bool IsRemovable => !IsProtected && RecommendationCode != "Protected" && RecommendationCode != "Keep" && RecommendationCode != "Unknown";
         public DebloatRemovalState State { get; set; } = DebloatRemovalState.Present;
+        /// <summary>Description/publisher Windows provides for this item (null when unavailable).</summary>
+        public SystemItemInfo? SystemInfo { get; set; }
     }
 
     public enum DebloatScanState
@@ -70,7 +73,7 @@ namespace Veloce.Management
                 {
                     // One package per line, tab separated. Format-List output wraps long values and breaks parsing.
                     var (exitCode, output, error) = RunPowerShell(
-                        "Get-AppxPackage | ForEach-Object { \"$($_.Name)`t$($_.PackageFullName)`t$($_.Publisher)`t$($_.IsFramework)`t$($_.NonRemovable)\" }",
+                        "Get-AppxPackage | ForEach-Object { \"$($_.Name)`t$($_.PackageFullName)`t$($_.Publisher)`t$($_.IsFramework)`t$($_.NonRemovable)`t$($_.InstallLocation)\" }",
                         TimeSpan.FromSeconds(30));
 
                     if (exitCode != 0 && string.IsNullOrWhiteSpace(output))
@@ -81,6 +84,12 @@ namespace Veloce.Management
                     }
 
                     var list = ParsePackageList(output);
+                    // Display texts from each package's manifest, for packages Veloce has no curated entry for.
+                    foreach (var item in list)
+                    {
+                        item.SystemInfo = SystemDescriptionProvider.GetPackageInfo(item.Name, item.PackageFullName, item.InstallLocation);
+                        ApplyLocalizedTexts(item);
+                    }
                     result.Packages = list.OrderBy(p => p.Recommendation).ThenBy(p => p.Name).ToList();
                     result.State = list.Count > 0 ? DebloatScanState.ScanSucceeded : DebloatScanState.EmptyResult;
                 }
@@ -111,6 +120,7 @@ namespace Veloce.Management
                 string publisher = parts[2].Trim();
                 bool isFramework = parts.Length > 3 && parts[3].Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
                 bool nonRemovable = parts.Length > 4 && parts[4].Trim().Equals("True", StringComparison.OrdinalIgnoreCase);
+                string installLocation = parts.Length > 5 ? parts[5].Trim() : string.Empty;
 
                 if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(fullName)) continue;
                 // Frameworks (VCLibs, .NET Native, UI.Xaml ...) are dependencies, never user facing apps.
@@ -131,6 +141,7 @@ namespace Veloce.Management
                 {
                     Name = name,
                     PackageFullName = fullName,
+                    InstallLocation = installLocation,
                     Publisher = exp.RecommendationCode == "NeedsReview" ? FormatPublisher(publisher) : exp.Publisher,
                     Recommendation = rec,
                     Description = exp.RoleDescription,
@@ -156,9 +167,9 @@ namespace Veloce.Management
         /// </summary>
         public static void ApplyLocalizedTexts(AppxPackageItem item)
         {
-            var exp = ExplanationMetadataRepository.GetDebloatExplanation(item.Name);
-            // Unknown packages show their real publisher from the scan; only known entries use metadata.
-            if (exp.RecommendationCode != "NeedsReview") item.Publisher = exp.Publisher;
+            var exp = ExplanationMetadataRepository.GetDebloatExplanation(item.Name, null, item.SystemInfo);
+            // Unknown packages keep the publisher from the scan unless the manifest names one.
+            if (exp.RecommendationCode != "NeedsReview" || item.SystemInfo?.Publisher != null) item.Publisher = exp.Publisher;
             item.Description = exp.RoleDescription;
             item.Category = exp.Category;
             item.RoleDescription = exp.RoleDescription;

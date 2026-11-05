@@ -22,6 +22,12 @@ namespace Veloce.Core.Metadata
         public string SourceInfo { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// Description and publisher that Windows itself provides for an item (service description,
+    /// executable file description, AppX manifest). Shown only when Veloce has no curated entry.
+    /// </summary>
+    public sealed record SystemItemInfo(string? Description, string? Publisher);
+
     public static class ExplanationMetadataRepository
     {
         // 1. Debloat AppX Packages Metadata
@@ -395,7 +401,7 @@ namespace Veloce.Core.Metadata
             return culture.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static ItemExplanation GetDebloatExplanation(string packageName, string? culture = null)
+        public static ItemExplanation GetDebloatExplanation(string packageName, string? culture = null, SystemItemInfo? system = null)
         {
             bool isKr = IsCurrentKorean(culture);
 
@@ -420,25 +426,28 @@ namespace Veloce.Core.Metadata
                 };
             }
 
-            // Fallback for Unknown package
+            // Fallback for Unknown package: use the package manifest's own description when available.
+            string? sysDesc = system?.Description;
             return new ItemExplanation
             {
                 Identifier = packageName,
                 DisplayName = packageName.Split('.').LastOrDefault() ?? packageName,
-                Publisher = isKr ? "알 수 없음" : "Unknown",
+                Publisher = system?.Publisher ?? (isKr ? "알 수 없음" : "Unknown"),
                 Category = isKr ? "기타 패키지" : "Other Package",
-                RoleDescription = isKr ? "등록된 기능 정보가 없습니다. 게시자 정보를 확인하세요." : "No function metadata registered. Please check publisher.",
+                RoleDescription = sysDesc ?? (isKr ? "등록된 기능 정보가 없습니다. 게시자 정보를 확인하세요." : "No function metadata registered. Please check publisher."),
                 ImpactDescription = isKr ? "앱이 제거되며 관련 로컬 데이터가 삭제될 수 있습니다." : "Application will be uninstalled and local data removed.",
                 RecommendationText = isKr ? "확인 필요 (불확실한 경우 삭제하지 마세요)" : "Needs Review (Do not remove if uncertain)",
                 RiskText = isKr ? "확인 필요" : "Needs Review",
                 RiskLevel = "Unknown",
                 RecommendationCode = "NeedsReview",
                 IsProtected = false,
-                SourceInfo = isKr ? "AppX 패키지 탐색기" : "Generic AppX Package Discovery"
+                SourceInfo = sysDesc != null
+                    ? (isKr ? "Windows 제공 설명 (앱 패키지 정보)" : "Description provided by Windows (package manifest)")
+                    : (isKr ? "AppX 패키지 탐색기" : "Generic AppX Package Discovery")
             };
         }
 
-        public static ItemExplanation GetServiceExplanation(string serviceName, string? culture = null)
+        public static ItemExplanation GetServiceExplanation(string serviceName, string? culture = null, SystemItemInfo? system = null)
         {
             bool isKr = IsCurrentKorean(culture);
 
@@ -463,25 +472,28 @@ namespace Veloce.Core.Metadata
                 };
             }
 
-            // Fallback for Unknown Service
+            // Fallback for Unknown Service: use the description Windows keeps for the service when available.
+            string? sysDesc = system?.Description;
             return new ItemExplanation
             {
                 Identifier = serviceName,
                 DisplayName = serviceName,
                 Publisher = isKr ? "Windows 서비스" : "Windows Service",
                 Category = isKr ? "백그라운드 서비스" : "Background Service",
-                RoleDescription = isKr ? "Windows 백그라운드 프로세스입니다." : "Windows background service process.",
+                RoleDescription = sysDesc ?? (isKr ? "Windows 백그라운드 프로세스입니다." : "Windows background service process."),
                 ImpactDescription = isKr ? "서비스 중지 시 해당 기능 및 연관 프로그램이 동작하지 않을 수 있습니다." : "Stopping may disable dependent programs and features.",
                 RecommendationText = isKr ? "확인 필요 (기본 상태 유지 권장)" : "Needs Review (Keep default state)",
                 RiskText = isKr ? "확인 필요" : "Needs Review",
                 RiskLevel = "Unknown",
                 RecommendationCode = "NeedsReview",
                 IsProtected = false,
-                SourceInfo = isKr ? "Windows 서비스 컨트롤러" : "Windows Service Controller"
+                SourceInfo = sysDesc != null
+                    ? (isKr ? "Windows 제공 설명 (서비스 설명)" : "Description provided by Windows (service description)")
+                    : (isKr ? "Windows 서비스 컨트롤러" : "Windows Service Controller")
             };
         }
 
-        public static ItemExplanation GetStartupExplanation(string name, string? culture = null)
+        public static ItemExplanation GetStartupExplanation(string name, string? culture = null, SystemItemInfo? system = null)
         {
             bool isKr = IsCurrentKorean(culture);
 
@@ -506,21 +518,26 @@ namespace Veloce.Core.Metadata
                 };
             }
 
-            // Fallback
+            // Fallback: use the executable's own file description and company when available.
+            string? sysDesc = system?.Description;
             return new ItemExplanation
             {
                 Identifier = name,
                 DisplayName = name,
-                Publisher = isKr ? "확인되지 않은 게시자" : "Unverified Publisher",
+                Publisher = system?.Publisher ?? (isKr ? "확인되지 않은 게시자" : "Unverified Publisher"),
                 Category = isKr ? "시작 프로그램" : "Startup App",
-                RoleDescription = isKr ? "Windows 부팅 시 자동으로 시작되도록 등록된 프로그램입니다." : "Registered application that auto-starts on Windows login.",
+                RoleDescription = sysDesc != null
+                    ? (isKr ? $"{sysDesc} (Windows 부팅 시 자동 시작)" : $"{sysDesc} (starts automatically at sign-in)")
+                    : (isKr ? "Windows 부팅 시 자동으로 시작되도록 등록된 프로그램입니다." : "Registered application that auto-starts on Windows login."),
                 ImpactDescription = isKr ? "비활성화해도 삭제되지 않으며 언제든 다시 켤 수 있습니다." : "Disabling does not delete the program and can be re-enabled.",
                 RecommendationText = isKr ? "선택 사항 (필요할 때만 수동 실행 권장)" : "Optional (Can be launched manually)",
                 RiskText = isKr ? "낮음" : "Low",
                 RiskLevel = "Low",
                 RecommendationCode = "Optional",
                 IsProtected = false,
-                SourceInfo = isKr ? "Windows 레지스트리 / 시작 프로그램 폴더" : "Windows Registry / Startup Folder"
+                SourceInfo = sysDesc != null
+                    ? (isKr ? "Windows 제공 설명 (실행 파일 정보)" : "Description provided by Windows (file information)")
+                    : (isKr ? "Windows 레지스트리 / 시작 프로그램 폴더" : "Windows Registry / Startup Folder")
             };
         }
 
