@@ -69,6 +69,8 @@ namespace Veloce.Tests
                         var button = nav[i];
                         var peer = UIElementAutomationPeer.CreatePeerForElement(button);
                         Assert.Equal(LocalizationManager.Instance["Nav_" + Views[i]], peer.GetName());
+                        // Stable, language-independent id used by Scripts\Update-And-Run.ps1 to drive the sidebar.
+                        Assert.Equal("Nav_" + Views[i], AutomationProperties.GetAutomationId(button));
 
                         // What a screen reader / keyboard selection does: select, not click.
                         var select = (ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem);

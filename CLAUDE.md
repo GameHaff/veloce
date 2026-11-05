@@ -16,7 +16,14 @@ C# .NET 8 WPF 앱. 앱 매니페스트가 `requireAdministrator`라서 테스트
 4. `Build\Standalone\Veloce.exe`를 직접 실행해서 첫 화면이 뜨는지, 트레이 아이콘이 생기는지, 트레이 메뉴 "종료"로 정상 종료되는지(종료 코드) 확인한다.
 5. 보고서에 exe 경로, 파일 크기, 생성 시각, 실행 확인 결과를 적는다.
 
-사람이 직접 할 때는 저장소 루트의 `Veloce-Update.cmd`를 더블클릭하면 된다. 관리자 권한 요청, `git pull`, 실행 중인 앱 종료 안내, `Publish.ps1`, 새 exe 실행을 차례로 한다(`Scripts\Update-And-Run.ps1`).
+사람이 직접 할 때는 저장소 루트의 `Veloce-Update.cmd`를 더블클릭하면 된다(`Scripts\Update-And-Run.ps1`). 관리자 권한 요청, `git pull`, 실행 중인 앱 종료 안내 후 다음을 자동으로 검사하고 `Build\verify\<시각>\report.txt`에 남긴다.
+- 빌드 경고/오류, 테스트 통과/실패/건너뜀 개수 (`Publish.ps1`)
+- 테스트 전후 전원 관리 옵션 3가지 비교, `%LOCALAPPDATA%\Veloce` 변경 여부(테스트 격리)
+- 새 exe 실행: 창 표시 시간, 사이드바 12개 화면 자동 전환(AutomationId `Nav_<화면>`), 10초 안정성
+- 이번 실행의 로그 ERROR/WARNING, crash.log 변경, 앱 실행 후 전원 관리 옵션
+한국어/영어 전환과 트레이 동작은 자동 점검하지 않으므로 직접 확인한다.
+
+다른 PC 배포 확인은 `Veloce-Sandbox.cmd`(`Scripts\Test-InSandbox.ps1`)로 한다. .NET이 없는 깨끗한 Windows 샌드박스에서 `Build\Standalone\Veloce.exe`를 실행하고 결과를 `Build\sandbox\result`에 남긴다.
 
 `Build/`는 `.gitignore`에 들어 있다. exe는 커밋하지 않는다.
 Windows가 아닌 환경(클라우드 등)에서는 exe를 만들거나 실행할 수 없으므로, 그 사실을 보고하고 Windows에서 이 단계를 해 달라고 요청한다.

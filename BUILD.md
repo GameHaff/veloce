@@ -11,6 +11,23 @@
 `Scripts\Publish.ps1` and launches the new `Build\Standalone\Veloce.exe`.
 Options: `Veloce-Update.cmd -SkipPull`, `Veloce-Update.cmd -NoLaunch`.
 
+It also checks and records into `Build\verify\<timestamp>\report.txt`: build warnings/errors,
+test counts, power plan state before/after tests and after launching the app, test isolation
+(no changes under `%LOCALAPPDATA%\Veloce`), startup time, switching all 12 sidebar views through
+UI Automation (`Nav_<View>` automation ids), stability, and new ERROR/WARNING log lines and
+crash.log changes from the launch. Language switching and tray behavior stay manual checks.
+
+## Clean-PC check (Windows Sandbox)
+`Veloce-Sandbox.cmd` runs `Build\Standalone\Veloce.exe` in Windows Sandbox (no .NET installed)
+and copies its run notes and logs to `Build\sandbox\result`. Requires Windows 11/10 Pro or higher
+with the "Windows Sandbox" feature (the script offers to enable it; a restart is needed).
+
+## Distributing to other PCs
+- Give out `Build\Standalone\Veloce.exe` only. `Build\Release\Veloce.exe` needs the .NET 8 Desktop Runtime.
+- Requires Windows 10 21H2+ or Windows 11, x64, and an administrator account (UAC prompt on every start).
+- The exe is not code-signed: SmartScreen shows "Windows protected your PC" on first run
+  (More info -> Run anyway), and some antivirus products may flag it.
+
 ## One-step release
 ```powershell
 .\Scripts\Publish.ps1            # build + test + publish both distributions

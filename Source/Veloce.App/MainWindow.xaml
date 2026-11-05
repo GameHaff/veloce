@@ -50,7 +50,7 @@
                     <StackPanel x:Name="NavPanel" Margin="6,0,6,8" PreviewKeyDown="NavPanel_PreviewKeyDown">
                         <!-- OVERVIEW -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Overview], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,8,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Dashboard}" AutomationProperties.Name="{Binding Loc[Nav_Dashboard], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Dashboard}" AutomationProperties.Name="{Binding Loc[Nav_Dashboard], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Dashboard">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="📊" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Dashboard], Mode=OneWay}" />
@@ -59,13 +59,13 @@
 
                         <!-- GAMING -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Gaming], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Boost}" AutomationProperties.Name="{Binding Loc[Nav_Boost], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Boost}" AutomationProperties.Name="{Binding Loc[Nav_Boost], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Boost">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⚡" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Boost], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Games}" AutomationProperties.Name="{Binding Loc[Nav_Games], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Games}" AutomationProperties.Name="{Binding Loc[Nav_Games], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Games">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🎮" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Games], Mode=OneWay}" />
@@ -74,13 +74,13 @@
 
                         <!-- OPTIMIZE -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Optimize], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Optimizer}" AutomationProperties.Name="{Binding Loc[Nav_Optimizer], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Optimizer}" AutomationProperties.Name="{Binding Loc[Nav_Optimizer], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Optimizer">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⚙️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Optimizer], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Cleaner}" AutomationProperties.Name="{Binding Loc[Nav_Cleaner], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Cleaner}" AutomationProperties.Name="{Binding Loc[Nav_Cleaner], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Cleaner">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🧹" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Cleaner], Mode=OneWay}" />
@@ -89,25 +89,25 @@
 
                         <!-- MANAGE -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Manage], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Debloat}" AutomationProperties.Name="{Binding Loc[Nav_Debloat], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Debloat}" AutomationProperties.Name="{Binding Loc[Nav_Debloat], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Debloat">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="📦" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Debloat], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Services}" AutomationProperties.Name="{Binding Loc[Nav_Services], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Services}" AutomationProperties.Name="{Binding Loc[Nav_Services], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Services">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🛠️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Services], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Security}" AutomationProperties.Name="{Binding Loc[Nav_Security], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Security}" AutomationProperties.Name="{Binding Loc[Nav_Security], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Security">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🛡️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Security], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Startup}" AutomationProperties.Name="{Binding Loc[Nav_Startup], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Startup}" AutomationProperties.Name="{Binding Loc[Nav_Startup], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Startup">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🚀" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Startup], Mode=OneWay}" />
@@ -116,13 +116,13 @@
 
                         <!-- SYSTEM -->
                         <TextBlock Text="{Binding Loc[Nav_Group_System], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Snapshots}" AutomationProperties.Name="{Binding Loc[Nav_Snapshots], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Snapshots}" AutomationProperties.Name="{Binding Loc[Nav_Snapshots], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Snapshots">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🔄" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Logs}" AutomationProperties.Name="{Binding Loc[Nav_Logs], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Logs}" AutomationProperties.Name="{Binding Loc[Nav_Logs], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Logs">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="📝" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Logs], Mode=OneWay}" />
@@ -131,7 +131,7 @@
 
                         <!-- SETTINGS -->
                         <TextBlock Text="{Binding Loc[Nav_Group_Settings], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Settings}" AutomationProperties.Name="{Binding Loc[Nav_Settings], Mode=OneWay}">
+                        <RadioButton Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="{Binding CurrentView, Mode=TwoWay, Converter={StaticResource NavChecked}, ConverterParameter=Settings}" AutomationProperties.Name="{Binding Loc[Nav_Settings], Mode=OneWay}" AutomationProperties.AutomationId="Nav_Settings">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⚙️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
                                 <TextBlock Text="{Binding Loc[Nav_Settings], Mode=OneWay}" />
