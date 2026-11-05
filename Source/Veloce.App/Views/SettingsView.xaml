@@ -44,6 +44,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <ComboBox Width="120" HorizontalAlignment="Right" 
+                                  AutomationProperties.Name="{Binding Loc[Settings_Theme_Title], Mode=OneWay}"
                                   ItemsSource="{Binding AvailableThemes}" 
                                   SelectedItem="{Binding SelectedTheme}"
                                   >
@@ -61,21 +62,21 @@
                             <TextBlock Text="{Binding Loc[Settings_AutoStart], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_AutoStart_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.AutoStartWithWindows}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.AutoStartWithWindows}" AutomationProperties.Name="{Binding Loc[Settings_AutoStart], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_AutoStart_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                     <Grid Margin="0,0,0,12">
                         <StackPanel Margin="0,0,48,0">
                             <TextBlock Text="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_StartMinimized_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.StartMinimizedToTray}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.StartMinimizedToTray}" AutomationProperties.Name="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_StartMinimized_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                     <Grid>
                         <StackPanel Margin="0,0,48,0">
                             <TextBlock Text="{Binding Loc[Settings_CloseToTray], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_CloseToTray_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.CloseToTray}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.CloseToTray}" AutomationProperties.Name="{Binding Loc[Settings_CloseToTray], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_CloseToTray_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>
@@ -90,7 +91,7 @@
                             <TextBlock Text="{Binding Loc[Settings_AutoBoost], Mode=OneWay, FallbackValue='Automatic Game Detection &amp; Boost'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_AutoBoost_Desc], Mode=OneWay, FallbackValue='Automatically elevates performance when a registered game starts.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableAutoBoost}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableAutoBoost}" AutomationProperties.Name="{Binding Loc[Settings_AutoBoost], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_AutoBoost_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Grid Margin="0,0,0,12">
@@ -98,7 +99,7 @@
                             <TextBlock Text="{Binding Loc[Settings_AutoRestore], Mode=OneWay, FallbackValue='Automatic Baseline Restore'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_AutoRestore_Desc], Mode=OneWay, FallbackValue='Restores standard power plan and priorities on game exit.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableAutoRestore}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableAutoRestore}" AutomationProperties.Name="{Binding Loc[Settings_AutoRestore], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_AutoRestore_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Grid>
@@ -106,7 +107,7 @@
                             <TextBlock Text="{Binding Loc[Settings_Notifications], Mode=OneWay, FallbackValue='System Tray Notifications'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_Notifications_Desc], Mode=OneWay, FallbackValue='부스트 및 복원 진행 시 알림 메시지를 표시합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableNotifications}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableNotifications}" AutomationProperties.Name="{Binding Loc[Settings_Notifications], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_Notifications_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>
@@ -121,7 +122,7 @@
                             <TextBlock Text="{Binding Loc[Settings_CoreParking_Title], Mode=OneWay, FallbackValue='CPU 코어 파킹 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_CoreParking_Desc], Mode=OneWay, FallbackValue='게임 중 모든 CPU 코어를 활성 상태로 유지합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableCoreParkingOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableCoreParkingOptimization}" AutomationProperties.Name="{Binding Loc[Settings_CoreParking_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_CoreParking_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Grid Margin="0,0,0,12">
@@ -129,7 +130,7 @@
                             <TextBlock Text="{Binding Loc[Settings_Timer_Title], Mode=OneWay, FallbackValue='타이머 해상도 최적화 (0.5ms)'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_Timer_Desc], Mode=OneWay, FallbackValue='지연 시간을 줄이기 위해 커널 스케줄러 타이머를 최소화합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableTimerResolutionOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableTimerResolutionOptimization}" AutomationProperties.Name="{Binding Loc[Settings_Timer_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_Timer_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Grid Margin="0,0,0,12">
@@ -137,7 +138,7 @@
                             <TextBlock Text="{Binding Loc[Settings_Priority_Title], Mode=OneWay, FallbackValue='프로세스 우선순위 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_Priority_Desc], Mode=OneWay, FallbackValue='실행 중인 게임의 우선순위를 높음으로 설정합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableProcessPriorityOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableProcessPriorityOptimization}" AutomationProperties.Name="{Binding Loc[Settings_Priority_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_Priority_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Grid Margin="0,0,0,12">
@@ -145,14 +146,14 @@
                             <TextBlock Text="{Binding Loc[Settings_GameMode_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_GameMode_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableGameModeOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableGameModeOptimization}" AutomationProperties.Name="{Binding Loc[Settings_GameMode_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_GameMode_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                     <Grid>
                         <StackPanel Margin="0,0,48,0">
                             <TextBlock Text="{Binding Loc[Settings_Registry_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding Loc[Settings_Registry_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableRegistryOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding Config.EnableRegistryOptimization}" AutomationProperties.Name="{Binding Loc[Settings_Registry_Title], Mode=OneWay}" AutomationProperties.HelpText="{Binding Loc[Settings_Registry_Desc], Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>

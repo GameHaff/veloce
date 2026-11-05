@@ -110,12 +110,15 @@ namespace Veloce.Tests
         }
 
         /// <summary>
-        /// Every button in the window and in all 12 views must expose a non-empty accessible name.
-        /// WPF only derives one from string content, so icon buttons ("✕") and buttons whose content
-        /// is a panel (icon + label) read as unnamed unless AutomationProperties.Name is set.
+        /// Every button, check box, toggle and combo box in the window and in all 12 views must expose
+        /// a non-empty accessible name. WPF only derives one from string content, so icon buttons ("✕"),
+        /// buttons whose content is a panel (icon + label) and check boxes labeled by a separate
+        /// TextBlock read as unnamed unless AutomationProperties.Name is set.
+        /// Parts of a control's own template (e.g. a ComboBox's drop-down toggle) are skipped: screen
+        /// readers announce the owning control, not its parts.
         /// </summary>
         [Fact]
-        public void AllButtons_HaveAccessibleNames()
+        public void AllInteractiveControls_HaveAccessibleNames()
         {
             WpfTestHost.Run(() =>
             {
@@ -129,6 +132,8 @@ namespace Veloce.Tests
                     var vm = Assert.IsType<MainViewModel>(window.DataContext);
                     // A game row, so the per-row delete button is generated.
                     vm.FilteredGames.Add(new GameProfile { Name = "Test Game", ProcessName = "testgame" });
+                    // A cleaner row, so the per-row selection check box is generated.
+                    vm.CleanerResults.Add(new Veloce.Cleaner.CleanerCategoryResult { CategoryName = "Recycle Bin", DisplayName = "Recycle Bin" });
 
                     var roots = new List<FrameworkElement> { window };
                     roots.AddRange(new FrameworkElement[]
@@ -146,15 +151,21 @@ namespace Veloce.Tests
                         root.Arrange(new Rect(0, 0, 1320, 820));
                         root.UpdateLayout();
 
-                        foreach (var button in FindVisual<ButtonBase>(root))
+                        foreach (var control in FindVisual<Control>(root))
                         {
-                            var name = UIElementAutomationPeer.CreatePeerForElement(button)?.GetName();
+                            if (control is not (ButtonBase or ComboBox)) continue;
+                            if (control.TemplatedParent is Control) continue; // part of another control's template
+
+                            var name = UIElementAutomationPeer.CreatePeerForElement(control)?.GetName();
                             if (string.IsNullOrWhiteSpace(name))
-                                unnamed.Add($"{root.GetType().Name}: {button.GetType().Name} content='{button.Content}'");
+                            {
+                                string content = control is ContentControl cc ? $" content='{cc.Content}'" : "";
+                                unnamed.Add($"{root.GetType().Name}: {control.GetType().Name}{content}");
+                            }
                         }
                     }
 
-                    Assert.True(unnamed.Count == 0, "Buttons without an accessible name:\n" + string.Join("\n", unnamed));
+                    Assert.True(unnamed.Count == 0, "Controls without an accessible name:\n" + string.Join("\n", unnamed));
                 }
                 finally
                 {

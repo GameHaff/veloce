@@ -59,6 +59,7 @@
 
                                 <!-- Checkbox -->
                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                          AutomationProperties.Name="{Binding DisplayName, Mode=OneWay}"
                                           Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleCleanerItemCommand}"
                                           CommandParameter="{Binding}" />
 
