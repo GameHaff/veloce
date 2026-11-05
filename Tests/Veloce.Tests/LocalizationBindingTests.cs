@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -137,6 +138,39 @@ namespace Veloce.Tests
             }
 
             loc.CurrentLanguage = "ko-KR";
+        }
+
+        /// <summary>
+        /// Text written straight into XAML never follows a language switch; English mode showed the
+        /// cleaner risk badge as "위험도: Safe". Korean is allowed only in FallbackValue and comments.
+        /// </summary>
+        [Fact]
+        public void XAML_HasNoHardCodedKoreanOutsideFallbackValues()
+        {
+            string solutionRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\.."));
+            string appDir = Path.Combine(solutionRoot, @"Source\Veloce.App");
+            var xamlFiles = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories)
+                .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                         && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+
+            var comment = new Regex(@"<!--.*?-->", RegexOptions.Singleline);
+            var fallback = new Regex(@"FallbackValue\s*=\s*'[^']*'");
+            var hangul = new Regex(@"[가-힣]");
+            var violations = new System.Collections.Generic.List<string>();
+
+            foreach (var file in xamlFiles)
+            {
+                var lines = File.ReadAllLines(file);
+                string stripped = comment.Replace(string.Join("\n", lines), m => new string('\n', m.Value.Count(c => c == '\n')));
+                var strippedLines = stripped.Split('\n');
+                for (int i = 0; i < strippedLines.Length; i++)
+                {
+                    if (hangul.IsMatch(fallback.Replace(strippedLines[i], "")))
+                        violations.Add($"{Path.GetFileName(file)}:{i + 1}: {strippedLines[i].Trim()}");
+                }
+            }
+
+            Assert.True(violations.Count == 0, "Hard-coded Korean in XAML:\n" + string.Join("\n", violations));
         }
 
         [Fact]

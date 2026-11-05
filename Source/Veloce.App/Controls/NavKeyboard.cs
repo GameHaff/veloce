@@ -22,5 +22,11 @@ namespace Veloce.App.Controls
                 _ => null
             };
         }
+
+        /// <summary>
+        /// True for Enter: RadioButtons switch on Space natively but ignore Enter, so the sidebar
+        /// selects the focused item itself.
+        /// </summary>
+        public static bool IsActivationKey(Key key) => key == Key.Enter;
     }
 }

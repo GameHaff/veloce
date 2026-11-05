@@ -100,6 +100,19 @@ namespace Veloce.Tests
             Assert.Equal(expected, NavKeyboard.TargetIndex(current, 12, key));
         }
 
+        /// <summary>
+        /// WPF RadioButtons switch on Space but ignore Enter, so Enter on a focused sidebar item
+        /// left the view unchanged. The sidebar handles Enter itself.
+        /// </summary>
+        [Theory]
+        [InlineData(Key.Enter, true)]
+        [InlineData(Key.Space, false)]
+        [InlineData(Key.Down, false)]
+        public void NavKeyboard_EnterActivatesFocusedItem(Key key, bool activates)
+        {
+            Assert.Equal(activates, NavKeyboard.IsActivationKey(key));
+        }
+
         [Fact]
         public void NavKeyboard_IgnoresOtherKeys_AndUnfocusedSidebar()
         {

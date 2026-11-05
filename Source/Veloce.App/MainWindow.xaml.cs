@@ -36,6 +36,11 @@ namespace Veloce.App
                 items[target].BringIntoView();
                 e.Handled = true;
             }
+            else if (current >= 0 && NavKeyboard.IsActivationKey(e.Key))
+            {
+                items[current].IsChecked = true;
+                e.Handled = true;
+            }
         }
 
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
