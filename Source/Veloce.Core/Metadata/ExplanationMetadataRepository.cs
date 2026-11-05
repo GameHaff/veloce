@@ -146,6 +146,29 @@ namespace Veloce.Core.Metadata
                 "Consider Removal (Non-essential)",
                 "Safe (Zero impact)"
             ),
+            // Windows components that ship without any description text (found by the Windows UI check).
+            ["Microsoft.Win32WebViewHost"] = (
+                "Windows의 일반 데스크톱 앱 안에서 웹 화면을 표시할 때 쓰는 Windows 구성 요소입니다.",
+                "이 구성 요소를 쓰는 앱에서 웹 화면이 표시되지 않을 수 있습니다.",
+                "유지 권장 (Windows 구성 요소)",
+                "높음 (다른 앱의 화면 표시에 영향)",
+                "Protected", "Protected", true,
+                "Windows component that hosts web content inside desktop applications.",
+                "Apps that rely on it may fail to show web content.",
+                "Keep Recommended (Windows component)",
+                "High (Affects other apps' UI)"
+            ),
+            ["Microsoft.Windows.XGpuEjectDialog"] = (
+                "외장 GPU를 안전하게 분리할 때 표시되는 Windows 대화 상자 구성 요소입니다.",
+                "외장 GPU 분리 안내 창이 표시되지 않을 수 있습니다.",
+                "유지 권장 (Windows 구성 요소)",
+                "높음 (Windows 구성 요소)",
+                "Protected", "Protected", true,
+                "Windows dialog shown when safely detaching an external GPU.",
+                "The external GPU detach dialog may not appear.",
+                "Keep Recommended (Windows component)",
+                "High (Windows component)"
+            ),
             ["Microsoft.WindowsStore"] = (
                 "Microsoft 공식 앱 스토어 및 UWP 앱 업데이트 관리자입니다.",
                 "스토어 앱 설치 및 기존 스토어 앱 업데이트가 불가능해집니다.",

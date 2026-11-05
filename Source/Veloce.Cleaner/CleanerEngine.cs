@@ -123,6 +123,7 @@ namespace Veloce.Cleaner
                     item.DisplayName = item.CategoryName;
                     break;
             }
+            item.NotifyAllChanged();
         }
     }
 }

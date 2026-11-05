@@ -10,7 +10,7 @@ using Veloce.Core.Localization;
 
 namespace Veloce.Management
 {
-    public class WindowsServiceItem
+    public class WindowsServiceItem : ObservableItem
     {
         public string ServiceName { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
@@ -66,6 +66,7 @@ namespace Veloce.Management
             item.ImpactDescription = string.IsNullOrWhiteSpace(exp.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : exp.ImpactDescription;
             item.RecommendationText = exp.RecommendationText ?? (isKr ? "확인 필요" : "Needs Review");
             item.RiskText = exp.RiskText ?? (isKr ? "안전" : "Safe");
+            item.NotifyAllChanged();
         }
 
         public Task<List<WindowsServiceItem>> GetAllServicesAsync()

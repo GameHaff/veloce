@@ -83,12 +83,8 @@ namespace Veloce.App.ViewModels
         {
             RunOnUI(() =>
             {
-                var items = CleanerResults.ToList();
-                foreach (var r in items) CleanerEngine.ApplyLocalizedTexts(r);
-                // The result texts do not raise change notifications; re-adding the same objects
-                // makes the rows re-read them.
-                CleanerResults.Clear();
-                foreach (var r in items) CleanerResults.Add(r);
+                // Each result notifies its bindings, so the rows update in place (no list rebuild).
+                foreach (var r in CleanerResults) CleanerEngine.ApplyLocalizedTexts(r);
             });
         }
 

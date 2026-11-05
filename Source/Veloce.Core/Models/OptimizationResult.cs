@@ -4,7 +4,7 @@ using Veloce.Core.Localization;
 
 namespace Veloce.Core.Models
 {
-    public class OptimizationResult
+    public class OptimizationResult : ObservableItem
     {
         public string OptimizerName { get; set; } = string.Empty;
         public OptimizationRiskLevel RiskLevel { get; set; } = OptimizationRiskLevel.Safe;

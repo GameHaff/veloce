@@ -21,7 +21,7 @@ namespace Veloce.Management
         RemoveFailed
     }
 
-    public class AppxPackageItem
+    public class AppxPackageItem : ObservableItem
     {
         public string Name { get; set; } = string.Empty;
         public string PackageFullName { get; set; } = string.Empty;
@@ -176,6 +176,7 @@ namespace Veloce.Management
             item.ImpactDescription = exp.ImpactDescription;
             item.RecommendationText = exp.RecommendationText;
             item.RiskText = exp.RiskText;
+            item.NotifyAllChanged();
         }
 
         private static string FormatPublisher(string publisher)

@@ -18,7 +18,7 @@ namespace Veloce.Management
         NotPresent
     }
 
-    public class DetectedSecurityModule
+    public class DetectedSecurityModule : Veloce.Core.Models.ObservableItem
     {
         public string Name { get; set; } = string.Empty;
         public string Vendor { get; set; } = string.Empty;
@@ -70,6 +70,7 @@ namespace Veloce.Management
             module.ImpactDescription = exp.ImpactDescription;
             module.RecommendationText = exp.RecommendationText;
             module.RiskText = exp.RiskText;
+            module.NotifyAllChanged();
         }
 
         public Task<List<DetectedSecurityModule>> ScanModulesAsync()

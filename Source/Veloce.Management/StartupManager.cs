@@ -10,7 +10,7 @@ using Veloce.Core.Localization;
 
 namespace Veloce.Management
 {
-    public class StartupItem
+    public class StartupItem : Veloce.Core.Models.ObservableItem
     {
         public string Name { get; set; } = string.Empty;
         public string Command { get; set; } = string.Empty;
@@ -77,6 +77,7 @@ namespace Veloce.Management
             item.ImpactDescription = exp.ImpactDescription;
             item.RecommendationText = exp.RecommendationText;
             item.RiskText = exp.RiskText;
+            item.NotifyAllChanged();
         }
 
         public Task<List<StartupItem>> GetStartupItemsAsync()

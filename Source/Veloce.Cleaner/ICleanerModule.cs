@@ -36,6 +36,9 @@ namespace Veloce.Cleaner
 
         public string SizeDisplay => FormatBytes(BytesTotal);
 
+        /// <summary>Signals that every property may have changed (language switch).</summary>
+        public void NotifyAllChanged() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+
         private void OnPropertyChanged([CallerMemberName] string? name = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

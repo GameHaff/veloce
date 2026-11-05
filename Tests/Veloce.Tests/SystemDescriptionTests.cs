@@ -165,6 +165,45 @@ namespace Veloce.Tests
             Assert.Equal("Acer Incorporated", fromFile.Publisher);
         }
 
+        /// <summary>
+        /// Refilling texts must notify the item's bindings (empty property name = all properties),
+        /// so rows update in place on a language switch instead of the lists being rebuilt.
+        /// </summary>
+        [Fact]
+        public void ApplyLocalizedTexts_NotifiesAllBindings()
+        {
+            int Count(System.ComponentModel.INotifyPropertyChanged item, System.Action apply)
+            {
+                int n = 0;
+                item.PropertyChanged += (_, e) => { if (string.IsNullOrEmpty(e.PropertyName)) n++; };
+                apply();
+                return n;
+            }
+
+            var service = new WindowsServiceItem { ServiceName = "X" };
+            var startup = new StartupItem { Name = "X" };
+            var package = new AppxPackageItem { Name = "X" };
+            var module = new DetectedSecurityModule { Name = "X" };
+            var cleaner = new Veloce.Cleaner.CleanerCategoryResult { CategoryName = "Recycle Bin" };
+
+            Assert.Equal(1, Count(service, () => ServiceManager.ApplyLocalizedTexts(service)));
+            Assert.Equal(1, Count(startup, () => StartupManager.ApplyLocalizedTexts(startup)));
+            Assert.Equal(1, Count(package, () => DebloatManager.ApplyLocalizedTexts(package)));
+            Assert.Equal(1, Count(module, () => SecurityScanner.ApplyLocalizedTexts(module)));
+            Assert.Equal(1, Count(cleaner, () => Veloce.Cleaner.CleanerEngine.ApplyLocalizedTexts(cleaner)));
+        }
+
+        [Theory]
+        [InlineData("Microsoft.Win32WebViewHost")]
+        [InlineData("Microsoft.Windows.XGpuEjectDialog")]
+        public void WindowsComponentsWithoutDescription_AreCuratedAndProtected(string package)
+        {
+            var exp = ExplanationMetadataRepository.GetDebloatExplanation(package, "ko-KR");
+            Assert.Equal("Protected", exp.RecommendationCode);
+            Assert.True(exp.IsProtected);
+            Assert.DoesNotContain("등록된 기능 정보가 없습니다", exp.RoleDescription);
+        }
+
         [Fact]
         public void ParsePackageList_ReadsInstallLocation()
         {

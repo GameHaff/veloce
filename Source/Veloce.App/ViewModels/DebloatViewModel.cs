@@ -126,9 +126,8 @@ namespace Veloce.App.ViewModels
         {
             RunOnUI(() =>
             {
+                // Each package notifies its bindings, so the rows update in place (no list rebuild).
                 foreach (var p in DebloatPackages) DebloatManager.ApplyLocalizedTexts(p);
-                // Refresh regenerates the item containers, so the rows re-read the updated texts.
-                DebloatItemsView.Refresh();
                 UpdateDebloatSearchResultText();
             });
         }

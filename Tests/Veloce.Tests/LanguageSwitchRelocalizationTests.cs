@@ -84,14 +84,27 @@ namespace Veloce.Tests
 
                     var before = (service.RoleDescription, startup.Publisher, module.RoleDescription, package.Category);
 
+                    // Rows must update in place: rebuilding the lists regenerated the row containers
+                    // and screen readers kept reading the old texts (Windows UI check, D2 note 3).
+                    int listResets = 0;
+                    vm.Services.CollectionChanged += (_, _) => listResets++;
+                    vm.StartupItems.CollectionChanged += (_, _) => listResets++;
+                    vm.SecurityModules.CollectionChanged += (_, _) => listResets++;
+                    vm.DebloatPackages.CollectionChanged += (_, _) => listResets++;
+                    var notified = new System.Collections.Generic.HashSet<object>();
+                    foreach (var item in new Veloce.Core.Models.ObservableItem[] { service, startup, module, package })
+                    {
+                        item.PropertyChanged += (sender, e) => { if (string.IsNullOrEmpty(e.PropertyName)) notified.Add(sender!); };
+                    }
+
                     loc.CurrentLanguage = "en-US";
 
                     Assert.Equal("Windows background service process.", service.RoleDescription);
                     Assert.NotEqual(before.Publisher, startup.Publisher);
                     Assert.NotEqual(before.Item3, module.RoleDescription);
                     Assert.NotEqual(before.Category, package.Category);
-                    // The visible (filtered) list holds the same, now English, objects.
-                    Assert.Contains(service, vm.FilteredServices);
+                    Assert.Equal(0, listResets);
+                    Assert.Equal(4, notified.Count);
                 });
             }
             finally

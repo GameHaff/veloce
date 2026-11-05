@@ -717,8 +717,6 @@ namespace Veloce.App.ViewModels
                 OnPropertyChanged(nameof(DiscoveryStatusText));
                 RelocalizeScannedItems();
                 RelocalizeBoostScreen();
-                ApplyServicesFilters();
-                ApplyStartupFilters();
                 ApplyGameFilters();
 
                 // The drawer holds a snapshot built in the previous language; rebuild it from its source.
@@ -729,7 +727,8 @@ namespace Veloce.App.ViewModels
         /// <summary>
         /// Scanned items (services, startup apps, security modules, packages, cleaner results) carry
         /// their descriptions as plain strings filled in the language active at scan time. Refill them
-        /// in the current language; the filter calls that follow rebuild the visible lists.
+        /// in the current language; each item then notifies its bindings, so the rows update in place.
+        /// The lists are not rebuilt: regenerated rows left screen readers reading the old texts.
         /// </summary>
         private void RelocalizeScannedItems()
         {
@@ -743,10 +742,7 @@ namespace Veloce.App.ViewModels
             }
             lock (_securityLock)
             {
-                var modules = SecurityModules.ToList();
-                foreach (var m in modules) SecurityScanner.ApplyLocalizedTexts(m);
-                SecurityModules.Clear();
-                foreach (var m in modules) SecurityModules.Add(m);
+                foreach (var m in SecurityModules) SecurityScanner.ApplyLocalizedTexts(m);
             }
             DebloatVM.RelocalizeItems();
             CleanerVM.RelocalizeItems();
@@ -1751,12 +1747,10 @@ namespace Veloce.App.ViewModels
         private void RelocalizeBoostScreen()
         {
             foreach (var item in BoostPlan) item.RefreshTexts();
-            // Result rows compute their status text from the language; re-add them so they re-read it.
+            // Result rows compute their status text from the language; let them re-read it in place.
             lock (_boostResultsLock)
             {
-                var results = LastBoostResults.ToList();
-                LastBoostResults.Clear();
-                foreach (var r in results) LastBoostResults.Add(r);
+                foreach (var r in LastBoostResults) r.NotifyAllChanged();
             }
             OnPropertyChanged(nameof(LastBoostSummary));
             RefreshBoostPlan();
