@@ -28,6 +28,19 @@ namespace Veloce.Core.Models
             : Priority.ToString();
         public string PowerPlanGuid { get; set; } = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"; // High Performance
         public PerformanceProfileType ProfileType { get; set; } = PerformanceProfileType.Gaming;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ProfileDisplay => LocalizationManager.Instance[GetProfileLocKey(ProfileType)];
+
+        /// <summary>Localization key of a profile's display name.</summary>
+        public static string GetProfileLocKey(PerformanceProfileType profile) => profile switch
+        {
+            PerformanceProfileType.Safe => "Profile_Safe",
+            PerformanceProfileType.Balanced => "Profile_Balanced",
+            PerformanceProfileType.Aggressive => "Profile_Aggressive",
+            PerformanceProfileType.Experimental => "Profile_Experimental",
+            _ => "Profile_Gaming"
+        };
         public string? LaunchArguments { get; set; }
         public DateTime LastPlayed { get; set; }
         public DateTime LastDiscoveredAt { get; set; } = DateTime.Now;

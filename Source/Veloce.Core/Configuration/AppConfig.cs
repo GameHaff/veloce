@@ -16,6 +16,7 @@ namespace Veloce.Core.Configuration
         public bool EnableNotifications { get; set; } = true;
         public int HardwareMonitoringIntervalMs { get; set; } = 1000;
         public PerformanceProfileType DefaultPerformanceProfile { get; set; } = PerformanceProfileType.Gaming;
+        public bool EnablePowerPlanOptimization { get; set; } = true;
         public bool EnableCoreParkingOptimization { get; set; } = true;
         public bool EnableHagsOptimization { get; set; } = false;
         public bool EnableTimerResolutionOptimization { get; set; } = true;

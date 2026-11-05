@@ -175,34 +175,12 @@ namespace Veloce.Optimization
 
         private static string? GetSkipReason(IOptimizer optimizer, PerformanceProfileType profile, AppConfig config)
         {
-            bool enabled = optimizer.Id switch
+            return BoostPolicy.GetState(optimizer.Id, optimizer.RiskLevel, profile, config) switch
             {
-                "ProcessPriority" => config.EnableProcessPriorityOptimization,
-                "GameMode" => config.EnableGameModeOptimization,
-                "Registry" => config.EnableRegistryOptimization,
-                "CoreParking" => config.EnableCoreParkingOptimization,
-                "TimerResolution" => config.EnableTimerResolutionOptimization,
-                _ => true
+                BoostItemState.DisabledByUser => $"{optimizer.Id} optimization is disabled in Settings",
+                BoostItemState.BlockedByProfile => $"{optimizer.RiskLevel} optimizer is not allowed in the {profile} profile",
+                _ => null
             };
-            if (!enabled)
-            {
-                return $"{optimizer.Id} optimization is disabled in Settings";
-            }
-
-            // Profile risk policy: Safe applies only Safe optimizers, Balanced adds Advanced ones,
-            // Gaming and above allow every registered optimizer.
-            var maxRisk = profile switch
-            {
-                PerformanceProfileType.Safe => OptimizationRiskLevel.Safe,
-                PerformanceProfileType.Balanced => OptimizationRiskLevel.Advanced,
-                _ => OptimizationRiskLevel.Experimental
-            };
-            if (optimizer.RiskLevel > maxRisk)
-            {
-                return $"{optimizer.RiskLevel} optimizer is not allowed in the {profile} profile";
-            }
-
-            return null;
         }
 
         public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
