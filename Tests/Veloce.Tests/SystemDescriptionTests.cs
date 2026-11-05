@@ -157,6 +157,12 @@ namespace Veloce.Tests
                 new SystemItemInfo("Acer Care Center Service", "Acer Incorporated"));
             Assert.Equal("Acer Care Center Service", exp.RoleDescription);
             Assert.Equal("Acer Incorporated", exp.Publisher);
+            Assert.Contains("서비스 설명", exp.SourceInfo);
+
+            var fromFile = ExplanationMetadataRepository.GetServiceExplanation("VeloceTestUnknownService", "ko-KR",
+                new SystemItemInfo("Acer Care Center Software Component", "Acer Incorporated", FromFileInfo: true));
+            Assert.Contains("실행 파일 정보", fromFile.SourceInfo);
+            Assert.Equal("Acer Incorporated", fromFile.Publisher);
         }
 
         [Fact]

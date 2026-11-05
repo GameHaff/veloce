@@ -26,7 +26,9 @@ namespace Veloce.Core.Metadata
     /// Description and publisher that Windows itself provides for an item (service description,
     /// executable file description, AppX manifest). Shown only when Veloce has no curated entry.
     /// </summary>
-    public sealed record SystemItemInfo(string? Description, string? Publisher);
+    /// <param name="FromFileInfo">True when the description is the file description of the item's
+    /// binary rather than a description written for the item (e.g. a service without one).</param>
+    public sealed record SystemItemInfo(string? Description, string? Publisher, bool FromFileInfo = false);
 
     public static class ExplanationMetadataRepository
     {
@@ -488,7 +490,9 @@ namespace Veloce.Core.Metadata
                 RecommendationCode = "NeedsReview",
                 IsProtected = false,
                 SourceInfo = sysDesc != null
-                    ? (isKr ? "Windows 제공 설명 (서비스 설명)" : "Description provided by Windows (service description)")
+                    ? (system!.FromFileInfo
+                        ? (isKr ? "Windows 제공 설명 (실행 파일 정보)" : "Description provided by Windows (file information)")
+                        : (isKr ? "Windows 제공 설명 (서비스 설명)" : "Description provided by Windows (service description)"))
                     : (isKr ? "Windows 서비스 컨트롤러" : "Windows Service Controller")
             };
         }

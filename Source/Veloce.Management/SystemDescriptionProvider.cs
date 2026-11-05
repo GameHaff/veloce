@@ -61,8 +61,9 @@ namespace Veloce.Management
                     company = Clean(info.CompanyName);
                 }
 
+                bool fromFile = description == null && fileDescription != null;
                 description ??= fileDescription;
-                return description == null && company == null ? null : new SystemItemInfo(description, company);
+                return description == null && company == null ? null : new SystemItemInfo(description, company, fromFile);
             }
             catch
             {

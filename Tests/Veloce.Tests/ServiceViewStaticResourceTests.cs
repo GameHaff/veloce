@@ -61,6 +61,16 @@ namespace Veloce.Tests
             Assert.Equal("Windows가 제공한 설명", vm.SelectedDrawerItem!.RoleDescription);
             Assert.Contains("Windows 제공 설명", vm.SelectedDrawerItem.SourceInfo);
             Assert.Contains("시작 유형", vm.SelectedDrawerItem.SourceInfo);
+            // The service's company, not a fixed "Microsoft Windows" (Windows UI check B3-b).
+            Assert.Equal("Vendor", vm.SelectedDrawerItem.Publisher);
+
+            // A vendor service without a Description: text from its binary, source says so.
+            var vendor = new WindowsServiceItem { ServiceName = "VeloceTestVendorService", DisplayName = "Vendor", Status = "Running", StartType = "Automatic",
+                SystemInfo = new Veloce.Core.Metadata.SystemItemInfo("Acer Care Center Software Component", "Acer Incorporated", FromFileInfo: true) };
+            ServiceManager.ApplyLocalizedTexts(vendor);
+            vm.OpenItemDrawer(vendor);
+            Assert.Equal("Acer Incorporated", vm.SelectedDrawerItem!.Publisher);
+            Assert.Contains("실행 파일 정보", vm.SelectedDrawerItem.SourceInfo);
 
             var startup = new StartupItem { Name = "VeloceTestUnknownStartup", Command = "C:\\x.exe", Location = "Startup Folder", SystemInfo = system };
             StartupManager.ApplyLocalizedTexts(startup);

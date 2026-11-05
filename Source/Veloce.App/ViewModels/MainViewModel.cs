@@ -1322,7 +1322,8 @@ namespace Veloce.App.ViewModels
                     {
                         Identifier = svc.ServiceName,
                         DisplayName = string.IsNullOrWhiteSpace(svc.DisplayName) ? svc.ServiceName : svc.DisplayName,
-                        Publisher = "Microsoft Windows",
+                        // Curated entries say Microsoft Windows; others show the binary's company when known.
+                        Publisher = ExplanationMetadataRepository.GetServiceExplanation(svc.ServiceName, null, svc.SystemInfo).Publisher,
                         Category = isKr ? "시스템 서비스" : "System Service",
                         RoleDescription = string.IsNullOrWhiteSpace(svc.RoleDescription) ? noDesc : svc.RoleDescription,
                         ImpactDescription = string.IsNullOrWhiteSpace(svc.ImpactDescription) ? unknown : svc.ImpactDescription,
