@@ -1315,7 +1315,8 @@ namespace Veloce.App.ViewModels
                         RiskLevel = pkg.RiskLevel,
                         RecommendationCode = pkg.RecommendationCode,
                         IsProtected = pkg.IsProtected,
-                        SourceInfo = isKr ? "AppX 패키지 메타데이터" : "AppX Package Metadata"
+                        // Same source as the list: curated entry, Windows-provided text, or generic.
+                        SourceInfo = ExplanationMetadataRepository.GetDebloatExplanation(pkg.Name, null, pkg.SystemInfo).SourceInfo
                     },
                     WindowsServiceItem svc => new ItemExplanation
                     {
@@ -1330,7 +1331,8 @@ namespace Veloce.App.ViewModels
                         RiskLevel = svc.IsProtected ? "Protected" : "Low",
                         RecommendationCode = svc.RecommendationCode,
                         IsProtected = svc.IsProtected,
-                        SourceInfo = isKr ? $"시작 유형: {svc.StartTypeDisplay} | 상태: {svc.StatusDisplay}" : $"Start Type: {svc.StartType} | Status: {svc.Status}"
+                        SourceInfo = ExplanationMetadataRepository.GetServiceExplanation(svc.ServiceName, null, svc.SystemInfo).SourceInfo + " | " +
+                            (isKr ? $"시작 유형: {svc.StartTypeDisplay} | 상태: {svc.StatusDisplay}" : $"Start Type: {svc.StartType} | Status: {svc.Status}")
                     },
                     StartupItem st => new ItemExplanation
                     {
@@ -1345,7 +1347,7 @@ namespace Veloce.App.ViewModels
                         RiskLevel = st.RiskLevel,
                         RecommendationCode = st.RecommendationCode,
                         IsProtected = st.IsProtected,
-                        SourceInfo = $"{st.LocationDisplay} | {st.Command}"
+                        SourceInfo = $"{ExplanationMetadataRepository.GetStartupExplanation(st.Name, null, st.SystemInfo).SourceInfo} | {st.LocationDisplay} | {st.Command}"
                     },
                     DetectedSecurityModule sec => new ItemExplanation
                     {
