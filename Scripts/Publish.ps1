@@ -19,18 +19,37 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 # A test host left over from an earlier run keeps Tests\...\bin\*.dll locked, so the build
 # cannot copy them (MSB3026 "being used by another process"). Stop only test hosts started from
 # this repository; they hold no system state (opt-in system tests are skipped).
-function Stop-LeftoverTestHosts {
-    $hosts = @(Get-CimInstance Win32_Process -Filter "Name='testhost.exe' OR Name='testhost.x86.exe' OR Name='dotnet.exe'" -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.CommandLine -and
-            $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
-            ($_.Name -ne 'dotnet.exe' -or $_.CommandLine -match 'testhost')
-        })
-    foreach ($h in $hosts) {
-        Write-Host ("Stopping leftover test host (PID {0}) that locks the test binaries." -f $h.ProcessId) -ForegroundColor Yellow
-        Stop-Process -Id $h.ProcessId -Force -ErrorAction SilentlyContinue
+function Get-RepoTestHosts {
+    $result = @()
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='testhost.exe' OR Name='testhost.x86.exe' OR Name='dotnet.exe'" -ErrorAction SilentlyContinue)) {
+        $exe = "$($p.ExecutablePath)"
+        $cmd = "$($p.CommandLine)"
+        $isTestHost = $p.Name -ne 'dotnet.exe' -or $cmd -match 'testhost'
+        $inRepo = $exe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or
+                  $cmd.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        if ($isTestHost -and $inRepo) { $result += $p }
     }
-    if ($hosts.Count -gt 0) { Start-Sleep -Seconds 1 }
+    return $result
+}
+
+function Stop-LeftoverTestHosts {
+    $hosts = @(Get-RepoTestHosts)
+    if ($hosts.Count -eq 0) {
+        Write-Host "No leftover test host found."
+        return
+    }
+    foreach ($h in $hosts) {
+        Write-Host ("Stopping leftover test host PID {0} (started {1}): {2}" -f $h.ProcessId, $h.CreationDate, $h.ExecutablePath) -ForegroundColor Yellow
+        try { Stop-Process -Id $h.ProcessId -Force -ErrorAction Stop }
+        catch { Write-Host ("  Stop-Process failed: {0}" -f $_.Exception.Message) -ForegroundColor Red }
+    }
+    foreach ($h in $hosts) { Wait-Process -Id $h.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }
+
+    $still = @(Get-RepoTestHosts)
+    if ($still.Count -gt 0) {
+        $ids = ($still | ForEach-Object { $_.ProcessId }) -join ", "
+        throw "Test host PID $ids is still running and locks the test binaries. End it in Task Manager (Details tab) or restart Windows, then run again."
+    }
 }
 
 Push-Location $root
