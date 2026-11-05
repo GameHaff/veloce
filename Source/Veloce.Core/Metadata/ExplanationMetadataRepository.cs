@@ -478,7 +478,7 @@ namespace Veloce.Core.Metadata
             {
                 Identifier = serviceName,
                 DisplayName = serviceName,
-                Publisher = isKr ? "Windows 서비스" : "Windows Service",
+                Publisher = system?.Publisher ?? (isKr ? "Windows 서비스" : "Windows Service"),
                 Category = isKr ? "백그라운드 서비스" : "Background Service",
                 RoleDescription = sysDesc ?? (isKr ? "Windows 백그라운드 프로세스입니다." : "Windows background service process."),
                 ImpactDescription = isKr ? "서비스 중지 시 해당 기능 및 연관 프로그램이 동작하지 않을 수 있습니다." : "Stopping may disable dependent programs and features.",

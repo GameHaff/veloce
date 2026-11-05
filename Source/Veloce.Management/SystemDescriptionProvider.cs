@@ -34,13 +34,83 @@ namespace Veloce.Management
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{serviceName}", false);
-                string? description = Clean(ResolveText(key?.GetValue("Description") as string));
-                return description == null ? null : new SystemItemInfo(description, null);
+                if (key == null) return null;
+
+                string? description = Clean(ResolveText(key.GetValue("Description") as string));
+
+                // Many vendor services (Acer, Intel, ...) register no Description. Fall back to the
+                // file description and company of the binary that implements the service: the
+                // ServiceDll for shared svchost services, otherwise the service executable.
+                string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string? binary = null;
+                using (var parameters = key.OpenSubKey("Parameters", false))
+                {
+                    binary = ResolveServiceBinaryPath(parameters?.GetValue("ServiceDll") as string, windowsDir);
+                }
+                if (binary == null)
+                {
+                    binary = ResolveServiceBinaryPath(key.GetValue("ImagePath", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, windowsDir);
+                    if (binary != null && IsSharedServiceHost(binary)) binary = null;
+                }
+
+                string? fileDescription = null, company = null;
+                if (binary != null && File.Exists(binary))
+                {
+                    var info = FileVersionInfo.GetVersionInfo(binary);
+                    fileDescription = Clean(info.FileDescription);
+                    company = Clean(info.CompanyName);
+                }
+
+                description ??= fileDescription;
+                return description == null && company == null ? null : new SystemItemInfo(description, company);
             }
             catch
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Full path of a service binary from its ImagePath or ServiceDll registry value:
+        /// quoted paths with arguments, %SystemRoot% variables, "\SystemRoot\" and "\??\" prefixes,
+        /// and paths relative to the Windows folder ("System32\svchost.exe -k ...").
+        /// </summary>
+        public static string? ResolveServiceBinaryPath(string? imagePath, string windowsDir)
+        {
+            if (string.IsNullOrWhiteSpace(imagePath)) return null;
+            string text = imagePath.Trim();
+            if (text.StartsWith(@"\??\")) text = text.Substring(4);
+            if (text.StartsWith(@"\SystemRoot\", StringComparison.OrdinalIgnoreCase))
+                text = windowsDir.TrimEnd('\\') + text.Substring(@"\SystemRoot".Length);
+            text = text.Replace("%SystemRoot%", windowsDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                       .Replace("%windir%", windowsDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            text = Environment.ExpandEnvironmentVariables(text);
+
+            string? path = text.StartsWith('"') ? ExtractExecutablePath(text) : ExtractBinaryPath(text);
+            if (string.IsNullOrWhiteSpace(path)) return null;
+
+            bool rooted = path.Length > 2 && path[1] == ':' || path.StartsWith(@"\\");
+            return rooted ? path : windowsDir.TrimEnd('\\') + "\\" + path.TrimStart('\\');
+        }
+
+        private static string? ExtractBinaryPath(string text)
+        {
+            foreach (var ext in new[] { ".exe", ".dll", ".sys" })
+            {
+                int idx = text.IndexOf(ext, StringComparison.OrdinalIgnoreCase);
+                if (idx > 0) return text.Substring(0, idx + ext.Length);
+            }
+            return ExtractExecutablePath(text);
+        }
+
+        /// <summary>Hosts that run many services; their own file description says nothing about the service.</summary>
+        public static bool IsSharedServiceHost(string binaryPath)
+        {
+            string file = Path.GetFileName(binaryPath.Replace('\\', '/').Split('/').Last());
+            return file.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("dllhost.exe", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("lsass.exe", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("services.exe", StringComparison.OrdinalIgnoreCase);
         }
 
         // ------------------------------------------------------------------ startup programs

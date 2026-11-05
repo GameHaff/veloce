@@ -125,6 +125,40 @@ namespace Veloce.Tests
             }
         }
 
+        // Vendor services (Acer, Intel, ...) often have no Description; their binary's file
+        // description is used instead, so the binary path must be resolved from ImagePath/ServiceDll.
+        [Theory]
+        [InlineData("\"C:\\Program Files\\Acer\\ACS.exe\" -run", "C:\\Program Files\\Acer\\ACS.exe")]
+        [InlineData("C:\\Program Files\\Intel\\Intel Service.exe /svc", "C:\\Program Files\\Intel\\Intel Service.exe")]
+        [InlineData("%SystemRoot%\\system32\\svchost.exe -k netsvcs -p", "C:\\Windows\\system32\\svchost.exe")]
+        [InlineData("\\SystemRoot\\System32\\drivers\\x.sys", "C:\\Windows\\System32\\drivers\\x.sys")]
+        [InlineData("System32\\svchost.exe -k LocalService", "C:\\Windows\\System32\\svchost.exe")]
+        [InlineData("\\??\\C:\\Tools\\svc.exe", "C:\\Tools\\svc.exe")]
+        [InlineData("%SystemRoot%\\System32\\wuaueng.dll", "C:\\Windows\\System32\\wuaueng.dll")]
+        [InlineData("", null)]
+        public void ResolveServiceBinaryPath_HandlesRegistryFormats(string imagePath, string? expected)
+        {
+            Assert.Equal(expected, SystemDescriptionProvider.ResolveServiceBinaryPath(imagePath, "C:\\Windows"));
+        }
+
+        [Theory]
+        [InlineData("C:\\Windows\\System32\\svchost.exe", true)]
+        [InlineData("C:\\Windows\\System32\\dllhost.exe", true)]
+        [InlineData("C:\\Program Files\\Acer\\ACS.exe", false)]
+        public void IsSharedServiceHost_DetectsHostsThatSayNothingAboutTheService(string path, bool expected)
+        {
+            Assert.Equal(expected, SystemDescriptionProvider.IsSharedServiceHost(path));
+        }
+
+        [Fact]
+        public void UnknownService_UsesBinaryCompanyAsPublisher()
+        {
+            var exp = ExplanationMetadataRepository.GetServiceExplanation("VeloceTestUnknownService", "ko-KR",
+                new SystemItemInfo("Acer Care Center Service", "Acer Incorporated"));
+            Assert.Equal("Acer Care Center Service", exp.RoleDescription);
+            Assert.Equal("Acer Incorporated", exp.Publisher);
+        }
+
         [Fact]
         public void ParsePackageList_ReadsInstallLocation()
         {
