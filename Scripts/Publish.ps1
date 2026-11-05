@@ -12,8 +12,30 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $app = Join-Path $root "Source\Veloce.App\Veloce.App.csproj"
 $buildDir = Join-Path $root "Build"
 
+# dotnet/MSBuild write UTF-8; without this Windows PowerShell decodes it as the OEM code page
+# (949 on Korean Windows) and Korean messages turn into "???".
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
+
+# A test host left over from an earlier run keeps Tests\...\bin\*.dll locked, so the build
+# cannot copy them (MSB3026 "being used by another process"). Stop only test hosts started from
+# this repository; they hold no system state (opt-in system tests are skipped).
+function Stop-LeftoverTestHosts {
+    $hosts = @(Get-CimInstance Win32_Process -Filter "Name='testhost.exe' OR Name='testhost.x86.exe' OR Name='dotnet.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -and
+            $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+            ($_.Name -ne 'dotnet.exe' -or $_.CommandLine -match 'testhost')
+        })
+    foreach ($h in $hosts) {
+        Write-Host ("Stopping leftover test host (PID {0}) that locks the test binaries." -f $h.ProcessId) -ForegroundColor Yellow
+        Stop-Process -Id $h.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    if ($hosts.Count -gt 0) { Start-Sleep -Seconds 1 }
+}
+
 Push-Location $root
 try {
+    Stop-LeftoverTestHosts
     Write-Host "[1/4] Restoring & building (Release)..." -ForegroundColor Cyan
     dotnet build Veloce.sln -c Release
     if ($LASTEXITCODE -ne 0) { throw "Build failed." }
