@@ -151,13 +151,33 @@ catch {
 }
 
 $out = if (Test-Path $publishLog) { Get-Content $publishLog -Raw } else { "" }
-$warnings = [regex]::Matches($out, '(\d+) Warning\(s\)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Maximum
-$errors = [regex]::Matches($out, '(\d+) Error\(s\)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Maximum
-if ($warnings.Count -gt 0) {
-    $status = if ($errors.Maximum -gt 0) { "실패" } elseif ($warnings.Maximum -gt 0) { "경고" } else { "통과" }
-    Add-Result "빌드" $status ("경고 {0}, 오류 {1}" -f $warnings.Maximum, $errors.Maximum)
+# dotnet prints its summaries in the Windows display language; read both English and Korean.
+#   build: "0 Warning(s)" / "경고 0개",  tests: "Failed: 0, Passed: 161, Skipped: 14, Total: 175"
+#   / "실패: 0, 통과: 161, 건너뜀: 14, 전체: 175"
+function Get-MaxCount([string]$text, [string[]]$patterns) {
+    $values = @()
+    foreach ($pattern in $patterns) {
+        foreach ($m in [regex]::Matches($text, $pattern)) { $values += [int]$m.Groups[1].Value }
+    }
+    if ($values.Count -eq 0) { return $null }
+    return ($values | Measure-Object -Maximum).Maximum
 }
+$warnMax = Get-MaxCount $out @('(\d+) Warning\(s\)', '경고\s*(\d+)\s*개')
+$errMax = Get-MaxCount $out @('(\d+) Error\(s\)', '오류\s*(\d+)\s*개')
+if ($warnMax -ne $null -or $errMax -ne $null) {
+    if ($warnMax -eq $null) { $warnMax = 0 }
+    if ($errMax -eq $null) { $errMax = 0 }
+    $status = if ($errMax -gt 0) { "실패" } elseif ($warnMax -gt 0) { "경고" } else { "통과" }
+    Add-Result "빌드" $status ("경고 {0}, 오류 {1}" -f $warnMax, $errMax)
+}
+elseif (-not $publishFailed) {
+    Add-Result "빌드" "경고" "결과 줄을 찾지 못함 (publish.log 확인)"
+}
+
 $t = [regex]::Match($out, 'Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+),\s+Total:\s+(\d+)')
+if (-not $t.Success) {
+    $t = [regex]::Match($out, '실패:\s+(\d+),\s+통과:\s+(\d+),\s+건너뜀:\s+(\d+),\s+전체:\s+(\d+)')
+}
 if ($t.Success) {
     $status = if ([int]$t.Groups[1].Value -gt 0) { "실패" } else { "통과" }
     Add-Result "테스트" $status ("통과 {0}, 실패 {1}, 건너뜀 {2} (전체 {3})" -f $t.Groups[2].Value, $t.Groups[1].Value, $t.Groups[3].Value, $t.Groups[4].Value)
