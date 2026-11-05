@@ -147,6 +147,9 @@ namespace Veloce.Tests
                     vm.FilteredGames.Add(new GameProfile { Name = "Test Game", ProcessName = "testgame" });
                     // A cleaner row, so the per-row selection check box is generated.
                     vm.CleanerResults.Add(new Veloce.Cleaner.CleanerCategoryResult { CategoryName = "Recycle Bin", DisplayName = "Recycle Bin" });
+                    // Package and security rows, so their per-row remove/uninstall buttons are generated.
+                    vm.DebloatPackages.Add(new Veloce.Management.AppxPackageItem { Name = "Test.Package", RecommendationCode = "Optional" });
+                    vm.SecurityModules.Add(new Veloce.Management.DetectedSecurityModule { Name = "Test Module" });
 
                     var roots = new List<FrameworkElement> { window };
                     roots.AddRange(new FrameworkElement[]
