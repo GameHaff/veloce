@@ -33,9 +33,25 @@ jobs:
         run: dotnet restore Veloce.sln
 
       - name: Build Release solution
+        id: build
         run: dotnet build Veloce.sln --configuration Release --no-restore
 
+      - name: Verify app startup and capture Windows GUI
+        timeout-minutes: 3
+        shell: powershell
+        run: ./Scripts/Test-WindowsGui.ps1
+
+      - name: Upload GUI screenshots and diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-gui-results
+          path: GuiResults/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >-
           dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj
           --configuration Release --no-build --no-restore
