@@ -13,6 +13,19 @@ dotnet build Veloce.sln -c Release
 dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj
 ```
 
+## Windows CI
+
+GitHub Actions workflow `.github/workflows/windows-ci.yml` builds the Release
+solution and runs the existing test suite on `windows-latest` with .NET 8.
+It runs for pushes to `main`, pull requests, and manual dispatches.
+
+After pushing the workflow to GitHub, open **Actions → Windows build and tests**
+to inspect a run. Use **Run workflow** for a manual run once the workflow is on
+the default branch. Download `windows-test-results` from the run's artifacts
+for TRX results and any test hang diagnostics. Existing opt-in test skips remain
+in effect. This workflow verifies automated tests; it does not provide an
+interactive Windows desktop or verify manual GUI flows.
+
 ## 2. Publish Release Binaries
 ```powershell
 # Framework-Dependent Release Build

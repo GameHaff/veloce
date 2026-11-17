@@ -1,0 +1,53 @@
+name: Windows build and tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Veloce.sln
+
+      - name: Build Release solution
+        run: dotnet build Veloce.sln --configuration Release --no-restore
+
+      - name: Run tests
+        run: >-
+          dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj
+          --configuration Release --no-build --no-restore
+          --logger "trx;LogFileName=windows-tests.trx"
+          --results-directory TestResults
+          --blame-hang --blame-hang-timeout 3m
+
+      - name: Upload test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-results
+          path: TestResults/
+          if-no-files-found: warn
+          retention-days: 14
