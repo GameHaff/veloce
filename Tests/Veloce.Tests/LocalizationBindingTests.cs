@@ -1,9 +1,7 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Windows;
+using System.Threading.Tasks;
 using Veloce.App;
 using Veloce.App.ViewModels;
 using Veloce.App.Views;
@@ -148,58 +146,38 @@ namespace Veloce.Tests
         }
 
         [Fact]
-        public void Runtime_AllViewsRenderAndSwitchLanguages_WithoutBindingExceptions()
+        public async Task Runtime_AllViewsRenderAndSwitchLanguages_WithoutBindingExceptions()
         {
-            Exception? ex = null;
-            var thread = new Thread(() =>
+            await WpfTestHost.RunAsync(() =>
             {
+                Veloce.App.App.IsSafeMode = true;
+                var localization = LocalizationManager.Instance;
+                var originalLanguage = localization.CurrentLanguage;
+                var mainWindow = new MainWindow();
                 try
                 {
-                    Veloce.App.App.IsSafeMode = true;
-                    StartupXamlTests.EnsureTestAppResources();
-
-                    var mainWindow = new MainWindow();
-                    var vm = mainWindow.DataContext as MainViewModel;
-                    Assert.NotNull(vm);
-
-                    // Test all 12 views under Korean
-                    LocalizationManager.Instance.CurrentLanguage = "ko-KR";
-                    string[] views = new[]
+                    var vm = Assert.IsType<MainViewModel>(mainWindow.DataContext);
+                    string[] views =
                     {
                         "Dashboard", "Boost", "Games", "Optimizer", "Cleaner",
                         "Debloat", "Services", "Security", "Startup", "Snapshots", "Logs", "Settings"
                     };
 
-                    foreach (var view in views)
+                    foreach (var language in new[] { "ko-KR", "en-US" })
                     {
-                        vm.CurrentView = view;
+                        localization.CurrentLanguage = language;
+                        foreach (var view in views)
+                        {
+                            vm.CurrentView = view;
+                        }
                     }
-
-                    // Test all 12 views under English
-                    LocalizationManager.Instance.CurrentLanguage = "en-US";
-                    foreach (var view in views)
-                    {
-                        vm.CurrentView = view;
-                    }
-
-                    LocalizationManager.Instance.CurrentLanguage = "ko-KR";
-                    try { mainWindow.Close(); } catch { }
-                    try { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); } catch { }
                 }
-                catch (Exception e)
+                finally
                 {
-                    ex = e;
+                    mainWindow.Close();
+                    localization.CurrentLanguage = originalLanguage;
                 }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.IsBackground = true;
-            thread.Start();
-            thread.Join(8000);
-
-            if (ex != null)
-            {
-                throw new Exception($"STA thread threw exception during runtime view render test: {ex.Message}", ex);
-            }
         }
     }
 }
