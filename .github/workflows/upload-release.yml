@@ -1,0 +1,47 @@
+name: Upload verified Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+        type: string
+      build_run:
+        description: Successful Windows build and tests run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ inputs.build_run }}
+    steps:
+      - name: Check draft and download its verified build
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          draft=$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish)
+          sha=$(jq -er 'select(.isDraft) | .targetCommitish' <<< "$draft")
+          run=$(gh run view "$BUILD_RUN" --json conclusion,headBranch,headSha,workflowName)
+          jq -e --arg sha "$sha" '
+            .conclusion == "success" and .headBranch == "main" and
+            .headSha == $sha and .workflowName == "Windows build and tests"
+          ' <<< "$run"
+          gh run download "$BUILD_RUN" --name veloce-portable-win-x64
+
+      - name: Upload executable and checksum to the draft
+        run: |
+          mv Veloce.exe Veloce-win-x64.exe
+          sha256sum Veloce-win-x64.exe > Veloce-win-x64.exe.sha256
+          gh release upload "$RELEASE_TAG" Veloce-win-x64.exe Veloce-win-x64.exe.sha256
