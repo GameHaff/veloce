@@ -165,7 +165,7 @@ public partial class MainViewModel
     private async Task<SnapshotRecord?> ApplyBoostAsync(GameProfile profile, Process? process = null,
         GameSessionRecord? session = null)
     {
-        if (_boostEngine == null || _snapshotEngine == null || App.IsSafeMode) return null;
+        if (_boostEngine == null || _snapshotEngine == null) return null;
         if (ReadSnapshots().Any(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.IsMutated)))
         {
             var blocked = _snapshotEngine.CreateSnapshot(profile.Name, profile.ProcessName, profile.ProfileType);
@@ -205,7 +205,7 @@ public partial class MainViewModel
 
     private Task RestoreSnapshotsAsync(string? id = null, IOptimizer? optimizer = null) => RunOptimizationAsync(async () =>
     {
-        if (_boostEngine == null || _snapshotEngine == null || App.IsSafeMode) return;
+        if (_boostEngine == null || _snapshotEngine == null) return;
         IsBusy = true;
         BusyMessage = Loc["State_Restoring"];
         try

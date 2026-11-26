@@ -1269,7 +1269,7 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         public Task ApplySingleOptimizerAsync(IOptimizer? optimizer) =>
             optimizer == null ? Task.CompletedTask : RunOptimizationAsync(async () =>
             {
-                if (_snapshotEngine == null || App.IsSafeMode) return;
+                if (_snapshotEngine == null) return;
                 if (ReadSnapshots().Any(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.IsMutated)))
                 {
                     AddLog(Loc["Session_Blocked"]);
