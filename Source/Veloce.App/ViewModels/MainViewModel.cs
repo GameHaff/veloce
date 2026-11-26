@@ -331,21 +331,10 @@ namespace Veloce.App.ViewModels
             .ThenByDescending(game => game.LastDiscoveredAt)
             .Take(4).ToArray();
         public IEnumerable<string> DashboardActivity => RecentLogs.Take(3).ToArray();
-        public SnapshotRecord? LatestSnapshot => Snapshots.FirstOrDefault();
-        public string DashboardSnapshotTime => LatestSnapshot?.CreatedAt.ToLocalTime().ToString("g") ?? Loc["Ui_NoSnapshot"];
-        public string DashboardActiveProfile
-        {
-            get
-            {
-                var profile = Snapshots.FirstOrDefault(s => s.IsActive && !s.IsRestored)?.ProfileType;
-                if (profile is null) return Loc["Ui_NoProfile"];
-                return profile == PerformanceProfileType.Gaming ? Loc["Profile_Gaming"] : profile.ToString()!;
-            }
-        }
-        public int RestorableItemCount => Snapshots
-            .Where(snapshot => snapshot.IsPersisted && snapshot.IsActive && !snapshot.IsRestored)
-            .Sum(snapshot => snapshot.Items.Count(item => item.IsRestorable && item.IsMutated));
-        public bool HasRestorableItems => RestorableItemCount > 0;
+        public DashboardRestore DashboardRestoreState => DashboardRestore.From(Snapshots);
+        public string DashboardRestoreStatus => DashboardRestoreState.GetStatus(Loc);
+        public DashboardSession DashboardFlow => DashboardSession.Describe(Loc, CurrentState, App.IsSafeMode,
+            IsGameDetectionEnabled, IsAutoBoostEnabled, Config.EnableAutoRestore, DetectedGame?.Name, DashboardRestoreState);
 
         private void RefreshDashboardState()
         {
@@ -353,14 +342,14 @@ namespace Veloce.App.ViewModels
             OnPropertyChanged(nameof(IsAutoBoostEnabled));
             OnPropertyChanged(nameof(DetectedGame));
             OnPropertyChanged(nameof(DashboardGames));
+            OnPropertyChanged(nameof(DashboardFlow));
         }
 
         private void RefreshDashboardSnapshots()
         {
-            OnPropertyChanged(nameof(DashboardSnapshotTime));
-            OnPropertyChanged(nameof(DashboardActiveProfile));
-            OnPropertyChanged(nameof(RestorableItemCount));
-            OnPropertyChanged(nameof(HasRestorableItems));
+            OnPropertyChanged(nameof(DashboardRestoreState));
+            OnPropertyChanged(nameof(DashboardRestoreStatus));
+            OnPropertyChanged(nameof(DashboardFlow));
         }
 
         public ICommand OpenDashboardGameCommand { get; }
@@ -669,6 +658,7 @@ _serviceManager = container.ServiceManager;
                 CurrentState = newState;
                 ActiveGameName = detail ?? "";
                 UpdateStatusDisplay();
+                OnPropertyChanged(nameof(DashboardFlow));
             });
         }
 

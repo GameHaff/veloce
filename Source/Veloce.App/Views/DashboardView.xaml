@@ -7,6 +7,7 @@
     <UserControl.Resources>
         <converters:GameArtworkConverter x:Key="GameArtwork" />
         <converters:ActiveGameConverter x:Key="ActiveGame" />
+        <converters:RecentGameLabelConverter x:Key="RecentGameLabel" />
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="0,0,4,0">
@@ -34,65 +35,68 @@
                                      Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" />
                         </Grid>
                         <StackPanel Grid.Column="1">
-                            <TextBlock FontSize="25" FontWeight="Bold" TextWrapping="Wrap">
-                                <TextBlock.Style><Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="{Binding StatusDisplay}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSafeModeActive}" Value="True">
-                                            <Setter Property="Text" Value="{Binding Loc[App_SafeMode_Badge], Mode=OneWay}" />
-                                        </DataTrigger>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsAutoBoostEnabled}" Value="True" />
-                                                <Condition Binding="{Binding CurrentState}" Value="Idle" />
-                                                <Condition Binding="{Binding DetectedGame}" Value="{x:Null}" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter Property="Text" Value="{Binding Loc[Ui_Ready], Mode=OneWay}" />
-                                        </MultiDataTrigger>
-                                    </Style.Triggers>
-                                </Style></TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Text="{Binding Loc[Ui_SafeModeDetail], Mode=OneWay}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Visibility="{Binding IsSafeModeActive, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="{Binding DetectedGame.Name, FallbackValue='', TargetNullValue=''}"
-                                       FontSize="14" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
-                                <Grid>
-                                   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,6,0">
-                                        <TextBlock Text="{Binding Loc[Ui_Detection], Mode=OneWay}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" />
-                                        <TextBlock FontSize="12" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-            <Setter Property="Text" Value="{Binding Loc[Ui_NotListening], Mode=OneWay}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Style.Triggers><DataTrigger Binding="{Binding IsGameDetectionEnabled}" Value="True">
-                <Setter Property="Text" Value="{Binding Loc[Ui_Listening], Mode=OneWay}" />
-                <Setter Property="Foreground" Value="{DynamicResource AccentBlueBrush}" />
-            </DataTrigger></Style.Triggers>
-        </Style></TextBlock.Style>
-    </TextBlock>
-                                        <TextBlock FontSize="12" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-            <Setter Property="Text" Value="{Binding Loc[Ui_AutoBoostOff], Mode=OneWay}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Style.Triggers><DataTrigger Binding="{Binding IsAutoBoostEnabled}" Value="True">
-                <Setter Property="Text" Value="{Binding Loc[Ui_AutoBoostOn], Mode=OneWay}" />
-                <Setter Property="Foreground" Value="{DynamicResource AccentBlueBrush}" />
-            </DataTrigger></Style.Triggers>
-        </Style></TextBlock.Style>
-    </TextBlock>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="0,0,6,0">
-                                        <TextBlock Text="{Binding Loc[Ui_ActiveProfile], Mode=OneWay}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding DashboardActiveProfile}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="{Binding Loc[Ui_LatestSnapshot], Mode=OneWay}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding DashboardSnapshotTime}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
+                            <TextBlock Text="{Binding DashboardFlow.Title}" FontSize="23" FontWeight="Bold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DashboardFlow.NextStep}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,5,0,0" TextWrapping="Wrap" FontSize="12" />
+                            <UniformGrid Columns="3" Margin="0,12,0,0">
+                                    <Border Margin="0,0,5,0" Padding="7,6" CornerRadius="{StaticResource ControlRadius}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="1">
+                                                        <Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" FontWeight="SemiBold">
+                                            <Run Text="01&#160;" Foreground="{DynamicResource AccentCyanBrush}" />
+                                            <Run Text="{Binding Loc[Ui_FlowDetectStep], Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Margin="0,0,5,0" Padding="7,6" CornerRadius="{StaticResource ControlRadius}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="2">
+                                                        <Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" FontWeight="SemiBold">
+                                            <Run Text="02&#160;" Foreground="{DynamicResource AccentCyanBrush}" />
+                                            <Run Text="{Binding Loc[Ui_FlowBoostStep], Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                                    <Border Margin="0,0,0,0" Padding="7,6" CornerRadius="{StaticResource ControlRadius}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource BgCardBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="3">
+                                                        <Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" FontWeight="SemiBold">
+                                            <Run Text="03&#160;" Foreground="{DynamicResource AccentCyanBrush}" />
+                                            <Run Text="{Binding Loc[Ui_FlowRestoreStep], Mode=OneWay}" />
+                                        </TextBlock>
+                                    </Border>
+                            </UniformGrid>
                         </StackPanel>
                     </Grid>
                 </Grid>
@@ -186,7 +190,7 @@
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
                    <Button DockPanel.Dock="Right" Content="{Binding Loc[Games_AddGame], Mode=OneWay}" Command="{Binding AddGameCommand}" Padding="8,4" FontSize="11" />
-                   <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="17" Margin="0,0,8,0" /><TextBlock Text="{Binding Loc[Ui_GamesRecent], Mode=OneWay}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
+                   <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="17" Margin="0,0,8,0" /><TextBlock Text="{Binding Loc[Ui_DashboardGames], Mode=OneWay}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
                </DockPanel>
                     <TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
                         <TextBlock.Style><Style TargetType="TextBlock">
@@ -226,13 +230,21 @@
                                             </Grid>
                                         </Border>
                                         <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="2,4,2,0" />
-                                        <TextBlock FontSize="10" Margin="2,2" TextTrimming="CharacterEllipsis">
+                                        <TextBlock FontSize="10" Margin="2,2" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
                                             <TextBlock.Style><Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{Binding LastPlayed, StringFormat=g}" />
+                                                <Setter Property="Text">
+                                                    <Setter.Value>
+                                                        <MultiBinding Converter="{StaticResource RecentGameLabel}">
+                                                            <Binding Path="LastPlayed" />
+                                                            <Binding Path="DataContext.Loc[Ui_RecentPlay]" Mode="OneWay" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                        </MultiBinding>
+                                                    </Setter.Value>
+                                                </Setter>
                                                 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding LastPlayed}" Value="{x:Static converters:DashboardDates.NeverPlayed}">
-                                                        <Setter Property="Text" Value="{Binding DataContext.Loc[Ui_NeverPlayed], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        <Setter Property="Text" Value="{Binding DataContext.Loc[Ui_RegisteredGame], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                                     </DataTrigger>
                                                     <DataTrigger Value="True">
                                                         <DataTrigger.Binding>
@@ -285,21 +297,22 @@
                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource LineIcon}" Text="&#xE72B;" FontSize="17" Margin="0,0,8,0" /><TextBlock Text="{Binding Loc[Ui_RestoreStatus], Mode=OneWay}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></StackPanel>
                </DockPanel>
                     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="9" Margin="0,0,0,8">
-                        <TextBlock FontSize="12" TextWrapping="Wrap">
-        <TextBlock.Style><Style TargetType="TextBlock">
-            <Setter Property="Text" Value="{Binding Loc[Ui_NoRestoreEligible], Mode=OneWay}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Style.Triggers><DataTrigger Binding="{Binding HasRestorableItems}" Value="True">
-                <Setter Property="Text" Value="{Binding Loc[Ui_RestoreEligible], Mode=OneWay}" />
-                <Setter Property="Foreground" Value="{DynamicResource AccentBlueBrush}" />
-            </DataTrigger></Style.Triggers>
-        </Style></TextBlock.Style>
-    </TextBlock>
+                        <TextBlock Text="{Binding DashboardRestoreStatus}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Border>
-                    <DockPanel LastChildFill="True">
-                        <TextBlock Text="{Binding RestorableItemCount}" FontWeight="Bold" FontSize="14" DockPanel.Dock="Right" />
-                        <TextBlock Text="{Binding Loc[Ui_RestoreCount], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                    </DockPanel>
+                    <StackPanel Visibility="{Binding DashboardRestoreState.HasItems, Converter={StaticResource BoolToVis}}">
+                        <DockPanel Margin="0,0,0,5">
+                            <TextBlock Text="{Binding DashboardRestoreState.ItemCount}" FontWeight="Bold" FontSize="14" DockPanel.Dock="Right" />
+                            <TextBlock Text="{Binding Loc[Ui_RestoreCount], Mode=OneWay}" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <DockPanel>
+                            <TextBlock Text="{Binding DashboardRestoreState.SavedAt, StringFormat=g}" FontSize="11"
+                                       DockPanel.Dock="Right" Margin="6,0,0,0" />
+                            <TextBlock Text="{Binding Loc[Ui_SnapshotSaved], Mode=OneWay}" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </DockPanel>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>

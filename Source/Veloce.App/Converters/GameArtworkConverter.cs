@@ -63,3 +63,14 @@ public static class DashboardDates
 {
     public static DateTime NeverPlayed => DateTime.MinValue;
 }
+
+public sealed class RecentGameLabelConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.Length == 2 && values[0] is DateTime played && played != DateTime.MinValue && values[1] is string format
+            ? string.Format(culture, format, played)
+            : string.Empty;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
