@@ -62,6 +62,7 @@ namespace Veloce.Optimization.Optimizers
 
                 // 4. Verify
                 bool success = actualSysResp == 0;
+                bool changed = actualSysResp != beforeSysResp;
 
                 snapshot.Items.Add(new SnapshotItem
                 {
@@ -70,17 +71,17 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = beforeSysResp.ToString(),
                     TargetValue = "0",
                     AfterActualValue = actualSysResp.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
                     ErrorMessage = success ? null : "Requires Administrator Privileges or verification failed",
-                    IsRestorable = success,
-                    IsMutated = success
+                    IsRestorable = changed,
+                    IsMutated = changed
                 });
 
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
                     BeforeValue = beforeSysResp.ToString(),
                     TargetValue = "0",
                     ActualValue = actualSysResp.ToString(),

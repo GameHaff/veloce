@@ -59,6 +59,7 @@ namespace Veloce.Optimization.Optimizers
 
                 // 4. Verify
                 bool success = actualAutoGameMode == 1;
+                bool changed = actualAutoGameMode != beforeAutoGameMode;
 
                 snapshot.Items.Add(new SnapshotItem
                 {
@@ -67,16 +68,16 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = beforeAutoGameMode.ToString(),
                     TargetValue = "1",
                     AfterActualValue = actualAutoGameMode.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    IsRestorable = success,
-                    IsMutated = success
+                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
+                    IsRestorable = changed,
+                    IsMutated = changed
                 });
 
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
+                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
                     BeforeValue = beforeAutoGameMode == 1 ? "Enabled" : "Disabled",
                     TargetValue = "Enabled",
                     ActualValue = actualAutoGameMode == 1 ? "Enabled" : "Disabled",
