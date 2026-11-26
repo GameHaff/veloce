@@ -1,6 +1,10 @@
 <UserControl x:Class="Veloce.App.Views.GamesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:Veloce.App.Converters">
+    <UserControl.Resources>
+        <converters:GameArtworkConverter x:Key="GameArtwork" />
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -10,12 +14,13 @@
 
         <!-- Header Actions -->
         <Grid Grid.Row="0" Margin="0,0,0,16">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Nav_Games], Mode=OneWay, FallbackValue='GAME CATALOG'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding DiscoveryStatusText, FallbackValue='Auto-discovery engine and manual game profile registry'}" 
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Ui_GameLibrary], Mode=OneWay, FallbackValue='GAME CATALOG'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding DiscoveryStatusText, FallbackValue='Auto-discovery engine and manual game profile registry'}"
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Games_ScanBtn], Mode=OneWay, FallbackValue='SCAN GAMES'}" 
                         Command="{Binding ScanGamesCommand}" Height="34" Padding="14,0" Margin="0,0,8,0" />
                 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Games_AddGame], Mode=OneWay, FallbackValue='+ ADD GAME'}" 
@@ -44,6 +49,10 @@
 
         <!-- Games List -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+            <TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" Margin="0,10"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                       Visibility="{Binding FilteredGames.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}" />
             <ItemsControl ItemsSource="{Binding FilteredGames}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -56,15 +65,25 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0">
+                                <DockPanel Grid.Column="0">
+                                    <Border DockPanel.Dock="Left" Background="{DynamicResource HeroBrush}" Width="46" Height="46"
+                                            CornerRadius="{StaticResource ControlRadius}" Margin="0,0,10,0">
+                                        <Grid>
+                                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" HorizontalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentVioletBrush}" />
+                                            <Image Source="{Binding ExecutablePath, Converter={StaticResource GameArtwork}}" Width="30" Height="30" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" />
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" />
                                         <Border Background="{DynamicResource ElevatedBrush}" CornerRadius="3" Padding="6,2">
                                             <TextBlock Text="{Binding Launcher}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="Bold" />
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="{Binding ExecutablePath}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
 
                                 <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="10,4" Margin="12,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding PriorityDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="Bold" />
@@ -87,6 +106,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

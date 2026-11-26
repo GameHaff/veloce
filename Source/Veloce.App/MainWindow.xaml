@@ -3,11 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Veloce.App.ViewModels"
         xmlns:views="clr-namespace:Veloce.App.Views"
-        Title="Veloce - Gaming System Utility" Height="820" Width="1320"
-        MinHeight="700" MinWidth="1080"
+        xmlns:controls="clr-namespace:Veloce.App.Controls"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Veloce - Gaming System Utility" Height="800" Width="1280" Icon="Assets/Veloce.ico"
+        MinHeight="500" MinWidth="760" WindowStyle="None" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgMainBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-        FontFamily="Segoe UI Variable Display, Segoe UI, -apple-system, sans-serif">
+        FontFamily="{DynamicResource UiFont}">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="68" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" />
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <vm:NavigationSelectionConverter x:Key="NavigationSelection" />
+    </Window.Resources>
 
     <Window.DataContext>
         <vm:MainViewModel />
@@ -15,7 +24,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="224" />
+            <ColumnDefinition Width="202" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -28,122 +37,122 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Brand Header (Fixed Top) -->
-                <Border Grid.Row="0" Padding="18,18,18,12" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="⚡" FontSize="18" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="VELOCE" FontSize="18" FontWeight="ExtraBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding VersionDisplay, StringFormat='{}Gaming System Utility {0}'}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="24,2,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="20,18,12,16">
+                    <controls:BrandMark Width="40" Height="40" Margin="0,0,9,0" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Veloce" AutomationProperties.Name="VELOCE" FontSize="26" FontWeight="Bold" FontStyle="Italic" />
+                        <TextBlock Text="벨로체" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="2,-2,0,0" />
                     </StackPanel>
-                </Border>
-
-                <!-- Navigation Menu (Grouped with Custom Ultra-Slim ScrollBar) -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,6,0,6">
-                    <StackPanel Margin="6,0,6,8">
-                        <!-- OVERVIEW -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_Overview], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,8,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" IsChecked="True" Command="{Binding NavigateCommand}" CommandParameter="Dashboard">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📊" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Dashboard], Mode=OneWay}" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" Margin="7,4" VerticalScrollBarVisibility="Auto" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <StackPanel>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Dashboard}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Dashboard">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE80F;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Dashboard], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Games}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Games">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Ui_GameLibrary], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Boost}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Boost">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE945;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Ui_Automation], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Snapshots}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Snapshots">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE81C;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                    <Expander Margin="6,5" Padding="8" Foreground="{DynamicResource TextSecondaryBrush}">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal" Margin="4,4,0,4">
+                                <TextBlock Style="{StaticResource LineIcon}" Text="&#xE770;" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding Loc[Ui_SystemManagement], Mode=OneWay}" />
                             </StackPanel>
-                        </RadioButton>
-
-                        <!-- GAMING -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_Gaming], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Boost">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚡" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Boost], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Games">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🎮" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Games], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-
-                        <!-- OPTIMIZE -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_Optimize], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Optimizer">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚙️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Optimizer], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Cleaner">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🧹" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Cleaner], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-
-                        <!-- MANAGE -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_Manage], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Debloat">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📦" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Debloat], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Services">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🛠️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Services], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Security">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🛡️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Security], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Startup">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🚀" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Startup], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-
-                        <!-- SYSTEM -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_System], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Snapshots">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🔄" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Logs">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📝" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Logs], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
-
-                        <!-- SETTINGS -->
-                        <TextBlock Text="{Binding Loc[Nav_Group_Settings], Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,3" />
-                        <RadioButton Style="{StaticResource NavButton}" Command="{Binding NavigateCommand}" CommandParameter="Settings">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚙️" Margin="0,0,10,0" Width="16" TextAlignment="Center" FontSize="13" />
-                                <TextBlock Text="{Binding Loc[Nav_Settings], Mode=OneWay}" />
-                            </StackPanel>
-                        </RadioButton>
+                        </Expander.Header>
+                        <StackPanel Margin="8,3,0,0">
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Optimizer}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Optimizer">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE9D9;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Optimizer], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Cleaner}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Cleaner">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE74D;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Cleaner], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Startup}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Startup">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE7E8;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Startup], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Services}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Services">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE90F;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Services], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Debloat}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Debloat">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE71D;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Debloat], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Security}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Security">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xEA18;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Security], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        </StackPanel>
+                    </Expander>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Logs}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Logs">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE9D9;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Ui_Activity], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Settings}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Settings">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE713;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Settings], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
                     </StackPanel>
                 </ScrollViewer>
-
-                <!-- Sidebar Footer Status (Fixed Bottom Card) -->
-                <Border Grid.Row="2" Background="{DynamicResource BgMainBrush}" Padding="14,12" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" />
-                            <TextBlock Text="{Binding StatusDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Background="{DynamicResource HeroBrush}" Margin="12" Padding="12">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,9,0"
+                                 Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding StatusDisplay}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,4,0,0" />
                         </StackPanel>
-                        <TextBlock Text="{Binding HardwareSummary}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="14,3,0,0" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding VersionDisplay, StringFormat='{}Veloce {0}'}" FontSize="10" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" Margin="14,2,0,0" />
-                    </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Border>
@@ -151,54 +160,65 @@
         <!-- ==================== MAIN CONTENT AREA ==================== -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="56" />
+                <RowDefinition Height="68" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- TOP BAR -->
-            <Border Grid.Row="0" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="28,0">
-                <Grid VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Breadcrumb / Page Title -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="VELOCE" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource AccentCyanBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="  /  " FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding CurrentViewTitle}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <!-- Top Bar Actions & Status Pill -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Safe Mode Pill -->
-                        <Border Background="{DynamicResource BadgeRemovalBgBrush}" BorderBrush="{DynamicResource AccentOrangeBrush}" BorderThickness="1" CornerRadius="10" Padding="10,3" Margin="0,0,12,0"
-                                Visibility="{Binding IsSafeModeActive, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding Loc[App_SafeMode_Badge], Mode=OneWay, FallbackValue='⚠️ SAFE MODE'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentOrangeBrush}" />
+            <Grid Grid.Row="0" Margin="18,0,4,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Path Data="M0 68 C140 72 166 18 300 0 M42 68 C175 65 215 4 350 0"
+                      Stroke="{DynamicResource AccentVioletBrush}" Opacity="0.22" StrokeThickness="1"
+                      Stretch="Fill" Width="360" HorizontalAlignment="Right" IsHitTestVisible="False" Grid.ColumnSpan="2" />
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding CurrentViewTitle}" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Loc[Ui_DashboardSubtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12" TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding CurrentView, Converter={StaticResource StringToVis}, ConverterParameter=Dashboard}" />
+                </StackPanel>
+                <Grid Grid.Column="1" Width="225" Margin="0,0,10,0" VerticalAlignment="Center"
+                      shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBox x:Name="SearchBox" Padding="29,7,48,7" TextChanged="SearchChanged" PreviewKeyDown="SearchKeyDown"
+                             GotKeyboardFocus="SearchFocused" AutomationProperties.Name="{Binding Loc[Ui_Search], Mode=OneWay}"
+                             ToolTip="{Binding Loc[Ui_Search], Mode=OneWay}" />
+                    <TextBlock Text="&#xE721;" Style="{StaticResource LineIcon}" IsHitTestVisible="False" Margin="9,0,0,0" />
+                    <TextBlock Text="Ctrl+K" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" IsHitTestVisible="False" />
+                    <TextBlock Text="{Binding Loc[Ui_Search], Mode=OneWay}" Margin="30,0,48,0" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger></Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False">
+                        <Border Style="{StaticResource SurfaceCard}" Width="280" Margin="0" Padding="6">
+                            <ListBox x:Name="SearchResults" DisplayMemberPath="Title" Background="{DynamicResource BgCardBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" MaxHeight="260"
+                                     PreviewMouseLeftButtonUp="SearchResultClick" PreviewKeyDown="SearchResultKeyDown" />
                         </Border>
-
-                        <!-- Live Status Pill -->
-                        <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="12,5" Margin="0,0,14,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="7" Height="7" Margin="0,0,7,0" Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" />
-                                <TextBlock Text="{Binding StatusDisplay}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Header Quick Action -->
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding OneClickBoostCommand}" Padding="14,6" FontSize="12">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⚡ " />
-                                <TextBlock Text="{Binding Loc[Dash_Btn_BoostNow], Mode=OneWay}" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+                    </Popup>
                 </Grid>
-            </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Style="{StaticResource WindowButton}" Content="&#xE921;" Click="MinimizeClick"
+                            AutomationProperties.Name="{Binding Loc[Ui_Minimize], Mode=OneWay}" />
+                    <Button x:Name="MaximizeButton" Style="{StaticResource WindowButton}" Content="&#xE922;" Click="MaximizeClick"
+                            AutomationProperties.Name="{Binding Loc[Ui_Maximize], Mode=OneWay}" />
+                    <Button Style="{StaticResource WindowButton}" Content="&#xE8BB;" Click="CloseClick"
+                            AutomationProperties.Name="{Binding Loc[Ui_Close], Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
 
             <!-- VIEW ROUTER CONTAINER (StringToVisibility Connected) -->
-            <Grid Grid.Row="1" Margin="28,22">
+            <Grid Grid.Row="1" Margin="16,8,14,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -243,8 +263,28 @@
                     <views:SettingsView Visibility="{Binding CurrentView, ConverterParameter=Settings, Converter={StaticResource StringToVis}}" />
                 </Grid>
 
+                <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                        Style="{StaticResource SurfaceCard}" Margin="10" Panel.ZIndex="2"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding BusyMessage}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                </Border>
+                <Border Grid.ColumnSpan="2" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                        Style="{StaticResource SurfaceCard}" BorderBrush="{DynamicResource AccentRedBrush}"
+                        Margin="10" Panel.ZIndex="3" Visibility="{Binding HasErrorMessage, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="10,0,0,0"
+                                Command="{Binding DismissErrorCommand}" Content="{Binding Loc[Ui_Close], Mode=OneWay}" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding ErrorTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ErrorSummary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ErrorDetails}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <!-- UNIFIED DETAIL DRAWER (Slide-in Explanation Panel) -->
-                <Border Grid.Column="1" Width="380" Margin="20,0,0,0" Background="{DynamicResource BgSecondaryBrush}" 
+                <Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="288" Margin="10,0,0,0" Background="{DynamicResource ElevatedBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="12" Padding="20"
                         Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
                     <Grid>
@@ -256,7 +296,7 @@
 
                         <!-- Drawer Header -->
                         <Grid Grid.Row="0" Margin="0,0,0,16">
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
                                 <TextBlock Text="{Binding SelectedDrawerItem.Category}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" FontWeight="Bold" />
                                 <TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="ExtraBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding SelectedDrawerItem.Publisher, StringFormat='{}게시자: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0" />

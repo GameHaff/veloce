@@ -1,14 +1,15 @@
 <UserControl x:Class="Veloce.App.Views.OptimizerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,0,24">
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                 <StackPanel>
                     <TextBlock Text="{Binding Loc[Opt_Title], Mode=OneWay, FallbackValue='OPTIMIZATION ENGINE MODULES'}" 
-                               Foreground="{DynamicResource AccentCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,4" />
+                               Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
                     <TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='Fine-tune modular kernel, power plan, timer resolution, and memory optimizers.'}" 
-                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -33,11 +34,11 @@
                                     <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay, FallbackValue='적용'}" 
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay, FallbackValue='적용'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ApplySingleOptimizerCommand}" 
                                         CommandParameter="{Binding}" Height="30" Padding="14,0" Margin="12,0,6,0" VerticalAlignment="Center" />
 
-                                <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}" 
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSingleOptimizerCommand}" 
                                         CommandParameter="{Binding}" Height="30" Padding="14,0" VerticalAlignment="Center" />
                             </Grid>

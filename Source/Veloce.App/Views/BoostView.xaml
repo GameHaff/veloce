@@ -1,20 +1,22 @@
 <UserControl x:Class="Veloce.App.Views.BoostView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,0,24">
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                 <Grid>
-                    <StackPanel>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
                         <TextBlock Text="{Binding Loc[Boost_HeaderTitle], Mode=OneWay, FallbackValue='MANUAL PERFORMANCE BOOST'}" 
-                                   Foreground="{DynamicResource AccentCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,4" />
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay, FallbackValue='Apply system-wide low latency power scheme, core unparking, and priority tuning.'}" 
-                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}" 
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmBoost], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}"
                                 Command="{Binding OneClickBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}" 
+                        <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}"
                                 Command="{Binding StopRestoreCommand}" Height="36" Padding="18,0" />
                     </StackPanel>
                 </Grid>

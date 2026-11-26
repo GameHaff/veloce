@@ -1,0 +1,19 @@
+<UserControl x:Class="Veloce.App.Controls.BrandMark"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False" IsHitTestVisible="False">
+    <Viewbox Stretch="Uniform">
+        <Canvas Width="64" Height="64">
+            <Path Data="M3 12 H18 L32 35 L46 12 H61 L32 56 Z">
+                <Path.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#52C7F5" Offset="0" />
+                        <GradientStop Color="#408CFF" Offset="0.48" />
+                        <GradientStop Color="#7955F5" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Fill>
+            </Path>
+            <Path Data="M32 35 L46 12 H61 L32 56 L26 47 Z" Fill="#735631D9" />
+        </Canvas>
+    </Viewbox>
+</UserControl>

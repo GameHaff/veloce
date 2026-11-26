@@ -1,6 +1,7 @@
 <UserControl x:Class="Veloce.App.Views.StartupView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -10,13 +11,14 @@
 
         <!-- Header -->
         <Grid Grid.Row="0" Margin="0,0,0,12">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Startup_Title], Mode=OneWay, FallbackValue='시작 프로그램 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding Loc[Startup_Subtitle], Mode=OneWay, FallbackValue='부팅 시 자동 실행되는 앱의 기능과 영향도를 확인하고 안전하게 관리합니다.'}" 
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Startup_Title], Mode=OneWay, FallbackValue='시작 프로그램 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Startup_Subtitle], Mode=OneWay, FallbackValue='부팅 시 자동 실행되는 앱의 기능과 영향도를 확인하고 안전하게 관리합니다.'}"
                            Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,3,0,0" />
             </StackPanel>
             
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11">
                         <Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}" /><Run Text="{Binding StartupLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" />
@@ -78,7 +80,7 @@
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center" />
 
                                 <!-- Toggle Button -->
-                                <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="{Binding IsEnabled, Converter={StaticResource BoolToToggleText}}" 
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmStartup], Mode=OneWay}" Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="{Binding IsEnabled, Converter={StaticResource BoolToToggleText}}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleStartupItemCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="14,0" VerticalAlignment="Center" />
                             </Grid>

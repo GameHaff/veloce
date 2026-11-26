@@ -275,8 +275,8 @@ namespace Veloce.App.ViewModels
         public string CurrentViewTitle => CurrentView switch
         {
             "Dashboard" => Loc["Nav_Dashboard"],
-            "Boost" => Loc["Nav_Boost"],
-            "Games" => Loc["Nav_Games"],
+            "Boost" => Loc["Ui_Automation"],
+            "Games" => Loc["Ui_GameLibrary"],
             "Optimizer" => Loc["Nav_Optimizer"],
             "Cleaner" => Loc["Nav_Cleaner"],
             "Debloat" => Loc["Nav_Debloat"],
@@ -284,7 +284,7 @@ namespace Veloce.App.ViewModels
             "Security" => Loc["Nav_Security"],
             "Startup" => Loc["Nav_Startup"],
             "Snapshots" => Loc["Nav_Snapshots"],
-            "Logs" => Loc["Nav_Logs"],
+            "Logs" => Loc["Ui_Activity"],
             "Settings" => Loc["Nav_Settings"],
             _ => CurrentView
         };
@@ -317,6 +317,61 @@ namespace Veloce.App.ViewModels
         public string CpuDetails { get => _cpuDetails; set => SetProperty(ref _cpuDetails, value); }
         public string RamDetails { get => _ramDetails; set => SetProperty(ref _ramDetails, value); }
         public string GpuDetails { get => _gpuDetails; set => SetProperty(ref _gpuDetails, value); }
+
+        private double? _cpuClockGhz;
+        public double? CpuClockGhz { get => _cpuClockGhz; private set => SetProperty(ref _cpuClockGhz, value); }
+        private double? _dashboardGpuUsage;
+        public double? DashboardGpuUsage { get => _dashboardGpuUsage; private set => SetProperty(ref _dashboardGpuUsage, value); }
+        public bool IsGameDetectionEnabled => !App.IsSafeMode && _gameDetectionEngine?.IsMonitoring == true;
+        public bool IsAutoBoostEnabled => IsGameDetectionEnabled && Config.EnableAutoBoost;
+        public GameProfile? DetectedGame => _gameDetectionEngine?.ActiveGameProfile;
+        public IEnumerable<GameProfile> DashboardGames => Games
+            .OrderByDescending(game => game.Id == DetectedGame?.Id)
+            .ThenByDescending(game => game.LastPlayed)
+            .ThenByDescending(game => game.LastDiscoveredAt)
+            .Take(4).ToArray();
+        public IEnumerable<string> DashboardActivity => RecentLogs.Take(3).ToArray();
+        public SnapshotRecord? LatestSnapshot => Snapshots.FirstOrDefault();
+        public string DashboardSnapshotTime => LatestSnapshot?.CreatedAt.ToLocalTime().ToString("g") ?? Loc["Ui_NoSnapshot"];
+        public string DashboardActiveProfile
+        {
+            get
+            {
+                var profile = Snapshots.FirstOrDefault(s => s.IsActive && !s.IsRestored)?.ProfileType;
+                if (profile is null) return Loc["Ui_NoProfile"];
+                return profile == PerformanceProfileType.Gaming ? Loc["Profile_Gaming"] : profile.ToString()!;
+            }
+        }
+        public int RestorableItemCount => Snapshots
+            .Where(snapshot => snapshot.IsPersisted && snapshot.IsActive && !snapshot.IsRestored)
+            .Sum(snapshot => snapshot.Items.Count(item => item.IsRestorable && item.IsMutated));
+        public bool HasRestorableItems => RestorableItemCount > 0;
+
+        private void RefreshDashboardState()
+        {
+            OnPropertyChanged(nameof(IsGameDetectionEnabled));
+            OnPropertyChanged(nameof(IsAutoBoostEnabled));
+            OnPropertyChanged(nameof(DetectedGame));
+            OnPropertyChanged(nameof(DashboardGames));
+        }
+
+        private void RefreshDashboardSnapshots()
+        {
+            OnPropertyChanged(nameof(DashboardSnapshotTime));
+            OnPropertyChanged(nameof(DashboardActiveProfile));
+            OnPropertyChanged(nameof(RestorableItemCount));
+            OnPropertyChanged(nameof(HasRestorableItems));
+        }
+
+        public ICommand OpenDashboardGameCommand { get; }
+
+        internal void OpenGameSearch(string query)
+        {
+            CurrentGameFilter = "All";
+            GameSearchQuery = query;
+            ApplyGameFilters();
+            CurrentView = "Games";
+        }
 
         public bool HasUnfinishedSessions { get => _hasUnfinishedSessions; set => SetProperty(ref _hasUnfinishedSessions, value); }
         public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
@@ -429,6 +484,8 @@ public ICommand SwitchLanguageCommand { get; }
 
         public MainViewModel()
         {
+            RecentLogs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DashboardActivity));
+
             // Register Cross-Thread Collection Synchronization
             BindingOperations.EnableCollectionSynchronization(Games, _gamesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredGames, _filteredGamesLock);
@@ -469,6 +526,7 @@ public ICommand SwitchLanguageCommand { get; }
             ScanGamesCommand = new RelayCommand(async _ => await ScanGamesAsync());
             CancelScanGamesCommand = new RelayCommand(_ => CancelGameScan());
             FilterGamesCommand = new RelayCommand(p => SetGameFilter(p?.ToString() ?? "All"));
+            OpenDashboardGameCommand = new RelayCommand<GameProfile>(game => { if (game != null) OpenGameSearch(game.Name); });
             AddGameCommand = new RelayCommand(_ => AddNewGameManually());
             DeleteGameCommand = new RelayCommand<GameProfile>(p => DeleteGame(p));
             ToggleAutoBoostCommand = new RelayCommand<GameProfile>(p => ToggleAutoBoost(p));
@@ -530,14 +588,17 @@ _serviceManager = container.ServiceManager;
 
                 if (!App.IsSafeMode && _gameDetectionEngine != null)
                 {
-                    _gameDetectionEngine.GameStarted += (prof, proc) => RunOnUI(() => OnGameStarted(prof, proc));
-                    _gameDetectionEngine.GameExited += prof => RunOnUI(() => OnGameExited(prof));
+                    _gameDetectionEngine.GameStarted += (prof, proc) => RunOnUI(() => { RefreshDashboardState(); OnGameStarted(prof, proc); });
+                    _gameDetectionEngine.GameExited += prof => RunOnUI(() => { RefreshDashboardState(); OnGameExited(prof); });
                 }
+
+                RefreshDashboardState();
 
                 Loc.LanguageChanged += () => RunOnUI(() =>
                 {
                     UpdateStatusDisplay();
                     OnPropertyChanged(nameof(Loc));
+                    RefreshDashboardSnapshots();
                 });
 
                 // Populate UI collections
@@ -590,8 +651,10 @@ _serviceManager = container.ServiceManager;
             RunOnUI(() =>
             {
                 CpuUsage = data.CpuUsagePercent;
+                CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
                 RamUsage = data.RamUsagePercent;
                 GpuUsage = data.GpuUsagePercent;
+                DashboardGpuUsage = data.IsGpuSupported ? data.GpuUsagePercent : null;
 
                 CpuDetails = $"{data.CpuName} ({data.CpuUsagePercent:F0}%)";
                 RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
@@ -1354,6 +1417,7 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                     }
                 }
                 ApplyGameFilters();
+                RefreshDashboardState();
             });
         }
 
@@ -1370,6 +1434,7 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                         Snapshots.Add(s);
                     }
                 }
+                RefreshDashboardSnapshots();
             });
         }
 
@@ -1434,6 +1499,7 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
         public void SaveSettings()
         {
             ConfigurationManager.Save(Config);
+            RefreshDashboardState();
             SettingsSavedNoticeVisible = true;
             Task.Run(async () =>
             {

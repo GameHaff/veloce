@@ -42,26 +42,20 @@ namespace Veloce.App.Converters
 
     public class StateToColorConverter : IValueConverter
     {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value is OptimizationState state)
+            var key = value switch
             {
-                return state switch
-                {
-                    OptimizationState.BoostActive => new SolidColorBrush(Color.FromRgb(16, 185, 129)), // Emerald
-                    OptimizationState.Boosting => new SolidColorBrush(Color.FromRgb(0, 210, 255)), // Cyan
-                    OptimizationState.Snapshotting => new SolidColorBrush(Color.FromRgb(0, 180, 216)),
-                    OptimizationState.Detecting => new SolidColorBrush(Color.FromRgb(245, 158, 11)), // Amber
-                    OptimizationState.Restoring => new SolidColorBrush(Color.FromRgb(147, 51, 234)), // Purple
-                    OptimizationState.Error => new SolidColorBrush(Color.FromRgb(239, 68, 68)), // Red
-                    OptimizationState.RecoveryRequired => new SolidColorBrush(Color.FromRgb(245, 158, 11)),
-                    _ => new SolidColorBrush(Color.FromRgb(0, 210, 255)) // Cyan
-                };
-            }
-            return new SolidColorBrush(Color.FromRgb(156, 163, 175));
+                OptimizationState.Idle or OptimizationState.BoostActive or OptimizationState.Restored => "AccentGreenBrush",
+                OptimizationState.Restoring => "AccentVioletBrush",
+                OptimizationState.Error => "AccentRedBrush",
+                OptimizationState.RecoveryRequired => "AccentOrangeBrush",
+                _ => "AccentBlueBrush"
+            };
+            return Application.Current?.TryFindResource(key) ?? Binding.DoNothing;
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }
 
     public class RiskToColorConverter : IValueConverter

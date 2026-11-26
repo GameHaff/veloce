@@ -7,6 +7,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Veloce.App</RootNamespace>
     <AssemblyName>Veloce</AssemblyName>
+    <ApplicationIcon>Assets/Veloce.ico</ApplicationIcon>
     <Version>1.0.9</Version>
     <AssemblyVersion>1.0.9.0</AssemblyVersion>
     <FileVersion>1.0.9.0</FileVersion>
@@ -14,6 +15,7 @@
     <Description>High-performance Windows gaming system optimization utility</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/Veloce.ico" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
     <ProjectReference Include="..\Veloce.Hardware\Veloce.Hardware.csproj" />

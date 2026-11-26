@@ -1,6 +1,7 @@
 <UserControl x:Class="Veloce.App.Views.SnapshotsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -8,13 +9,14 @@
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,16">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Snapshots_Title], Mode=OneWay, FallbackValue='SYSTEM RESTORE SNAPSHOTS'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding Loc[Snapshots_Subtitle], Mode=OneWay, FallbackValue='Every optimization session is snapshotted for 100% bit-exact system baseline rollback.'}" 
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Snapshots_Title], Mode=OneWay, FallbackValue='SYSTEM RESTORE SNAPSHOTS'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Snapshots_Subtitle], Mode=OneWay, FallbackValue='Review stored settings and available restore actions.'}"
                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
             </StackPanel>
-            <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreAllBtn], Mode=OneWay, FallbackValue='RESTORE ALL'}" 
-                    Command="{Binding RestoreAllSnapshotsCommand}" Height="34" Padding="14,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreAllBtn], Mode=OneWay, FallbackValue='RESTORE ALL'}"
+                    Command="{Binding RestoreAllSnapshotsCommand}" Height="34" Padding="14,0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -41,14 +43,14 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2">
-                                                    <Run Text="{Binding TargetName}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue}" /> → <Run Text="{Binding TargetValue}" Foreground="{DynamicResource AccentGreenBrush}" />
+                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding TargetValue, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" />
                                                 </TextBlock>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
 
-                                <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreBtn], Mode=OneWay, FallbackValue='ROLLBACK'}" 
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmSnapshot], Mode=OneWay}" Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreBtn], Mode=OneWay, FallbackValue='ROLLBACK'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSnapshotCommand}" 
                                         CommandParameter="{Binding}" Height="32" Padding="14,0" VerticalAlignment="Top" />
                             </Grid>

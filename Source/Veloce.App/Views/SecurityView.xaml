@@ -1,6 +1,7 @@
 <UserControl x:Class="Veloce.App.Views.SecurityView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -9,13 +10,14 @@
 
         <!-- Header -->
         <Grid Grid.Row="0" Margin="0,0,0,16">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Security_Title], Mode=OneWay, FallbackValue='보안 모듈 및 그리드 검사'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding Loc[Security_Subtitle], Mode=OneWay, FallbackValue='시스템에 설치된 그리드 소프트웨어 및 보안 유틸리티를 점검합니다.'}" 
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Security_Title], Mode=OneWay, FallbackValue='보안 모듈 및 그리드 검사'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Security_Subtitle], Mode=OneWay, FallbackValue='시스템에 설치된 그리드 소프트웨어 및 보안 유틸리티를 점검합니다.'}"
                            Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,3,0,0" />
             </StackPanel>
             
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11">
                         <Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}" /><Run Text="{Binding SecurityLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" />
@@ -60,7 +62,7 @@
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center" />
 
                                 <!-- Official Uninstaller Button -->
-                                <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Loc[Security_UninstallBtn], Mode=OneWay, FallbackValue='제거'}" 
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmUninstaller], Mode=OneWay}" Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Loc[Security_UninstallBtn], Mode=OneWay, FallbackValue='제거'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchUninstallerCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" VerticalAlignment="Center" />
                             </Grid>

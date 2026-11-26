@@ -28,6 +28,7 @@ namespace Veloce.Hardware
         private bool _isRunning = false;
 
         private string _cachedCpuName = "Scanning...";
+        private double _reportedCpuSpeedGhz;
         private string _cachedGpuName = "Scanning...";
         private double _cachedVramTotalGb = 0;
 
@@ -86,10 +87,11 @@ namespace Veloce.Hardware
         {
             try
             {
-                using var searcher = new ManagementObjectSearcher("SELECT Name, NumberOfCores, NumberOfLogicalProcessors FROM Win32_Processor");
+                using var searcher = new ManagementObjectSearcher("SELECT Name, CurrentClockSpeed FROM Win32_Processor");
                 foreach (var obj in searcher.Get())
                 {
                     _cachedCpuName = obj["Name"]?.ToString()?.Trim() ?? "Processor";
+                    if (obj["CurrentClockSpeed"] is uint mhz) _reportedCpuSpeedGhz = mhz / 1000d;
                     break;
                 }
             }
@@ -162,6 +164,8 @@ namespace Veloce.Hardware
                 {
                     Timestamp = DateTime.Now,
                     CpuName = string.IsNullOrEmpty(_cachedCpuName) ? "Processor" : _cachedCpuName,
+                    CpuSpeedGhz = _reportedCpuSpeedGhz,
+                    IsGpuSupported = false,
                     GpuName = string.IsNullOrEmpty(_cachedGpuName) ? "GPU Adapter" : _cachedGpuName,
                     GpuVramTotalGb = _cachedVramTotalGb
                 };
@@ -224,6 +228,7 @@ namespace Veloce.Hardware
                     try
                     {
                         gpuUsage = _gpuCounters.Sum(c => (double)c.NextValue());
+                        data.IsGpuSupported = true;
                     }
                     catch { }
                 }

@@ -1,6 +1,7 @@
 <UserControl x:Class="Veloce.App.Views.CleanerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -11,13 +12,14 @@
 
         <!-- Header -->
         <Grid Grid.Row="0" Margin="0,0,0,14">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Cleaner_Title], Mode=OneWay, FallbackValue='스마트 디스크 안전 정리'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}" 
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Cleaner_Title], Mode=OneWay, FallbackValue='스마트 디스크 안전 정리'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}"
                            Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,3,0,0" />
             </StackPanel>
             
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11">
                         <Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}" /><Run Text="{Binding CleanerLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" />
@@ -95,7 +97,7 @@
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Loc[Cleaner_SafeGuarantee_Banner], Mode=OneWay, FallbackValue='안전 보장: 개인 파일, 게임 저장 데이터 및 레지스트리는 절대 삭제되지 않습니다.'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" />
                 </StackPanel>
-                <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Cleaner_Btn_Clean], Mode=OneWay, FallbackValue='선택한 항목 정리 실행'}" 
+                <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmClean], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Cleaner_Btn_Clean], Mode=OneWay, FallbackValue='선택한 항목 정리 실행'}"
                         Command="{Binding ExecuteCleanCommand}" Height="36" Padding="20,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
         </Border>
