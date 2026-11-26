@@ -38,6 +38,9 @@
                                 <TextBlock.Style><Style TargetType="TextBlock">
                                     <Setter Property="Text" Value="{Binding StatusDisplay}" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSafeModeActive}" Value="True">
+                                            <Setter Property="Text" Value="{Binding Loc[App_SafeMode_Badge], Mode=OneWay}" />
+                                        </DataTrigger>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
                                                 <Condition Binding="{Binding IsAutoBoostEnabled}" Value="True" />
@@ -49,6 +52,9 @@
                                     </Style.Triggers>
                                 </Style></TextBlock.Style>
                             </TextBlock>
+                            <TextBlock Text="{Binding Loc[Ui_SafeModeDetail], Mode=OneWay}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding IsSafeModeActive, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding DetectedGame.Name, FallbackValue='', TargetNullValue=''}"
                                        FontSize="14" Foreground="{DynamicResource AccentBlueBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
                             <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">

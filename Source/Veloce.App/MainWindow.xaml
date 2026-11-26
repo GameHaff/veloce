@@ -74,7 +74,7 @@
                             <TextBlock Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </RadioButton>
-                    <Expander Margin="6,5" Padding="8" Foreground="{DynamicResource TextSecondaryBrush}">
+                    <Expander Style="{StaticResource SectionExpander}" Margin="6,5" Padding="8" Foreground="{DynamicResource TextSecondaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal" Margin="4,4,0,4">
                                 <TextBlock Style="{StaticResource LineIcon}" Text="&#xE770;" Margin="0,0,10,0" />
@@ -148,7 +148,15 @@
                         <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,9,0"
                                  Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" />
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="{Binding StatusDisplay}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap">
+                                <TextBlock.Style><Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding StatusDisplay}" />
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsSafeModeActive}" Value="True">
+                                        <Setter Property="Text" Value="{Binding Loc[App_SafeMode_Badge], Mode=OneWay}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentOrangeBrush}" />
+                                    </DataTrigger></Style.Triggers>
+                                </Style></TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,4,0,0" />
                         </StackPanel>
