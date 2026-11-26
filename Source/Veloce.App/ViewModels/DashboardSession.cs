@@ -54,7 +54,7 @@ public sealed record DashboardRestore(int ItemCount, DateTime? SavedAt, bool Has
     {
         var saved = snapshots.Where(s => s.IsPersisted).OrderByDescending(s => s.CreatedAt).ToArray();
         var active = saved.Where(s => s.IsActive && !s.IsRestored).ToArray();
-        var eligible = active.Select(s => (Snapshot: s, Count: s.Items.Count(i => i.IsRestorable && i.IsMutated)))
+        var eligible = active.Select(s => (Snapshot: s, Count: s.Items.Count(i => i.NeedsRestore)))
             .Where(entry => entry.Count > 0).ToArray();
         var latest = saved.FirstOrDefault();
         return new DashboardRestore(
@@ -64,7 +64,7 @@ public sealed record DashboardRestore(int ItemCount, DateTime? SavedAt, bool Has
             active.Any(s => s.Items.Any(i => i.IsMutated)),
             latest is { IsRestored: true, IsActive: false, RecoveryRequired: false, RestoredAt: not null } &&
                 latest.Items.Any(i => i.IsRestorable && i.IsMutated),
-            active.DistinctBy(s => s.GameName).Where(s => s.Items.Any(i => i.IsRestorable && i.IsMutated))
+            active.Where(s => s.Items.Any(i => i.NeedsRestore)).DistinctBy(s => s.GameName)
                 .Select(s => s.GameName).ToArray());
     }
 }

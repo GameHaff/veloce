@@ -24,4 +24,7 @@
     <ProjectReference Include="..\Veloce.Cleaner\Veloce.Cleaner.csproj" />
     <ProjectReference Include="..\Veloce.Management\Veloce.Management.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Veloce.Tests" />
+  </ItemGroup>
 </Project>

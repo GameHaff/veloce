@@ -114,8 +114,8 @@ namespace Veloce.Optimization.Optimizers
                     TargetValue = targetScheme.ToString(),
                     AfterActualValue = actualGuid.ToString(),
                     Status = finalStatus,
-                    IsRestorable = success,
-                    IsMutated = success
+                    IsRestorable = actualGuid != currentSchemeGuid,
+                    IsMutated = actualGuid != currentSchemeGuid
                 });
 
                 // 5. Return Result
@@ -154,7 +154,7 @@ namespace Veloce.Optimization.Optimizers
             }
 
             // Check if the mutation actually occurred during ApplyAsync
-            if (item.Status != OptimizerStatus.Success || !item.IsRestorable || !item.IsMutated)
+            if (!item.IsRestorable || !item.IsMutated)
             {
                 return Task.FromResult(new OptimizationResult 
                 { 
@@ -176,7 +176,7 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(new OptimizationResult 
                     { 
                         OptimizerName = Name, 
-                        Status = OptimizerStatus.Skipped, 
+                        Status = OptimizerStatus.Success,
                         BeforeValue = beforeStr,
                         TargetValue = GetPlanFriendlyName(originalGuid),
                         ActualValue = beforeStr,

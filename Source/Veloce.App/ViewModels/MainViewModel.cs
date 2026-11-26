@@ -127,7 +127,7 @@ namespace Veloce.App.ViewModels
         CleanCompleted
     }
 
-    public class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase
     {
         public LocalizationManager Loc => LocalizationManager.Instance;
 
@@ -267,7 +267,8 @@ namespace Veloce.App.ViewModels
             set 
             { 
                 if (SetProperty(ref _currentView, value)) 
-                { 
+                {
+                    if (value != "Snapshots") SetSessionDetails(null);
                     OnPropertyChanged(nameof(CurrentViewTitle)); 
                 } 
             } 
@@ -334,7 +335,9 @@ namespace Veloce.App.ViewModels
         public DashboardRestore DashboardRestoreState => DashboardRestore.From(Snapshots);
         public string DashboardRestoreStatus => DashboardRestoreState.GetStatus(Loc);
         public DashboardSession DashboardFlow => DashboardSession.Describe(Loc, CurrentState, App.IsSafeMode,
-            IsGameDetectionEnabled, IsAutoBoostEnabled, Config.EnableAutoRestore, DetectedGame?.Name, DashboardRestoreState);
+            IsGameDetectionEnabled, IsAutoBoostEnabled && DetectedGame?.AutoBoost != false,
+            Config.EnableAutoRestore && DetectedGame?.AutoRestore == true && _activeGameSession?.Snapshot?.IsActive == true,
+            DetectedGame?.Name, DashboardRestoreState);
 
         private void RefreshDashboardState()
         {
@@ -350,6 +353,7 @@ namespace Veloce.App.ViewModels
             OnPropertyChanged(nameof(DashboardRestoreState));
             OnPropertyChanged(nameof(DashboardRestoreStatus));
             OnPropertyChanged(nameof(DashboardFlow));
+            RefreshGameSessionDisplay();
         }
 
         public ICommand OpenDashboardGameCommand { get; }
@@ -471,8 +475,12 @@ namespace Veloce.App.ViewModels
 
 public ICommand SwitchLanguageCommand { get; }
 
-        public MainViewModel()
+        public MainViewModel() : this(null, null) { }
+
+        internal MainViewModel(SnapshotEngine? snapshots, BoostEngine? boostEngine)
         {
+            _snapshotEngine = snapshots;
+            _boostEngine = boostEngine;
             RecentLogs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DashboardActivity));
 
             // Register Cross-Thread Collection Synchronization
@@ -497,7 +505,17 @@ public ICommand SwitchLanguageCommand { get; }
             _stateMachine = new VeloceStateMachine();
 
             // Wire Navigation & General Commands
-            NavigateCommand = new RelayCommand(p => CurrentView = p?.ToString() ?? "Dashboard");
+            NavigateCommand = new RelayCommand(p =>
+            {
+                SetSessionDetails(null);
+                CurrentView = p?.ToString() ?? "Dashboard";
+            });
+            OpenLastSessionCommand = new RelayCommand(_ =>
+            {
+                SetSessionDetails(LastGameSession?.Id);
+                CurrentView = "Snapshots";
+            });
+            CloseSessionDetailsCommand = new RelayCommand(_ => SetSessionDetails(null));
             DismissFirstRunCommand = new RelayCommand(_ => IsFirstRun = false);
             DismissErrorCommand = new RelayCommand(_ => HasErrorMessage = false);
 
@@ -548,6 +566,12 @@ public ICommand SwitchLanguageCommand { get; }
 
             SwitchLanguageCommand = new RelayCommand(p => SwitchLanguage(p?.ToString() ?? "ko-KR"));
 
+            if (snapshots != null)
+            {
+                ReloadSnapshots();
+                return;
+            }
+
             // Launch non-blocking background initialization after UI First Paint
             Task.Run(async () =>
             {
@@ -577,8 +601,8 @@ _serviceManager = container.ServiceManager;
 
                 if (!App.IsSafeMode && _gameDetectionEngine != null)
                 {
-                    _gameDetectionEngine.GameStarted += (prof, proc) => RunOnUI(() => { RefreshDashboardState(); OnGameStarted(prof, proc); });
-                    _gameDetectionEngine.GameExited += prof => RunOnUI(() => { RefreshDashboardState(); OnGameExited(prof); });
+                    _gameDetectionEngine.GameStarted += (prof, proc, session) => RunOnUI(() => { RefreshDashboardState(); _ = OnGameStartedAsync(prof, proc, session); });
+                    _gameDetectionEngine.GameExited += (prof, session) => RunOnUI(() => { RefreshDashboardState(); _ = OnGameExitedAsync(prof, session); });
                 }
 
                 RefreshDashboardState();
@@ -685,50 +709,6 @@ _serviceManager = container.ServiceManager;
             };
         }
 
-        private async void OnGameStarted(GameProfile profile, Process process)
-        {
-            try
-            {
-                if (!Config.EnableAutoBoost || App.IsSafeMode || _boostEngine == null) return;
-                AddLog($"[Auto-Boost] {Loc["Dash_GameDetected"]}: {process.ProcessName} ({profile.Name})");
-                _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
-                _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
-                var summary = await _boostEngine.BoostAsync(profile.Name, process.ProcessName, profile.ProfileType, process);
-                _stateMachine.TransitionTo(OptimizationState.BoostActive, profile.Name);
-                ReloadSnapshots();
-            }
-            catch (Exception ex)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("AUTO BOOST ERROR", Loc["State_Error"], ex.Message);
-            }
-        }
-
-        private async void OnGameExited(GameProfile profile)
-        {
-            try
-            {
-                if (!Config.EnableAutoRestore || App.IsSafeMode || _boostEngine == null || _snapshotEngine == null) return;
-                AddLog($"[Auto-Restore] {profile.Name} exited. Restoring system state.");
-                _stateMachine.TransitionTo(OptimizationState.Restoring, profile.Name);
-                var activeSnapshot = _snapshotEngine.GetAllSnapshots()
-                    .OrderByDescending(s => s.CreatedAt)
-                    .FirstOrDefault(s => s.IsActive && s.GameName == profile.Name);
-                if (activeSnapshot != null)
-                {
-                    await _boostEngine.RestoreSnapshotAsync(activeSnapshot);
-                }
-                _stateMachine.TransitionTo(OptimizationState.Restored, profile.Name);
-                _stateMachine.TransitionTo(OptimizationState.Idle);
-                ReloadSnapshots();
-            }
-            catch (Exception ex)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("AUTO RESTORE ERROR", Loc["State_Error"], ex.Message);
-            }
-        }
-
         public async Task ExecuteOneClickBoostAsync()
         {
             var target = Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault();
@@ -753,67 +733,18 @@ _serviceManager = container.ServiceManager;
             await ExecuteRestoreAsync();
         }
 
-        public async Task ExecuteBoostForProfileAsync(GameProfile? profile)
-        {
-            if (profile == null || _boostEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["State_Boosting"];
-            _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
-            _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
-            try
+        public Task ExecuteBoostForProfileAsync(GameProfile? profile) =>
+            profile == null ? Task.CompletedTask : RunOptimizationAsync(async () =>
             {
-                var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType);
-                RunOnUI(() =>
-                {
-                    lock (_boostResultsLock)
-                    {
-                        LastBoostResults.Clear();
-                        foreach (var r in summary.Results) LastBoostResults.Add(r);
-                    }
-                });
-                _stateMachine.TransitionTo(OptimizationState.BoostActive, profile.Name);
-                ReloadSnapshots();
-                AddLog($"[Manual Boost] Successfully boosted for {profile.Name}");
-            }
-            catch (Exception ex)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
-                ShowError("BOOST ERROR", Loc["State_Error"], ex.Message);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
+                var active = _activeGameSession;
+                if (active?.Session.ProfileId == profile.Id && active.Snapshot == null)
+                    active.Snapshot = await ApplyBoostAsync(profile, session: active.Session);
+                else
+                    await ApplyBoostAsync(profile);
+                RefreshDashboardState();
+            });
 
-        public async Task ExecuteRestoreAsync()
-        {
-            if (_boostEngine == null || _snapshotEngine == null) return;
-            IsBusy = true;
-            BusyMessage = Loc["State_Restoring"];
-            _stateMachine.TransitionTo(OptimizationState.Restoring);
-            try
-            {
-                var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.IsActive).ToList();
-                foreach (var s in snapshots)
-                {
-                    await _boostEngine.RestoreSnapshotAsync(s);
-                }
-                _stateMachine.TransitionTo(OptimizationState.Restored);
-                _stateMachine.TransitionTo(OptimizationState.Idle);
-                ReloadSnapshots();
-                AddLog("[Restore] All active system optimizations restored.");
-            }
-            catch (Exception ex)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Error);
-                ShowError("RESTORE ERROR", Loc["State_Error"], ex.Message);
-            }
-            finally
-            {
-                IsBusy = false;
-            }
-        }
+        public Task ExecuteRestoreAsync() => RestoreSnapshotsAsync();
 
         public async Task ScanGamesAsync()
         {
@@ -1335,63 +1266,51 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
             finally { IsBusy = false; }
         }
 
-        public async Task ApplySingleOptimizerAsync(IOptimizer? opt)
-        {
-            if (opt == null || _snapshotEngine == null) return;
-            var snapshot = _snapshotEngine.CreateSnapshot("ManualApply", opt.Id, PerformanceProfileType.Gaming);
-            var res = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
-            _snapshotEngine.SaveSnapshot(snapshot);
-            ReloadSnapshots();
-            AddLog($"[Optimizer] {opt.Name} applied: {res.Message}");
-        }
-
-        public async Task RestoreSingleOptimizerAsync(IOptimizer? opt)
-        {
-            if (opt == null || _snapshotEngine == null) return;
-            var snapshots = _snapshotEngine.GetAllSnapshots().Where(s => s.Items.Any(i => i.Category == opt.Id)).ToList();
-            foreach (var s in snapshots)
+        public Task ApplySingleOptimizerAsync(IOptimizer? optimizer) =>
+            optimizer == null ? Task.CompletedTask : RunOptimizationAsync(async () =>
             {
-                await opt.RestoreAsync(s);
-            }
-            AddLog($"[Optimizer] {opt.Name} restored.");
-        }
-
-        public async Task RestoreSnapshotAsync(SnapshotRecord? snapshot)
-        {
-            if (snapshot == null || _boostEngine == null) return;
-            IsBusy = true;
-            try
-            {
-                await _boostEngine.RestoreSnapshotAsync(snapshot);
-                ReloadSnapshots();
-                AddLog($"[Snapshot] Restored snapshot [{snapshot.Id.Substring(0, 8)}]");
-            }
-            finally { IsBusy = false; }
-        }
-
-        public async Task RestoreAllSnapshotsAsync()
-        {
-            await ExecuteRestoreAsync();
-        }
-
-        public async Task RecoverCrashSessionAsync()
-        {
-            if (_boostEngine == null || _snapshotEngine == null) return;
-            IsBusy = true;
-            try
-            {
-                var unrestored = _snapshotEngine.GetActiveUnrestoredSnapshots();
-                foreach (var s in unrestored)
+                if (_snapshotEngine == null || App.IsSafeMode) return;
+                if (ReadSnapshots().Any(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.IsMutated)))
                 {
-                    await _boostEngine.RestoreSnapshotAsync(s);
+                    AddLog(Loc["Session_Blocked"]);
+                    _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
+                    return;
                 }
-                HasUnfinishedSessions = false;
-                _stateMachine.TransitionTo(OptimizationState.Idle);
+
+                var snapshot = _snapshotEngine.CreateSnapshot("ManualApply", optimizer.Id, PerformanceProfileType.Gaming);
+                if (!_snapshotEngine.SaveSnapshot(snapshot))
+                {
+                    snapshot.IsActive = false;
+                    snapshot.ApplyFailed = true;
+                    TrackSave(snapshot, false);
+                }
+                else
+                {
+                    var result = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
+                    snapshot.ApplyFailed = result.Status == OptimizerStatus.Failed;
+                    snapshot.IsActive = snapshot.Items.Any(item => item.IsMutated);
+                    if (snapshot.ApplyFailed && snapshot.IsActive && _boostEngine != null)
+                    {
+                        var rollback = await _boostEngine.RestoreWithResultAsync(snapshot);
+                        TrackSave(snapshot, rollback.Saved);
+                    }
+                    else
+                        TrackSave(snapshot, _snapshotEngine.SaveSnapshot(snapshot));
+                }
+
                 ReloadSnapshots();
-                AddLog("[Recovery] All unfinished sessions successfully recovered.");
-            }
-            finally { IsBusy = false; }
-        }
+                AddLog($"[{snapshot.Id}] {optimizer.Name} · {snapshot.ResultDisplay}");
+            });
+
+        public Task RestoreSingleOptimizerAsync(IOptimizer? optimizer) =>
+            optimizer == null ? Task.CompletedTask : RestoreSnapshotsAsync(optimizer: optimizer);
+
+        public Task RestoreSnapshotAsync(SnapshotRecord? snapshot) =>
+            snapshot == null ? Task.CompletedTask : RestoreSnapshotsAsync(snapshot.Id);
+
+        public Task RestoreAllSnapshotsAsync() => RestoreSnapshotsAsync();
+
+        public Task RecoverCrashSessionAsync() => RestoreSnapshotsAsync();
 
         public void ReloadGameProfiles()
         {
@@ -1419,7 +1338,7 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                 lock (_snapshotsLock)
                 {
                     Snapshots.Clear();
-                    foreach (var s in _snapshotEngine.GetAllSnapshots().OrderByDescending(s => s.CreatedAt))
+                    foreach (var s in ReadSnapshots().OrderByDescending(s => s.CreatedAt))
                     {
                         Snapshots.Add(s);
                     }

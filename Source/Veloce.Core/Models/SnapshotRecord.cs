@@ -1,8 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
+using Veloce.Core.Localization;
 
 namespace Veloce.Core.Models
 {
+    public sealed class GameSessionRecord
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string ProfileId { get; set; } = string.Empty;
+        public DateTime DetectedAt { get; set; }
+        public DateTime? EndedAt { get; set; }
+    }
+
     public class SnapshotItem
     {
         public string Category { get; set; } = string.Empty;
@@ -17,6 +28,15 @@ namespace Veloce.Core.Models
         public string? ErrorMessage { get; set; }
         public bool IsRestorable { get; set; } = true;
         public bool IsMutated { get; set; } = false;
+        public OptimizerStatus? RestoreStatus { get; set; }
+        [JsonIgnore]
+        public string RestoreDisplay => LocalizationManager.Instance[!IsRestorable ? "Session_NotRestorable" :
+            RestoreStatus == OptimizerStatus.Success ? "Session_ItemRestored" :
+            RestoreStatus == OptimizerStatus.Failed ? "Session_ItemFailed" : "Session_Unknown"];
+        [JsonIgnore]
+        public string AppliedValueDisplay => AfterActualValue ?? LocalizationManager.Instance["Session_Unknown"];
+        [JsonIgnore]
+        public bool NeedsRestore => IsMutated && IsRestorable && RestoreStatus != OptimizerStatus.Success;
     }
 
     public class SnapshotRecord
@@ -32,5 +52,34 @@ namespace Veloce.Core.Models
         public bool IsActive { get; set; } = true;
         public bool RecoveryRequired { get; set; } = false;
         public bool IsPersisted { get; set; } = false;
+        public GameSessionRecord? GameSession { get; set; }
+        public bool ApplyFailed { get; set; }
+        public bool BoostBlocked { get; set; }
+        [JsonIgnore]
+        public int ChangedCount => ConfirmedChanges.Count();
+        [JsonIgnore]
+        public IEnumerable<SnapshotItem> ChangedItems => Items.Where(item => item.IsMutated &&
+            (item.AfterActualValue == null || item.AfterActualValue != item.BeforeValue));
+        private IEnumerable<SnapshotItem> ConfirmedChanges => Items.Where(item => item.IsMutated &&
+            (item.AfterActualValue != null && item.AfterActualValue != item.BeforeValue));
+        [JsonIgnore]
+        public string ResultDisplay
+        {
+            get
+            {
+                var loc = LocalizationManager.Instance;
+                var key = RecoveryRequired ? "Session_Recovery" :
+                    BoostBlocked ? "Session_Blocked" :
+                    ApplyFailed && IsRestored && ChangedItems.Any() ? "Session_RolledBack" :
+                    ApplyFailed ? "Session_ApplyFailed" :
+                    IsRestored && ChangedItems.Any() ? "Session_Restored" :
+                    !ChangedItems.Any() ? "Session_NoChanges" :
+                    IsActive && GameSession is { EndedAt: null } ? "Session_Active" :
+                    IsActive ? "Session_Pending" : "Session_Unknown";
+                return IsPersisted ? loc[key] : string.Format(loc["Session_SaveFailed"], loc[key]);
+            }
+        }
+        [JsonIgnore]
+        public bool CanRetry => RecoveryRequired || (IsActive && !IsRestored) || !IsPersisted;
     }
 }

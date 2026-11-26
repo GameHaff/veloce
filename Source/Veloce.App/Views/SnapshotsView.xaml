@@ -8,7 +8,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,16">
+        <Grid Grid.Row="0" Margin="0,0,0,16" Visibility="{Binding IsShowingSnapshotList, Converter={StaticResource BoolToVis}}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,12,0">
                 <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Snapshots_Title], Mode=OneWay, FallbackValue='SYSTEM RESTORE SNAPSHOTS'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
@@ -19,7 +19,7 @@
                     Command="{Binding RestoreAllSnapshotsCommand}" Height="34" Padding="14,0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsShowingSnapshotList, Converter={StaticResource BoolToVis}}">
             <ItemsControl ItemsSource="{Binding Snapshots}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -39,25 +39,61 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8" />
 
-                                    <ItemsControl ItemsSource="{Binding Items}">
+                                    <TextBlock Text="{Binding ResultDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <ItemsControl ItemsSource="{Binding ChangedItems}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2">
-                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding TargetValue, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" />
+                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" />
                                                 </TextBlock>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
 
-                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmSnapshot], Mode=OneWay}" Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreBtn], Mode=OneWay, FallbackValue='ROLLBACK'}"
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmSnapshot], Mode=OneWay}" Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Retry], Mode=OneWay}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSnapshotCommand}" 
-                                        CommandParameter="{Binding}" Height="32" Padding="14,0" VerticalAlignment="Top" />
+                                        CommandParameter="{Binding}" Visibility="{Binding CanRetry, Converter={StaticResource BoolToVis}}" Height="32" Padding="14,0" VerticalAlignment="Top" />
                             </Grid>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+        </ScrollViewer>
+        <ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsShowingSession, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12"
+                        Content="{Binding Loc[Session_AllSnapshots], Mode=OneWay}" Command="{Binding CloseSessionDetailsCommand}" />
+                <Border Style="{StaticResource SurfaceCard}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Loc[Session_Title], Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding SessionDetailsText}" TextWrapping="Wrap" Margin="0,6,0,12" />
+                        <controls:ConfirmButton Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
+                            Prompt="{Binding Loc[Ui_ConfirmSnapshot], Mode=OneWay}" Command="{Binding RestoreSnapshotCommand}"
+                            CommandParameter="{Binding SessionDetails}" Content="{Binding Loc[Session_Retry], Mode=OneWay}"
+                            Visibility="{Binding SessionDetails.CanRetry, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding SessionDetails.ChangedItems}" Margin="0,10,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding TargetName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Before], Mode=OneWay}" /> · <Run Text="{Binding BeforeValue, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Applied], Mode=OneWay}" /> · <Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding RestoreDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

@@ -19,6 +19,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <Border x:Name="Hero" Grid.ColumnSpan="2" Style="{StaticResource SurfaceCard}"
@@ -314,6 +315,23 @@
                         </DockPanel>
                     </StackPanel>
                 </StackPanel>
+            </Border>
+            <Border Grid.Row="6" Grid.ColumnSpan="3" Style="{StaticResource SurfaceCard}" Margin="0,10,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0"
+                            Content="{Binding Loc[Session_Details], Mode=OneWay}"
+                            Command="{Binding OpenLastSessionCommand}" VerticalAlignment="Center">
+                        <Button.Visibility>
+                            <Binding Path="HasLastGameSession"
+                                     FallbackValue="Collapsed" Converter="{StaticResource BoolToVis}" />
+                        </Button.Visibility>
+                    </Button>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Loc[Session_Title], Mode=OneWay}" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding LastGameSessionText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </DockPanel>
             </Border>
         </Grid>
     </ScrollViewer>

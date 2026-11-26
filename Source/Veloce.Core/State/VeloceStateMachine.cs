@@ -65,6 +65,8 @@ namespace Veloce.Core.State
 
             return (from, to) switch
             {
+                (OptimizationState.Idle, OptimizationState.Restoring) => true,
+                (OptimizationState.Boosting, OptimizationState.Idle) => true,
                 (OptimizationState.Idle, OptimizationState.Detecting) => true,
                 (OptimizationState.Idle, OptimizationState.Snapshotting) => true,
                 (OptimizationState.Idle, OptimizationState.Boosting) => true,

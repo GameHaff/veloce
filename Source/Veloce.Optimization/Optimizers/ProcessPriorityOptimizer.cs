@@ -142,7 +142,7 @@ namespace Veloce.Optimization.Optimizers
                         var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
                         if (targetProc.HasExited)
                         {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Process has already exited naturally.", Duration = sw.Elapsed });
+                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Process has already exited naturally.", Duration = sw.Elapsed });
                         }
 
                         var startTime = GetProcessStartTimeSafe(targetProc);
@@ -201,7 +201,7 @@ namespace Veloce.Optimization.Optimizers
                     }
                     catch (ArgumentException)
                     {
-                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Process ID not found, it naturally exited.", Duration = sw.Elapsed });
+                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Success, Message = "Process ID not found, it naturally exited.", Duration = sw.Elapsed });
                     }
                 }
 

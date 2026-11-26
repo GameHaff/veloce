@@ -17,6 +17,8 @@ namespace Veloce.GameDetection
         private GameProfile? _activeGameProfile;
         private Process? _activeGameProcess;
         private int _activeProcessId = 0;
+        private GameSessionRecord? _activeSession;
+        private int _scanning;
         private int _missingHeartbeats = 0;
         private bool _isRunning = false;
         private const int MissingHeartbeatThreshold = 2;
@@ -26,8 +28,8 @@ namespace Veloce.GameDetection
         public bool IsGameRunning => _activeGameProfile != null && _activeGameProcess != null && !_activeGameProcess.HasExited;
         public bool IsMonitoring => _isRunning;
 
-        public event Action<GameProfile, Process>? GameStarted;
-        public event Action<GameProfile>? GameExited;
+        public event Action<GameProfile, Process, GameSessionRecord>? GameStarted;
+        public event Action<GameProfile, GameSessionRecord>? GameExited;
 
         public GameDetectionEngine(GameProfileRepository profileRepo)
         {
@@ -53,7 +55,7 @@ namespace Veloce.GameDetection
 
         private void OnScanTick(object? state)
         {
-            if (!_isRunning) return;
+            if (!_isRunning || Interlocked.Exchange(ref _scanning, 1) != 0) return;
 
             try
             {
@@ -86,7 +88,13 @@ namespace Veloce.GameDetection
                             _activeGameProcess = null;
                             _activeProcessId = 0;
                             _missingHeartbeats = 0;
-                            GameExited?.Invoke(exitedProfile);
+                            var session = _activeSession!;
+                            _activeSession = null;
+                            GameExited?.Invoke(exitedProfile, new GameSessionRecord
+                            {
+                                Id = session.Id, ProfileId = session.ProfileId,
+                                DetectedAt = session.DetectedAt, EndedAt = DateTime.UtcNow
+                            });
                         }
                     }
                     return;
@@ -131,12 +139,13 @@ namespace Veloce.GameDetection
                                 _activeProcessId = proc.Id;
                                 _missingHeartbeats = 0;
 
+                                _activeSession = new GameSessionRecord { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow };
                                 profile.LastPlayed = DateTime.Now;
                                 _profileRepo.AddOrUpdateProfile(profile);
 
                                 string startStr = startTime.HasValue ? startTime.Value.ToString("O") : "Unknown";
                                 Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id}, Path: {exePath ?? "Unknown"}, StartTime: {startStr})", "GameDetection");
-                                GameStarted?.Invoke(profile, proc);
+                                GameStarted?.Invoke(profile, proc, _activeSession);
                                 break;
                             }
                         }
@@ -158,6 +167,7 @@ namespace Veloce.GameDetection
             {
                 Logger.Error($"Game scan error: {ex.Message}", "GameDetection");
             }
+            finally { Volatile.Write(ref _scanning, 0); }
         }
 
         private string? GetProcessExecutablePath(Process process)

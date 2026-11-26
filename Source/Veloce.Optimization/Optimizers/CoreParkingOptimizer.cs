@@ -106,6 +106,19 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
                 }
                 
+                // The write succeeded even if refreshing the active plan or verifying the value fails.
+                var item = new SnapshotItem
+                {
+                    Category = Id,
+                    TargetName = $"MinCores_{activeGuid:D}",
+                    BeforeValue = beforeVal.ToString(),
+                    TargetValue = targetVal.ToString(),
+                    Status = OptimizerStatus.Failed,
+                    IsRestorable = true,
+                    IsMutated = true
+                };
+                snapshot.Items.Add(item);
+
                 uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
                 if (setRes != 0)
                 {
@@ -125,17 +138,10 @@ namespace Veloce.Optimization.Optimizers
                 bool success = (actualVal == targetVal);
                 OptimizerStatus status = success ? OptimizerStatus.Success : (isMutated ? OptimizerStatus.Failed : OptimizerStatus.Skipped);
 
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = "CoreParking",
-                    TargetName = $"MinCores_{activeGuid:D}",
-                    BeforeValue = beforeVal.ToString(),
-                    TargetValue = targetVal.ToString(),
-                    AfterActualValue = actualVal.ToString(),
-                    Status = status,
-                    IsRestorable = isMutated,
-                    IsMutated = isMutated
-                });
+                item.AfterActualValue = actualVal.ToString();
+                item.Status = status;
+                item.IsMutated = isMutated;
+                item.IsRestorable = isMutated;
 
                 return Task.FromResult(new OptimizationResult
                 {
@@ -221,7 +227,7 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(new OptimizationResult
                     {
                         OptimizerName = Name,
-                        Status = OptimizerStatus.Skipped,
+                        Status = OptimizerStatus.Success,
                         Message = $"Core parking is already at original value ({origVal}%)",
                         Duration = sw.Elapsed
                     });

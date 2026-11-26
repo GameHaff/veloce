@@ -27,6 +27,8 @@ namespace Veloce.Core.Models
         public TimeSpan Duration { get; set; }
     }
 
+    public sealed record SnapshotRestoreResult(bool SettingsRestored, bool Saved);
+
     public class BoostSummary
     {
         public string SessionId { get; set; } = string.Empty;

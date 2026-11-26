@@ -44,11 +44,11 @@ namespace Veloce.Optimization
             _optimizers.AddRange(optimizers);
         }
 
-        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
+        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null, GameSessionRecord? session = null)
         {
             var summary = new BoostSummary
             {
-                SessionId = Guid.NewGuid().ToString("N"),
+                SessionId = session?.Id ?? Guid.NewGuid().ToString("N"),
                 GameName = gameName,
                 Profile = profile,
                 Timestamp = DateTime.UtcNow
@@ -76,12 +76,18 @@ namespace Veloce.Optimization
 
             // 2. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
+            snapshot.GameSession = session;
+            summary.Snapshot = snapshot;
             
             if (!_snapshotEngine.SaveSnapshot(snapshot))
             {
                 Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
                 summary.FailedCount++;
                 summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
+                summary.PersistenceFailed = true;
+                snapshot.IsPersisted = false;
+                snapshot.IsActive = false;
+                snapshot.ApplyFailed = true;
                 return summary;
             }
 
@@ -153,8 +159,8 @@ namespace Veloce.Optimization
                         if (!_snapshotEngine.SaveSnapshot(snapshot))
                         {
                             Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
-                            bool restored = await RestoreSnapshotAsync(snapshot);
-                            if (!restored) snapshot.RecoveryRequired = true;
+                            summary.FailedCount++;
+                            await RestoreWithResultAsync(snapshot);
                             break; // Stop further mutations
                         }
                     }
@@ -169,8 +175,7 @@ namespace Veloce.Optimization
                         Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
                         
                         // Stop and initiate rollback on mutation failure
-                        bool restored = await RestoreSnapshotAsync(snapshot);
-                        if (!restored) snapshot.RecoveryRequired = true;
+                        await RestoreWithResultAsync(snapshot);
                         break;
                     }
                 }
@@ -185,18 +190,22 @@ namespace Veloce.Optimization
                         Message = ex.Message
                     });
                     Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
-                    bool restored = await RestoreSnapshotAsync(snapshot);
-                    if (!restored) snapshot.RecoveryRequired = true;
+                    await RestoreWithResultAsync(snapshot);
                     break;
                 }
             }
 
             // 3. Final persist to record all statuses
-            summary.Snapshot = snapshot;
+            snapshot.ApplyFailed = summary.FailedCount != 0;
+            if (!snapshot.Items.Any(item => item.IsMutated))
+            {
+                snapshot.IsActive = false;
+            }
+
             if (!_snapshotEngine.SaveSnapshot(snapshot))
             {
                 Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
+                snapshot.IsPersisted = false;
                 summary.PersistenceFailed = true;
             }
 
@@ -206,54 +215,51 @@ namespace Veloce.Optimization
 
         public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
         {
-            Logger.Info($"=== Restoring Snapshot [{snapshot.Id}] for '{snapshot.GameName}' ===", "BoostEngine");
-            bool allSuccessful = true;
+            var result = await RestoreWithResultAsync(snapshot);
+            return result.SettingsRestored && result.Saved;
+        }
 
-            foreach (var optimizer in _optimizers.AsEnumerable().Reverse())
+        public async Task<SnapshotRestoreResult> RestoreWithResultAsync(SnapshotRecord snapshot, IOptimizer? only = null)
+        {
+            if (!snapshot.IsRestored)
             {
-                try
+                Logger.Info($"Restoring snapshot {snapshot.Id} for {snapshot.GameName}", "BoostEngine");
+
+                var optimizers = only == null ? _optimizers.AsEnumerable().Reverse() : new[] { only }.AsEnumerable();
+                foreach (var optimizer in optimizers)
                 {
-                    var res = await optimizer.RestoreAsync(snapshot);
-                    if (res.Status == OptimizerStatus.Failed)
+                    var items = snapshot.Items.Where(item => item.Category == optimizer.Id && item.NeedsRestore).ToArray();
+                    if (items.Length == 0) continue;
+
+                    try
                     {
-                        allSuccessful = false;
-                        Logger.Warning($"Failed to restore {optimizer.Name}: {res.Message}", "BoostEngine");
+                        var result = await optimizer.RestoreAsync(snapshot);
+                        // The current restorable optimizers each record one change per snapshot.
+                        if (items.Length == 1)
+                        {
+                            items[0].RestoreStatus = result.Status;
+                        }
                     }
-                    else if (res.Status == OptimizerStatus.Success)
+                    catch (Exception ex)
                     {
-                        Logger.Info($"Restored {optimizer.Name}: {res.Message}", "BoostEngine");
+                        foreach (var item in items) item.RestoreStatus = OptimizerStatus.Failed;
+                        Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine");
                     }
                 }
-                catch (Exception ex)
-                {
-                    allSuccessful = false;
-                    Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine");
-                }
+
+                bool failed = snapshot.Items.Any(item => item.NeedsRestore);
+                snapshot.IsRestored = !failed;
+                snapshot.RestoredAt = failed ? null : DateTime.UtcNow;
+                snapshot.IsActive = failed;
+                snapshot.RecoveryRequired = failed && (only == null ||
+                    snapshot.Items.Any(item => item.NeedsRestore &&
+                        (item.Category == only.Id || item.RestoreStatus == OptimizerStatus.Failed)));
             }
 
-            if (allSuccessful)
-            {
-                snapshot.IsRestored = true;
-                snapshot.RestoredAt = DateTime.UtcNow;
-                snapshot.IsActive = false;
-                snapshot.RecoveryRequired = false;
-            }
-            else
-            {
-                snapshot.IsRestored = false;
-                snapshot.IsActive = true;
-                snapshot.RecoveryRequired = true;
-            }
-
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error($"Critical: Failed to persist snapshot state during restore. Snapshot memory state marked as requiring recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
-                return false;
-            }
-
-            Logger.Info($"Restore completed for snapshot [{snapshot.Id}]. Success: {allSuccessful}", "BoostEngine");
-            return allSuccessful;
+            bool saved = _snapshotEngine.SaveSnapshot(snapshot);
+            if (!saved) snapshot.IsPersisted = false;
+            return new SnapshotRestoreResult(snapshot.IsRestored || (only != null &&
+                !snapshot.Items.Any(item => item.Category == only.Id && item.NeedsRestore)), saved);
         }
     }
 }
