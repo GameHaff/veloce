@@ -29,6 +29,8 @@ public class GameSessionSummaryTests
         var optimizer = new DelayedOptimizer();
         var engine = new BoostEngine(snapshots, new[] { optimizer });
         var viewModel = new MainViewModel(snapshots, engine);
+        bool previousSafeMode = Veloce.App.App.IsSafeMode;
+        Veloce.App.App.IsSafeMode = false;
         bool previousBoost = viewModel.Config.EnableAutoBoost;
         bool previousRestore = viewModel.Config.EnableAutoRestore;
         viewModel.Config.EnableAutoBoost = true;
@@ -40,9 +42,13 @@ public class GameSessionSummaryTests
             var session = new GameSessionRecord { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow.AddMinutes(-3) };
             var started = viewModel.OnGameStartedAsync(profile, process, session);
             await optimizer.Applying.Task;
-            session.EndedAt = DateTime.UtcNow;
-            var exited = viewModel.OnGameExitedAsync(profile, session);
-            await viewModel.OnGameExitedAsync(profile, session);
+            var end = new GameSessionRecord
+            {
+                Id = session.Id, ProfileId = session.ProfileId,
+                DetectedAt = session.DetectedAt, EndedAt = DateTime.UtcNow
+            };
+            var exited = viewModel.OnGameExitedAsync(profile, end);
+            await viewModel.OnGameExitedAsync(profile, end);
             Assert.False(exited.IsCompleted);
             Assert.Equal(0, optimizer.RestoreCalls);
             optimizer.Continue.TrySetResult();
@@ -79,6 +85,7 @@ public class GameSessionSummaryTests
         }
         finally
         {
+            Veloce.App.App.IsSafeMode = previousSafeMode;
             viewModel.Config.EnableAutoBoost = previousBoost;
             viewModel.Config.EnableAutoRestore = previousRestore;
             Directory.Delete(directory, true);
