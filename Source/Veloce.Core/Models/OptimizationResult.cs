@@ -20,6 +20,7 @@ namespace Veloce.Core.Models
                 _ => Status.ToString()
             })
             : Status.ToString();
+        public bool RestoreAlreadySatisfied { get; set; }
         public string Message { get; set; } = string.Empty;
         public string BeforeValue { get; set; } = string.Empty;
         public string TargetValue { get; set; } = string.Empty;

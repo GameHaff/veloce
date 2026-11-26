@@ -227,7 +227,8 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(new OptimizationResult
                     {
                         OptimizerName = Name,
-                        Status = OptimizerStatus.Success,
+                        Status = OptimizerStatus.Skipped,
+                        RestoreAlreadySatisfied = true,
                         Message = $"Core parking is already at original value ({origVal}%)",
                         Duration = sw.Elapsed
                     });

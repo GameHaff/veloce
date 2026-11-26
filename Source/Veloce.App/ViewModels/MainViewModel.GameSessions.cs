@@ -99,14 +99,33 @@ public partial class MainViewModel
         _activeGameSession = active;
         AddLog(string.Format(Loc["Session_Detected"], profile.Name));
 
+        // The detector disposes its own Process when it observes exit.
+        using var target = OpenDetectedProcess(process);
         await RunOptimizationAsync(async () =>
         {
             if (!active.Ended && Config.EnableAutoBoost && profile.AutoBoost && profile.IsEnabled)
             {
-                active.Snapshot = await ApplyBoostAsync(profile, process, session);
+                active.Snapshot = await ApplyBoostAsync(profile, target, session);
                 RefreshDashboardState();
             }
         });
+    }
+
+    private static Process? OpenDetectedProcess(Process detected)
+    {
+        Process? target = null;
+        try
+        {
+            target = Process.GetProcessById(detected.Id);
+            if (target.StartTime == detected.StartTime) return target;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The target exited or could not be identified. Skip process-specific changes.
+        }
+
+        target?.Dispose();
+        return null;
     }
 
     internal async Task OnGameExitedAsync(GameProfile profile, GameSessionRecord session)

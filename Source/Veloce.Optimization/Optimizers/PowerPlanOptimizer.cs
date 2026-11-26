@@ -176,7 +176,8 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(new OptimizationResult 
                     { 
                         OptimizerName = Name, 
-                        Status = OptimizerStatus.Success,
+                        Status = OptimizerStatus.Skipped,
+                        RestoreAlreadySatisfied = true,
                         BeforeValue = beforeStr,
                         TargetValue = GetPlanFriendlyName(originalGuid),
                         ActualValue = beforeStr,

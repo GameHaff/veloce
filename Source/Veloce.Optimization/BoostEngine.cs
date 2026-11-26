@@ -237,7 +237,7 @@ namespace Veloce.Optimization
                         // The current restorable optimizers each record one change per snapshot.
                         if (items.Length == 1)
                         {
-                            items[0].RestoreStatus = result.Status;
+                            items[0].RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
                         }
                     }
                     catch (Exception ex)
