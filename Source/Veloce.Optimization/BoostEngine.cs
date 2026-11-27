@@ -125,7 +125,7 @@ namespace Veloce.Optimization
                         shouldSkip = true;
                         skipReason = "Process priority adjustment is disabled in Settings";
                     }
-                    else if (optimizer.Id == "RegistryGamingTweaks" && !config.EnableRegistryOptimization)
+                    else if (optimizer.Id == "Registry" && !config.EnableRegistryOptimization)
                     {
                         shouldSkip = true;
                         skipReason = "Registry optimization is disabled in Settings";
