@@ -15,6 +15,9 @@ jobs:
       - name: Exercise OpenTTD and Veloce
         shell: powershell
         run: ./Scripts/Test-LiveGameSession.ps1
+      - name: Run Windows regression suite
+        if: ${{ !cancelled() }}
+        run: dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj -c Release --logger "trx;LogFileName=windows-tests.trx" --results-directory LiveGameResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:

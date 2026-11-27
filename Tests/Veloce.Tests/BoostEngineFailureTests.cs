@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
+using Veloce.Core.Configuration;
 using Veloce.Core.Snapshot;
 using Veloce.Optimization;
 using Xunit;
@@ -101,6 +102,26 @@ namespace Veloce.Tests
             {
                 engine.DeleteSnapshot(id);
             }
+        }
+
+        [Fact]
+        public async Task DisabledRegistryOptimizationDoesNotApplyOrCreateRestoreTargets()
+        {
+            var config = ConfigurationManager.Current;
+            var previous = config.EnableRegistryOptimization;
+            config.EnableRegistryOptimization = false;
+            try
+            {
+                var optimizer = new FakeMutableResourceOptimizer { Id = "Registry" };
+                var engine = new BoostEngine(new FailingSnapshotEngine(), new[] { optimizer });
+                var result = await engine.BoostAsync("Test game", "test", PerformanceProfileType.Gaming);
+                TrackSnapshot(result.Snapshot!);
+
+                Assert.Equal("A", optimizer.CurrentValue);
+                Assert.Empty(result.Snapshot!.Items);
+                Assert.Equal(OptimizerStatus.Skipped, Assert.Single(result.Results).Status);
+            }
+            finally { config.EnableRegistryOptimization = previous; }
         }
 
         [Fact]

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
@@ -24,11 +24,12 @@ function Get-PowerPlan {
 }
 
 function Read-Settings {
-    return [ordered]@{ powerPlan=(Get-PowerPlan); gameMode=(Get-ItemProperty -Path $gameBar -Name $modeProperty).$modeProperty }
+    return [ordered]@{ powerPlan=(Get-PowerPlan); gameMode=(Get-ItemProperty -Path $gameBar -Name $modeProperty).$modeProperty
+        systemResponsiveness=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -Name SystemResponsiveness -ErrorAction SilentlyContinue).SystemResponsiveness }
 }
 
 function Fetch-Archive($url, $path, $hash) {
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 40
     if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $hash) { throw "Unexpected archive checksum: $url" }
 }
 
@@ -99,7 +100,7 @@ try {
     }
     powercfg /setactive $balanced
     if ($LASTEXITCODE -ne 0) { throw 'Could not establish the Balanced baseline.' }
-    New-Item -Path $gameBar -Force | Out-Null
+    if (-not (Test-Path $gameBar)) { New-Item -Path $gameBar -Force | Out-Null }
     New-ItemProperty -Path $gameBar -Name $modeProperty -PropertyType DWord -Value 0 -Force | Out-Null
     $report.phases.before = Read-Settings
 
@@ -128,6 +129,10 @@ try {
     $report.phases.during = Read-Settings
     if ($report.phases.during.gameMode -ne 1 -or $report.phases.during.powerPlan -eq $report.phases.before.powerPlan) {
         throw 'Windows did not expose the expected changes during play.'
+    }
+    if ($report.phases.during.systemResponsiveness -ne $report.phases.before.systemResponsiveness -or
+        ($beforeEnd.Items | Where-Object { $_.Category -eq 'Registry' })) {
+        throw 'Disabled registry optimizer ran.'
     }
     Capture 'during-game.png'
 
@@ -158,7 +163,10 @@ try {
     $window = Get-AppWindow
     $names = Wait-For 'dashboard restored session label' {
         $all = @(Get-Names $window)
-        if ($all -match 'OpenTTD.*2 changes.*Restored') { return ,$all }
+        if ($all -match 'OpenTTD.*변경 2건.*복원 완료') { return ,$all }
+    }
+    if (-not ($names -match "\[$($completed.GameSession.Id)\].*OpenTTD.*변경 2건.*복원 완료")) {
+        throw 'Recent activity does not match the completed session'
     }
     $names | Set-Content (Join-Path $results.FullName 'dashboard-ui.txt') -Encoding UTF8
     $window.SetFocus()
@@ -169,18 +177,18 @@ try {
     $window = Wait-For 'Veloce restart' { Get-AppWindow }
     $restarted = Wait-For 'same session displayed after restart' {
         $all = @(Get-Names $window)
-        if ($all -match 'OpenTTD.*2 changes.*Restored') { return ,$all }
+        if ($all -match 'OpenTTD.*변경 2건.*복원 완료') { return ,$all }
     }
     $restarted | Set-Content (Join-Path $results.FullName 'restarted-ui.txt') -Encoding UTF8
     $report.dashboardAfterRestart = $true
     $script:invoke = $null
-    $button = Find-Button $window 'View session details'
+    $button = Find-Button $window '세션 상세 보기'
     if (-not $button) { throw 'Session detail button unavailable' }
     $button.Invoke()
     $details = Wait-For 'session detail and restored item statuses' {
         $all = @(Get-Names $window)
         if (($all -contains 'AllowAutoGameMode') -and ($all -contains 'ActivePowerScheme') -and
-            @($all -match 'Restored or no longer active').Count -ge 2) { return ,$all }
+            @($all -match '복원 완료 또는 더 이상 적용되지 않음').Count -ge 2) { return ,$all }
     }
     $details | Set-Content (Join-Path $results.FullName 'snapshot-ui.txt') -Encoding UTF8
     Capture 'snapshot-details.png'
