@@ -1,0 +1,23 @@
+name: Verify real game session on Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  live-game:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build Source/Veloce.App/Veloce.App.csproj -c Release
+      - name: Exercise OpenTTD and Veloce
+        shell: powershell
+        run: ./Scripts/Test-LiveGameSession.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-game-evidence
+          path: LiveGameResults/
+          if-no-files-found: warn
