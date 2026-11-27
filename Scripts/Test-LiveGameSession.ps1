@@ -115,7 +115,7 @@ try {
     $app = Start-Process $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $window = Wait-For 'Veloce normal UI' { Get-AppWindow }
     Start-Sleep -Seconds 6
-    $game = Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList '-g' -PassThru
+    $game = Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList '-v', 'win32', '-s', 'null', '-m', 'null', '-g' -PassThru
     $report.gameWindowTitle = Wait-For 'OpenTTD game window' {
         $game.Refresh()
         if ($game.HasExited) { throw "OpenTTD exited: $($game.ExitCode)" }
@@ -134,6 +134,9 @@ try {
         ($beforeEnd.Items | Where-Object { $_.Category -eq 'Registry' })) {
         throw 'Disabled registry optimizer ran.'
     }
+    Start-Sleep -Seconds 10
+    $game.Refresh()
+    if ($game.HasExited -or -not $game.Responding) { throw 'OpenTTD did not stay responsive during the game.' }
     Capture 'during-game.png'
 
     $report.exitMethod = 'window-close'
