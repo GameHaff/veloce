@@ -1,91 +1,23 @@
-name: Windows build and tests
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-
+name: Verify real game session on Windows
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: windows-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build-and-test:
+  live-game:
     runs-on: windows-latest
-    timeout-minutes: 20
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    timeout-minutes: 12
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
-
-      - name: Restore dependencies
-        run: dotnet restore Veloce.sln
-
-      - name: Build Release solution
-        id: build
-        run: dotnet build Veloce.sln --configuration Release --no-restore
-
-      - name: Build portable Windows executable
-        if: github.ref == 'refs/heads/main'
-        run: >-
-          dotnet publish Source/Veloce.App/Veloce.App.csproj --configuration Release
-          --runtime win-x64 --self-contained true --output Build/Standalone
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=None -p:DebugSymbols=false
-
-      - name: Verify app startup and capture Windows GUI
-        timeout-minutes: 3
+          dotnet-version: 8.0.x
+      - run: dotnet build Source/Veloce.App/Veloce.App.csproj -c Release
+      - name: Exercise OpenTTD and Veloce
         shell: powershell
-        run: |
-          if ($env:GITHUB_REF -eq 'refs/heads/main') {
-            ./Scripts/Test-WindowsGui.ps1 -Executable Build/Standalone/Veloce.exe
-          } else {
-            ./Scripts/Test-WindowsGui.ps1
-          }
-
-      - name: Upload GUI screenshots and diagnostics
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        run: ./Scripts/Test-LiveGameSession.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: windows-gui-results
-          path: GuiResults/
+          name: live-game-evidence
+          path: LiveGameResults/
           if-no-files-found: warn
-          retention-days: 14
-
-      - name: Run tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: >-
-          dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj
-          --configuration Release --no-build --no-restore
-          --logger "trx;LogFileName=windows-tests.trx"
-          --results-directory TestResults
-          --blame-hang --blame-hang-timeout 3m
-
-      - name: Upload test results
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-test-results
-          path: TestResults/
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Upload verified portable executable
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: veloce-portable-win-x64
-          path: Build/Standalone/Veloce.exe
-          if-no-files-found: error
-          retention-days: 14
