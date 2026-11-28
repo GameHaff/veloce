@@ -123,6 +123,8 @@ try {
     $env:VELOCE_WINDOWS_INTEGRATION = 'discovery'
     dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~InstalledLaunchersDiscoverGames' --logger 'trx;LogFileName=launcher-discovery.trx' --results-directory $results.FullName
     if ($LASTEXITCODE -ne 0) { throw 'Launcher integration test failed.' }
+    [xml]$trx = Get-Content (Join-Path $results.FullName 'launcher-discovery.trx') -Raw
+    if ($trx.TestRun.ResultSummary.Counters.passed -ne '1') { throw 'The launcher scan must execute and pass.' }
     $report.status = 'passed'
 }
 catch {

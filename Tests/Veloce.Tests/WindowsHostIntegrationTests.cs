@@ -1,3 +1,4 @@
+using System.IO;
 using System.ServiceProcess;
 using System.Text.Json;
 using Veloce.Cleaner;
@@ -45,25 +46,37 @@ public class WindowsHostIntegrationTests
     {
         var sandbox = RequiredVariable("VELOCE_CLEANER_SANDBOX");
         var temp = Path.Combine(sandbox, "temp");
-        Assert.Equal(Path.GetFullPath(temp), Path.TrimEndingDirectorySeparator(Path.GetTempPath()), ignoreCase: true);
-        var disposable = Path.Combine(temp, "disposable.tmp");
-        var locked = Path.Combine(temp, "open.tmp");
-        var outside = Path.Combine(sandbox, "outside.txt");
-        byte[] contents = new byte[512];
-        File.WriteAllBytes(disposable, contents);
-        File.WriteAllText(outside, "Keep me");
-        using (var handle = new FileStream(locked, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        var previousTemp = Environment.GetEnvironmentVariable("TEMP");
+        var previousTmp = Environment.GetEnvironmentVariable("TMP");
+        Environment.SetEnvironmentVariable("TEMP", temp);
+        Environment.SetEnvironmentVariable("TMP", temp);
+        try
         {
-            var tempCleaner = new TempCleaner();
-            var scan = await tempCleaner.ScanAsync();
-            Assert.True(scan.FileCount >= 2);
-            var result = await new CleanerEngine().CleanSelectedAsync(new[] { tempCleaner.Name });
-            Assert.True(result.DeletedFiles >= 1);
-            Assert.True(result.DeletedBytes >= contents.Length);
-            Assert.True(result.FailedFiles >= 1);
-            Assert.False(File.Exists(disposable));
-            Assert.True(File.Exists(locked));
-            Assert.Equal("Keep me", File.ReadAllText(outside));
+            Assert.Equal(Path.GetFullPath(temp), Path.TrimEndingDirectorySeparator(Path.GetTempPath()), ignoreCase: true);
+            var disposable = Path.Combine(temp, "disposable.tmp");
+            var locked = Path.Combine(temp, "open.tmp");
+            var outside = Path.Combine(sandbox, "outside.txt");
+            byte[] contents = new byte[512];
+            File.WriteAllBytes(disposable, contents);
+            File.WriteAllText(outside, "Keep me");
+            using (var handle = new FileStream(locked, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                var tempCleaner = new TempCleaner();
+                var scan = await tempCleaner.ScanAsync();
+                Assert.Equal(2, scan.FileCount);
+                var result = await new CleanerEngine().CleanSelectedAsync(new[] { tempCleaner.Name });
+                Assert.Equal(1, result.DeletedFiles);
+                Assert.Equal(contents.Length, result.DeletedBytes);
+                Assert.Equal(1, result.FailedFiles);
+                Assert.False(File.Exists(disposable));
+                Assert.True(File.Exists(locked));
+                Assert.Equal("Keep me", File.ReadAllText(outside));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TEMP", previousTemp);
+            Environment.SetEnvironmentVariable("TMP", previousTmp);
         }
     }
 

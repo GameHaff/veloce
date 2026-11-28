@@ -9,8 +9,6 @@ $env:VELOCE_TEST_SERVICE = 'VeloceIntegrationTest' + [guid]::NewGuid().ToString(
 $env:VELOCE_CLEANER_SANDBOX = Join-Path $root.FullName 'cleaner'
 $temp = Join-Path $env:VELOCE_CLEANER_SANDBOX 'temp'
 New-Item -ItemType Directory -Force $temp | Out-Null
-$savedTemp = $env:TEMP
-$savedTmp = $env:TMP
 $serviceCreated = $false
 try {
     $source = Join-Path $root.FullName 'DisposableService.cs'
@@ -33,16 +31,14 @@ public sealed class DisposableService : ServiceBase
 
     $env:VELOCE_WINDOWS_INTEGRATION = 'mutations'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
-    $env:TEMP = $temp
-    $env:TMP = $temp
     $testDll = (Resolve-Path 'Tests/Veloce.Tests/bin/Release/net8.0-windows/Veloce.Tests.dll').Path
     $filter = '--TestCaseFilter:FullyQualifiedName~CleanerDeletesSelected|FullyQualifiedName~ServiceManagerStartsAndStops'
     dotnet vstest $testDll $filter '--Logger:trx;LogFileName=windows-host-mutations.trx' "--ResultsDirectory:$($results.FullName)"
     if ($LASTEXITCODE -ne 0) { throw 'The Windows file or service test failed.' }
+    [xml]$trx = Get-Content (Join-Path $results.FullName 'windows-host-mutations.trx') -Raw
+    if ($trx.TestRun.ResultSummary.Counters.passed -ne '2') { throw 'Both mutation checks must execute and pass.' }
 }
 finally {
-    $env:TEMP = $savedTemp
-    $env:TMP = $savedTmp
     if ($serviceCreated) {
         Stop-Service -Name $env:VELOCE_TEST_SERVICE -ErrorAction SilentlyContinue
         sc.exe delete $env:VELOCE_TEST_SERVICE
