@@ -58,9 +58,19 @@ try {
         Expand-Archive $steamZip $steamCmd.FullName
         $steamCmdExe = Join-Path $steamCmd.FullName 'steamcmd.exe'
         if ((Get-AuthenticodeSignature $steamCmdExe).Status -ne 'Valid') { throw 'Could not verify SteamCMD signature.' }
-        # The bootstrap executable updates and relaunches itself. Wait for its process tree
-        # before requesting the game so the installer cannot race the client update.
-        Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList '+quit' -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd-bootstrap.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-bootstrap-errors.log') -PassThru -Wait | Out-Null
+        # The bootstrap executable can relaunch itself while installing updates.
+        $bootstrap = Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList '+quit' -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd-bootstrap.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-bootstrap-errors.log') -PassThru
+        $bootstrapDeadline = (Get-Date).AddSeconds(60)
+        do {
+            Start-Sleep -Seconds 2
+            $updating = @(Get-Process -Name steamcmd -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $steamCmdExe })
+        } while ((!$bootstrap.HasExited -or $updating.Count -gt 0) -and (Get-Date) -lt $bootstrapDeadline)
+        if (!$bootstrap.HasExited -or $updating.Count -gt 0) {
+            $updating | Stop-Process -Force -ErrorAction SilentlyContinue
+            if (!$bootstrap.HasExited) { Stop-Process -Id $bootstrap.Id -Force -ErrorAction SilentlyContinue }
+            $report.steam.bootstrap = 'stopped after 60 seconds'
+        }
         $installArguments = '+@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 +force_install_dir "{0}" +login anonymous +app_update 1536610 validate +quit' -f $library.FullName
         $client = Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList $installArguments -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-errors.log') -PassThru
         if (!$client.WaitForExit(120000)) {
