@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      host_integration:
+        description: Run real Windows discovery, file, service, and crash recovery checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,5 +92,39 @@ jobs:
         with:
           name: veloce-portable-win-x64
           path: Build/Standalone/Veloce.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-host-integration:
+    if: github.event_name == 'workflow_dispatch' && inputs.host_integration
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - area: discovery
+            script: Test-WindowsLauncherDiscovery.ps1
+          - area: mutations
+            script: Test-WindowsHostMutations.ps1
+          - area: crash-recovery
+            script: Test-WindowsCrashRecovery.ps1
+    name: Windows integration (${{ matrix.area }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build release solution
+        run: dotnet build Veloce.sln -c Release
+      - name: Run Windows host integration
+        shell: powershell
+        run: ./Scripts/${{ matrix.script }}
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-integration-${{ matrix.area }}
+          path: WindowsIntegrationResults/
           if-no-files-found: error
           retention-days: 14

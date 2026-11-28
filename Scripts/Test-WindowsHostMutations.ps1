@@ -1,0 +1,52 @@
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'This test requires a disposable GitHub-hosted Windows runner.'
+}
+
+$results = New-Item -ItemType Directory -Force WindowsIntegrationResults
+$root = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP ('veloce-host-' + [guid]::NewGuid().ToString('N')))
+$env:VELOCE_TEST_SERVICE = 'VeloceIntegrationTest' + [guid]::NewGuid().ToString('N')
+$env:VELOCE_CLEANER_SANDBOX = Join-Path $root.FullName 'cleaner'
+$temp = Join-Path $env:VELOCE_CLEANER_SANDBOX 'temp'
+New-Item -ItemType Directory -Force $temp | Out-Null
+$savedTemp = $env:TEMP
+$savedTmp = $env:TMP
+$serviceCreated = $false
+try {
+    $source = Join-Path $root.FullName 'DisposableService.cs'
+    $exe = Join-Path $root.FullName 'DisposableService.exe'
+    @"
+using System.ServiceProcess;
+
+public sealed class DisposableService : ServiceBase
+{
+    public DisposableService() { ServiceName = "$env:VELOCE_TEST_SERVICE"; CanStop = true; }
+    public static void Main() { Run(new DisposableService()); }
+}
+"@ | Set-Content $source -Encoding ASCII
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    & $compiler /nologo /target:exe /reference:System.ServiceProcess.dll "/out:$exe" $source
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build the disposable service.' }
+    $binaryPath = '"' + $exe + '"'
+    New-Service -Name $env:VELOCE_TEST_SERVICE -BinaryPathName $binaryPath -StartupType Manual | Out-Null
+    $serviceCreated = $true
+
+    $env:VELOCE_WINDOWS_INTEGRATION = 'mutations'
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
+    $env:TEMP = $temp
+    $env:TMP = $temp
+    $testDll = (Resolve-Path 'Tests/Veloce.Tests/bin/Release/net8.0-windows/Veloce.Tests.dll').Path
+    $filter = '--TestCaseFilter:FullyQualifiedName~CleanerDeletesSelected|FullyQualifiedName~ServiceManagerStartsAndStops'
+    dotnet vstest $testDll $filter '--Logger:trx;LogFileName=windows-host-mutations.trx' "--ResultsDirectory:$($results.FullName)"
+    if ($LASTEXITCODE -ne 0) { throw 'The Windows file or service test failed.' }
+}
+finally {
+    $env:TEMP = $savedTemp
+    $env:TMP = $savedTmp
+    if ($serviceCreated) {
+        Stop-Service -Name $env:VELOCE_TEST_SERVICE -ErrorAction SilentlyContinue
+        sc.exe delete $env:VELOCE_TEST_SERVICE
+        if ($LASTEXITCODE -ne 0) { throw 'Could not remove the test service.' }
+    }
+    Remove-Item $root.FullName -Recurse -Force
+}
