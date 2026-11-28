@@ -58,8 +58,16 @@ try {
         Expand-Archive $steamZip $steamCmd.FullName
         $steamCmdExe = Join-Path $steamCmd.FullName 'steamcmd.exe'
         if ((Get-AuthenticodeSignature $steamCmdExe).Status -ne 'Valid') { throw 'Could not verify SteamCMD signature.' }
-        $client = Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList "+force_install_dir `"$($library.FullName)`" +login anonymous +@sSteamCmdForcePlatformType windows +app_update 1536610 validate +quit" -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-errors.log') -PassThru
-        if (!$client.WaitForExit(120000)) { Stop-Process -Id $client.Id -Force }
+        # The bootstrap executable updates and relaunches itself. Wait for its process tree
+        # before requesting the game so the installer cannot race the client update.
+        Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList '+quit' -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd-bootstrap.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-bootstrap-errors.log') -PassThru -Wait | Out-Null
+        $installArguments = '+@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 +force_install_dir "{0}" +login anonymous +app_update 1536610 validate +quit' -f $library.FullName
+        $client = Start-Process $steamCmdExe -WorkingDirectory $steamCmd.FullName -ArgumentList $installArguments -RedirectStandardOutput (Join-Path $results.FullName 'steamcmd.log') -RedirectStandardError (Join-Path $results.FullName 'steamcmd-errors.log') -PassThru
+        if (!$client.WaitForExit(120000)) {
+            Stop-Process -Id $client.Id -Force
+            throw 'Anonymous SteamCMD game install timed out.'
+        }
+        if ($client.ExitCode -ne 0) { throw "Anonymous SteamCMD install exited with code $($client.ExitCode)." }
     } catch { $report.steam.nativeInstallError = $_.Exception.Message }
 
     $game = Get-WindowsTestGame (Join-Path $root.FullName 'download')
