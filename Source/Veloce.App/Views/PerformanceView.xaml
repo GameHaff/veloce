@@ -24,6 +24,8 @@
                         </Canvas>
                     </Viewbox>
                 </StackPanel>
+                <TextBlock Text="{Binding CaptureEvidence}" TextWrapping="Wrap" Margin="0,12,0,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="{Binding CaptureComparison}" TextWrapping="Wrap" Margin="0,12,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>

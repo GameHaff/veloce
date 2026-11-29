@@ -22,6 +22,32 @@ public partial class MainViewModel
     private string? _captureError;
     private string? _latestCapturePath;
     private FrameStatistics? _frameStatistics;
+    private SessionPerformanceSummary? _selectedSessionPerformance;
+    private readonly FrameCaptureStore _frameCaptureStore = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Performance"));
+
+    public string SessionPerformanceDisplay => _selectedSessionPerformance is { } summary
+        ? string.Format(Loc["Perf_Session"], summary.Statistics.AverageFps, summary.Statistics.Count)
+        : string.Empty;
+    public string CaptureEvidence => _latestCapture?.Statistics != null
+        ? DescribeEvidence(_latestCapture.Evidence) : string.Empty;
+
+    private string DescribeEvidence(FrameEvidence? evidence) =>
+        evidence is { GpuWorkIsCandidate: true }
+            ? string.Format(Loc["Perf_GpuCandidate"], evidence.LongFrames,
+                evidence.TypicalGpuShare, evidence.LongFrameGpuShare)
+            : Loc["Perf_CauseUnknown"];
+
+    private void LoadSessionPerformance(string? id)
+    {
+        try { _selectedSessionPerformance = id == null ? null : _frameCaptureStore.ReadSummary(id); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _selectedSessionPerformance = null;
+            AddLog(ex.Message);
+        }
+        OnPropertyChanged(nameof(SessionPerformanceDisplay));
+    }
 
     public bool IsCapturingFrames => _captureCancellation != null;
     public bool HasFrameCapture => _latestCapture?.Frames.Length > 0;
@@ -129,6 +155,9 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(CaptureComparison));
             OnPropertyChanged(nameof(FrameTimePoints));
             OnPropertyChanged(nameof(HasFrameCapture));
+            OnPropertyChanged(nameof(CaptureEvidence));
+            await _frameCaptureStore.SaveAsync(capture);
+            if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
             ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" : "Perf_Complete");
         }
         catch (OperationCanceledException)

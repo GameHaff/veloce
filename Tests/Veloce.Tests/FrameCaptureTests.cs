@@ -91,6 +91,31 @@ public sealed class FrameCaptureTests
     }
 
     [Fact]
+    public async Task SessionReportPreservesFrameEvidenceAfterTheGameEnds()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "veloce-frame-reports-" + Guid.NewGuid().ToString("N"));
+        var id = Guid.NewGuid().ToString("N");
+        var frames = Enumerable.Range(0, 40)
+            .Select(i => i < 35 ? new FrameSample(i, 12, 5) : new FrameSample(i, 55, 50)).ToArray();
+        var capture = new FrameCapture(DateTimeOffset.UnixEpoch, "Game", id, 42, "A", frames,
+            FrameStatistics.Calculate(frames));
+
+        try
+        {
+            await new FrameCaptureStore(directory).SaveAsync(capture);
+            var saved = new FrameCaptureStore(directory).ReadSummary(id);
+            Assert.NotNull(saved);
+            Assert.Equal(40, saved.Statistics.Count);
+            Assert.True(saved.Evidence?.GpuWorkIsCandidate);
+            Assert.Null(new FrameCaptureStore(directory).ReadSummary("../other-session"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void LowsUseMeanOfSlowestFramesAndPercentilesUseNearestRank()
     {
         var frames = Enumerable.Range(1, 1000)

@@ -618,6 +618,8 @@ _serviceManager = container.ServiceManager;
                     OnPropertyChanged(nameof(FrameStatisticsDisplay));
                     OnPropertyChanged(nameof(CaptureStatus));
                     OnPropertyChanged(nameof(CaptureComparison));
+                    OnPropertyChanged(nameof(CaptureEvidence));
+                    OnPropertyChanged(nameof(SessionPerformanceDisplay));
                     OnPropertyChanged(nameof(ScheduledTaskRows));
                     RefreshDashboardSnapshots();
                 });
@@ -679,7 +681,7 @@ _serviceManager = container.ServiceManager;
 
                 CpuDetails = $"{data.CpuName} ({data.CpuUsagePercent:F0}%)";
                 RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
-                GpuDetails = string.IsNullOrEmpty(data.GpuName) ? "DirectX GPU" : $"{data.GpuName} ({data.GpuUsagePercent:F0}%)";
+                GpuDetails = data.IsGpuSupported ? $"{data.GpuName} ({data.GpuUsagePercent:F0}%)" : data.GpuName;
             });
         }
 

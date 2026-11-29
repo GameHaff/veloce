@@ -52,6 +52,7 @@ public partial class MainViewModel
     private void SetSessionDetails(string? id)
     {
         _sessionDetailsId = id;
+        LoadSessionPerformance(SessionDetails?.GameSession?.Id);
         RefreshGameSessionDisplay();
     }
 

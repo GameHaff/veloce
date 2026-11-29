@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Veloce.Performance;
 
-public sealed record FrameSample(double TimeSeconds, double DisplayIntervalMs);
+public sealed record FrameSample(double TimeSeconds, double DisplayIntervalMs, double? GpuActiveMs = null);
 public sealed record FrameStatistics(int Count, double AverageFps, double? OnePercentLow, double? PointOnePercentLow,
     double P95Ms, double P99Ms, double P999Ms, double LongFrameThresholdMs, double[] LongFrameTimes)
 {
@@ -27,7 +27,29 @@ public sealed record FrameStatistics(int Count, double AverageFps, double? OnePe
 }
 
 public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string? SessionId, int ProcessId,
-    string SwapChain, FrameSample[] Frames, FrameStatistics? Statistics);
+    string SwapChain, FrameSample[] Frames, FrameStatistics? Statistics)
+{
+    public FrameEvidence? Evidence => FrameEvidence.Analyze(Frames, Statistics);
+}
+
+public sealed record FrameEvidence(int PairedFrames, int LongFrames, double TypicalGpuShare, double LongFrameGpuShare)
+{
+    public bool GpuWorkIsCandidate => LongFrameGpuShare >= 0.75 && LongFrameGpuShare - TypicalGpuShare >= 0.2;
+
+    public static FrameEvidence? Analyze(FrameSample[] frames, FrameStatistics? statistics)
+    {
+        if (statistics == null) return null;
+        var samples = frames.Where(frame => frame.GpuActiveMs is > 0).ToArray();
+        var typical = samples.Where(frame => frame.DisplayIntervalMs <= statistics.LongFrameThresholdMs).ToArray();
+        var longer = samples.Where(frame => frame.DisplayIntervalMs > statistics.LongFrameThresholdMs).ToArray();
+        if (typical.Length < 30 || longer.Length < 5) return null;
+
+        static double MedianShare(FrameSample[] items) => items
+            .Select(frame => Math.Min(1, frame.GpuActiveMs!.Value / frame.DisplayIntervalMs))
+            .Order().ElementAt(items.Length / 2);
+        return new(samples.Length, longer.Length, MedianShare(typical), MedianShare(longer));
+    }
+}
 
 public static class PresentMonCapture
 {
@@ -76,6 +98,7 @@ public static class PresentMonCapture
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
         var refresh = Stopwatch.StartNew();
         int maximumIndex = -1;
+        int gpuColumn = -1;
         while (await input.ReadLineAsync(cancellationToken) is { } line)
         {
             if (rawOutput != null) await rawOutput.WriteLineAsync(line);
@@ -88,6 +111,7 @@ public static class PresentMonCapture
                 timeColumn = HeaderColumn(columns, "TimeInSeconds");
                 intervalColumn = HeaderColumn(columns, "MsBetweenDisplayChange");
                 droppedColumn = HeaderColumn(columns, "Dropped");
+                gpuColumn = HeaderColumn(columns, "msGPUActive");
                 if (chainColumn < 0 || timeColumn < 0 || intervalColumn < 0 || droppedColumn < 0)
                     throw new InvalidDataException("PresentMon CSV does not contain the requested display metrics.");
                 maximumIndex = new[] { pidColumn, chainColumn, timeColumn, intervalColumn, droppedColumn }.Max();
@@ -105,7 +129,9 @@ public static class PresentMonCapture
                 frames = [];
                 streams.Add(chain, frames);
             }
-            frames.Add(new(time, interval));
+            double? gpu = gpuColumn >= 0 && gpuColumn < columns.Length &&
+                TryNumber(columns[gpuColumn], out double active) && active > 0 ? active : null;
+            frames.Add(new(time, interval, gpu));
             if (progress != null && refresh.ElapsedMilliseconds >= 1000)
             {
                 var primary = streams.Values.MaxBy(list => list.Count)!;

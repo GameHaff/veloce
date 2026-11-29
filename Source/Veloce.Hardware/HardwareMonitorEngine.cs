@@ -40,7 +40,7 @@ namespace Veloce.Hardware
         private string _cachedCpuName = "Scanning...";
         private double _reportedCpuSpeedGhz;
         private string _cachedGpuName = "Scanning...";
-        private double _cachedVramTotalGb = 0;
+        private double? _cachedVramTotalGb;
 
         public HardwareTelemetryData LatestData { get; private set; } = new();
         public event Action<HardwareTelemetryData>? TelemetryUpdated;
@@ -112,22 +112,19 @@ namespace Veloce.Hardware
 
             try
             {
-                using var searcher = new ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController");
-                foreach (var obj in searcher.Get())
+                var adapters = DxgiAdapterInfo.Enumerate().Where(info => !info.IsSoftware).ToArray();
+                if (adapters.Length == 1)
                 {
-                    string name = obj["Name"]?.ToString()?.Trim() ?? string.Empty;
-                    if (!string.IsNullOrEmpty(name) && !name.Contains("Basic", StringComparison.OrdinalIgnoreCase))
-                    {
-                        _cachedGpuName = name;
-                        if (obj["AdapterRAM"] != null && ulong.TryParse(obj["AdapterRAM"].ToString(), out ulong bytes) && bytes > 0)
-                        {
-                            _cachedVramTotalGb = Math.Round((double)bytes / (1024 * 1024 * 1024), 1);
-                        }
-                        break;
-                    }
+                    _cachedGpuName = adapters[0].Name;
+                    _cachedVramTotalGb = adapters[0].DedicatedVideoMemoryBytes / (1024d * 1024 * 1024);
+                }
+                else
+                {
+                    _cachedGpuName = adapters.Length > 1 ? "Multiple GPU adapters" : "GPU adapter unavailable";
                 }
             }
-            catch
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or DllNotFoundException
+                or EntryPointNotFoundException or PlatformNotSupportedException)
             {
                 _cachedGpuName = "DirectX Graphics Adapter";
             }

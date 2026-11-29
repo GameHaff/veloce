@@ -27,7 +27,7 @@ namespace Veloce.Hardware
         // GPU
         public string GpuName { get; set; } = "GPU";
         public double GpuUsagePercent { get; set; }
-        public double GpuVramTotalGb { get; set; }
+        public double? GpuVramTotalGb { get; set; }
         public double GpuVramUsedGb { get; set; }
         public double GpuTempCelsius { get; set; }
         public bool IsGpuSupported { get; set; }
