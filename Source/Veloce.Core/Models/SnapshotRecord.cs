@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text.Json.Serialization;
 using Veloce.Core.Localization;
 
@@ -29,6 +30,17 @@ namespace Veloce.Core.Models
         public bool IsRestorable { get; set; } = true;
         public bool IsMutated { get; set; } = false;
         public OptimizerStatus? RestoreStatus { get; set; }
+        public string? RestoreError { get; set; }
+
+        public bool MatchesAppliedValue(string current) =>
+            string.Equals(current, TargetValue, StringComparison.OrdinalIgnoreCase);
+
+        public void RecordObservedValue(string value, bool success)
+        {
+            AfterActualValue = value;
+            Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
+            IsMutated = !string.Equals(BeforeValue, value, StringComparison.OrdinalIgnoreCase);
+        }
         [JsonIgnore]
         public string RestoreDisplay => LocalizationManager.Instance[!IsRestorable ? "Session_NotRestorable" :
             RestoreStatus == OptimizerStatus.Success ? "Session_ItemRestored" :
@@ -53,6 +65,21 @@ namespace Veloce.Core.Models
         public bool RecoveryRequired { get; set; } = false;
         public bool IsPersisted { get; set; } = false;
         public GameSessionRecord? GameSession { get; set; }
+        internal Func<SnapshotRecord, bool>? PersistBeforeChange { get; init; }
+        [JsonIgnore]
+        public GameProfile? RequestedProfile { get; set; }
+
+        public SnapshotItem RecordPendingChange(SnapshotItem item)
+        {
+            item.Status = OptimizerStatus.Running;
+            // A process can terminate after the system call and before verification.
+            item.IsMutated = true;
+            Items.Add(item);
+            if (PersistBeforeChange?.Invoke(this) == true) return item;
+            Items.Remove(item);
+            throw new IOException($"Could not save the original value of {item.TargetName} before applying changes.");
+        }
+
         public bool ApplyFailed { get; set; }
         public bool BoostBlocked { get; set; }
         [JsonIgnore]

@@ -32,124 +32,14 @@ namespace Veloce.Optimization.Optimizers
             }
         }
 
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
-        {
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                // 1. Query BEFORE
-                int beforeSysResp = 20;
-                using (var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
-                {
-                    if (readKey != null) beforeSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
-                }
+        private const string RegistryPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+        private const string ValueName = "SystemResponsiveness";
 
-                // 2. Apply
-                using (var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true))
-                {
-                    if (writeKey != null)
-                    {
-                        writeKey.SetValue("SystemResponsiveness", 0, RegistryValueKind.DWord);
-                    }
-                }
+        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile,
+            Process? gameProcess = null) => Task.FromResult(
+                RegistryDwordChange.Apply(this, snapshot, Registry.LocalMachine, RegistryPath, ValueName, 0));
 
-                // 3. Query ACTUAL
-                int actualSysResp = beforeSysResp;
-                using (var actualReadKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
-                {
-                    if (actualReadKey != null) actualSysResp = Convert.ToInt32(actualReadKey.GetValue("SystemResponsiveness", 20));
-                }
-
-                // 4. Verify
-                bool success = actualSysResp == 0;
-                bool changed = actualSysResp != beforeSysResp;
-
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = "Registry",
-                    TargetName = "SystemResponsiveness",
-                    BeforeValue = beforeSysResp.ToString(),
-                    TargetValue = "0",
-                    AfterActualValue = actualSysResp.ToString(),
-                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
-                    ErrorMessage = success ? null : "Requires Administrator Privileges or verification failed",
-                    IsRestorable = changed,
-                    IsMutated = changed
-                });
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : changed ? OptimizerStatus.Failed : OptimizerStatus.Skipped,
-                    BeforeValue = beforeSysResp.ToString(),
-                    TargetValue = "0",
-                    ActualValue = actualSysResp.ToString(),
-                    Message = success ? "SystemResponsiveness set to 0 (Gaming priority)" : "Skipped (Requires Admin rights)",
-                    Duration = sw.Elapsed
-                });
-            }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            var sw = Stopwatch.StartNew();
-            var item = snapshot.Items.FirstOrDefault(i => i.Category == "Registry" && i.TargetName == "SystemResponsiveness");
-            if (item == null || !item.IsRestorable || !item.IsMutated)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No restorable registry item", Duration = sw.Elapsed });
-            }
-
-            try
-            {
-                if (int.TryParse(item.BeforeValue, out int origVal))
-                {
-                    using (var writeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", true))
-                    {
-                        writeKey?.SetValue("SystemResponsiveness", origVal, RegistryValueKind.DWord);
-                    }
-                    
-                    int actualSysResp = -1;
-                    using (var readKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", false))
-                    {
-                        if (readKey != null) actualSysResp = Convert.ToInt32(readKey.GetValue("SystemResponsiveness", 20));
-                    }
-                    
-                    if (actualSysResp != origVal)
-                    {
-                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to verify restoration of SystemResponsiveness", Duration = sw.Elapsed });
-                    }
-                }
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    Status = OptimizerStatus.Success,
-                    Message = $"Restored SystemResponsiveness to {item.BeforeValue}",
-                    Duration = sw.Elapsed
-                });
-            }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
-        }
+        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot) => Task.FromResult(
+            RegistryDwordChange.Restore(this, snapshot, Registry.LocalMachine, RegistryPath, ValueName));
     }
 }

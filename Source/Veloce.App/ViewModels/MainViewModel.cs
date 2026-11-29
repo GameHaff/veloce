@@ -1286,16 +1286,26 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                 }
                 else
                 {
-                    var result = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
-                    snapshot.ApplyFailed = result.Status == OptimizerStatus.Failed;
-                    snapshot.IsActive = snapshot.Items.Any(item => item.IsMutated);
-                    if (snapshot.ApplyFailed && snapshot.IsActive && _boostEngine != null)
+                    try
+                    {
+                        var result = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
+                        snapshot.ApplyFailed = result.Status == OptimizerStatus.Failed;
+                    }
+                    catch (Exception ex)
+                    {
+                        snapshot.ApplyFailed = true;
+                        AddLog($"[{snapshot.Id}] {optimizer.Name}: {ex.Message}");
+                    }
+                    snapshot.IsActive = snapshot.Items.Any(item => item.NeedsRestore);
+                    bool saved = _snapshotEngine.SaveSnapshot(snapshot);
+                    if ((snapshot.ApplyFailed || !saved) && snapshot.IsActive && _boostEngine != null)
                     {
                         var rollback = await _boostEngine.RestoreWithResultAsync(snapshot);
-                        TrackSave(snapshot, rollback.Saved);
+                        saved = rollback.Saved;
+                        if (!rollback.SettingsRestored)
+                            _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                     }
-                    else
-                        TrackSave(snapshot, _snapshotEngine.SaveSnapshot(snapshot));
+                    TrackSave(snapshot, saved);
                 }
 
                 ReloadSnapshots();

@@ -99,25 +99,16 @@ namespace Veloce.Optimization.Optimizers
                     });
                 }
 
-                // Apply
-                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
-                if (writeRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
-                }
-                
-                // The write succeeded even if refreshing the active plan or verifying the value fails.
-                var item = new SnapshotItem
+                var item = snapshot.RecordPendingChange(new SnapshotItem
                 {
                     Category = Id,
                     TargetName = $"MinCores_{activeGuid:D}",
                     BeforeValue = beforeVal.ToString(),
-                    TargetValue = targetVal.ToString(),
-                    Status = OptimizerStatus.Failed,
-                    IsRestorable = true,
-                    IsMutated = true
-                };
-                snapshot.Items.Add(item);
+                    TargetValue = targetVal.ToString()
+                });
+                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
+                if (writeRes != 0)
+                    throw new InvalidOperationException($"PowerWriteACValueIndex failed with code {writeRes}.");
 
                 uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
                 if (setRes != 0)
@@ -138,10 +129,7 @@ namespace Veloce.Optimization.Optimizers
                 bool success = (actualVal == targetVal);
                 OptimizerStatus status = success ? OptimizerStatus.Success : (isMutated ? OptimizerStatus.Failed : OptimizerStatus.Skipped);
 
-                item.AfterActualValue = actualVal.ToString();
-                item.Status = status;
-                item.IsMutated = isMutated;
-                item.IsRestorable = isMutated;
+                item.RecordObservedValue(actualVal.ToString(), success);
 
                 return Task.FromResult(new OptimizationResult
                 {
@@ -233,6 +221,9 @@ namespace Veloce.Optimization.Optimizers
                         Duration = sw.Elapsed
                     });
                 }
+
+                if (!item.MatchesAppliedValue(currentVal.ToString()))
+                    throw new InvalidOperationException("Core parking changed outside Veloce. No setting was overwritten.");
 
                 // Apply
                 uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);

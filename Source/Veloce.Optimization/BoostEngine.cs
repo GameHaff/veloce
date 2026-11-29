@@ -44,7 +44,7 @@ namespace Veloce.Optimization
             _optimizers.AddRange(optimizers);
         }
 
-        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null, GameSessionRecord? session = null)
+        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null, GameSessionRecord? session = null, GameProfile? requestedProfile = null)
         {
             var summary = new BoostSummary
             {
@@ -77,6 +77,7 @@ namespace Veloce.Optimization
             // 2. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
             snapshot.GameSession = session;
+            snapshot.RequestedProfile = requestedProfile;
             summary.Snapshot = snapshot;
             
             if (!_snapshotEngine.SaveSnapshot(snapshot))
@@ -100,17 +101,17 @@ namespace Veloce.Optimization
                     bool shouldSkip = false;
                     string skipReason = "";
 
-                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization && profile != PerformanceProfileType.Aggressive)
+                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization)
                     {
                         shouldSkip = true;
                         skipReason = "Core parking optimization is disabled in Settings";
                     }
-                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive)
+                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization)
                     {
                         shouldSkip = true;
                         skipReason = "Timer resolution optimization is disabled in Settings";
                     }
-                    else if (optimizer.Id == "MemoryWorkingSet" && !config.EnableWorkingSetOptimization)
+                    else if (optimizer.Id == "Memory" && !config.EnableWorkingSetOptimization)
                     {
                         shouldSkip = true;
                         skipReason = "Working set trimming is disabled by default for gaming stability";
@@ -238,11 +239,16 @@ namespace Veloce.Optimization
                         if (items.Length == 1)
                         {
                             items[0].RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
+                            items[0].RestoreError = items[0].RestoreStatus == OptimizerStatus.Success ? null : result.Message;
                         }
                     }
                     catch (Exception ex)
                     {
-                        foreach (var item in items) item.RestoreStatus = OptimizerStatus.Failed;
+                        foreach (var item in items)
+                        {
+                            item.RestoreStatus = OptimizerStatus.Failed;
+                            item.RestoreError = ex.Message;
+                        }
                         Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine");
                     }
                 }

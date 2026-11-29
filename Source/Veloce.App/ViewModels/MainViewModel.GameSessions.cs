@@ -186,7 +186,7 @@ public partial class MainViewModel
             _stateMachine.TransitionTo(OptimizationState.Idle);
             _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
             _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
-            var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, process, session);
+            var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, process, session, profile);
             var snapshot = summary.Snapshot!;
             TrackSave(snapshot, !summary.PersistenceFailed);
             LastBoostResults.Clear();

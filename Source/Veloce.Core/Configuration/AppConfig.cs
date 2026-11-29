@@ -17,9 +17,9 @@ namespace Veloce.Core.Configuration
         public PerformanceProfileType DefaultPerformanceProfile { get; set; } = PerformanceProfileType.Gaming;
         public ProcessPriorityLevel DefaultProcessPriority { get; set; } = ProcessPriorityLevel.High;
         public string DefaultPowerPlanGuid { get; set; } = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"; // High Performance
-        public bool EnableCoreParkingOptimization { get; set; } = true;
+        public bool EnableCoreParkingOptimization { get; set; } = false;
         public bool EnableHagsOptimization { get; set; } = false;
-        public bool EnableTimerResolutionOptimization { get; set; } = true;
+        public bool EnableTimerResolutionOptimization { get; set; } = false;
         public bool EnableGameModeOptimization { get; set; } = true;
         public bool EnableProcessPriorityOptimization { get; set; } = true;
         public bool EnableWorkingSetOptimization { get; set; } = false;

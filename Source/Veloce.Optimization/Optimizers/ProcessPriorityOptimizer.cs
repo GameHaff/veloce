@@ -44,38 +44,49 @@ namespace Veloce.Optimization.Optimizers
                     try
                     {
                         beforePriorityClass = NativeMethods.GetPriorityClass(hProc);
-                        uint targetPriorityClass = profile switch
+                        if (beforePriorityClass == 0 || PriorityToString(beforePriorityClass) == "Unknown")
+                            throw new InvalidOperationException("The original process priority could not be restored safely.");
+                        uint targetPriorityClass = snapshot.RequestedProfile?.Priority switch
                         {
-                            PerformanceProfileType.Aggressive => NativeMethods.HIGH_PRIORITY_CLASS,
-                            PerformanceProfileType.Gaming => NativeMethods.HIGH_PRIORITY_CLASS,
-                            PerformanceProfileType.Balanced => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
-                            _ => NativeMethods.NORMAL_PRIORITY_CLASS
+                            ProcessPriorityLevel.High => NativeMethods.HIGH_PRIORITY_CLASS,
+                            ProcessPriorityLevel.AboveNormal => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
+                            ProcessPriorityLevel.Normal => NativeMethods.NORMAL_PRIORITY_CLASS,
+                            _ => profile switch
+                            {
+                                PerformanceProfileType.Aggressive => NativeMethods.HIGH_PRIORITY_CLASS,
+                                PerformanceProfileType.Gaming => NativeMethods.HIGH_PRIORITY_CLASS,
+                                PerformanceProfileType.Balanced => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
+                                _ => NativeMethods.NORMAL_PRIORITY_CLASS
+                            }
                         };
 
                         string beforeStr = PriorityToString(beforePriorityClass);
                         string targetStr = PriorityToString(targetPriorityClass);
 
-                        bool success = NativeMethods.SetPriorityClass(hProc, targetPriorityClass);
-                        uint afterPriority = NativeMethods.GetPriorityClass(hProc);
-                        string afterStr = PriorityToString(afterPriority);
+                        if (beforePriorityClass == targetPriorityClass)
+                            return Task.FromResult(new OptimizationResult { OptimizerName = Name,
+                                Status = OptimizerStatus.Skipped, Message = "Process priority is already at the selected value." });
+                        string? execPath = gameProcess.MainModule?.FileName;
+                        var start = GetProcessStartTimeSafe(gameProcess);
+                        if (execPath == null || start == null || !IsSameProcess(hProc, start.Value))
+                            throw new InvalidOperationException("Could not verify the target process identity.");
 
-                        string? execPath = null;
-                        try { execPath = gameProcess.MainModule?.FileName; } catch { }
-
-                        snapshot.Items.Add(new SnapshotItem
+                        var item = snapshot.RecordPendingChange(new SnapshotItem
                         {
-                            Category = "ProcessPriority",
+                            Category = Id,
                             TargetName = gameProcess.ProcessName,
                             TargetProcessId = gameProcess.Id,
-                            TargetStartTime = GetProcessStartTimeSafe(gameProcess),
+                            TargetStartTime = start,
                             TargetExecutablePath = execPath,
                             BeforeValue = beforeStr,
-                            TargetValue = targetStr,
-                            AfterActualValue = afterStr,
-                            Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                            IsRestorable = true,
-                            IsMutated = success
+                            TargetValue = targetStr
                         });
+                        bool set = NativeMethods.SetPriorityClass(hProc, targetPriorityClass);
+                        uint afterPriority = NativeMethods.GetPriorityClass(hProc);
+                        if (afterPriority == 0) throw new InvalidOperationException("Could not verify process priority.");
+                        string afterStr = PriorityToString(afterPriority);
+                        bool success = set && afterPriority == targetPriorityClass;
+                        if (afterStr != "Unknown") item.RecordObservedValue(afterStr, success);
 
                         return Task.FromResult(new OptimizationResult
                         {
@@ -158,7 +169,7 @@ namespace Veloce.Optimization.Optimizers
                         }
                         catch { }
 
-                        if (mainModulePath != item.TargetExecutablePath)
+                        if (!string.Equals(mainModulePath, item.TargetExecutablePath, StringComparison.OrdinalIgnoreCase))
                         {
                             return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process executable path mismatch.", Duration = sw.Elapsed });
                         }
@@ -169,6 +180,13 @@ namespace Veloce.Optimization.Optimizers
                         {
                             try
                             {
+                                uint current = NativeMethods.GetPriorityClass(hProc);
+                                if (current == originalPriority)
+                                    return Task.FromResult(new OptimizationResult { OptimizerName = Name,
+                                        Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
+                                        Message = "Original process priority is already active." });
+                                if (!item.MatchesAppliedValue(PriorityToString(current)))
+                                    throw new InvalidOperationException("Process priority changed outside Veloce. No setting was overwritten.");
                                 bool success = NativeMethods.SetPriorityClass(hProc, originalPriority);
                                 if (!success)
                                 {
@@ -231,6 +249,10 @@ namespace Veloce.Optimization.Optimizers
             }
         }
 
+        private static bool IsSameProcess(IntPtr handle, DateTime startTime) =>
+            NativeMethods.GetProcessTimes(handle, out long creationTime, out _, out _, out _) &&
+            DateTime.FromFileTimeUtc(creationTime) == startTime.ToUniversalTime();
+
         private static string PriorityToString(uint p) => p switch
         {
             NativeMethods.HIGH_PRIORITY_CLASS => "High",
@@ -238,7 +260,7 @@ namespace Veloce.Optimization.Optimizers
             NativeMethods.NORMAL_PRIORITY_CLASS => "Normal",
             NativeMethods.BELOW_NORMAL_PRIORITY_CLASS => "Below Normal",
             NativeMethods.IDLE_PRIORITY_CLASS => "Idle",
-            _ => "Normal"
+            _ => "Unknown"
         };
 
         private static uint StringToPriority(string s) => s switch
@@ -247,7 +269,8 @@ namespace Veloce.Optimization.Optimizers
             "Above Normal" => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
             "Below Normal" => NativeMethods.BELOW_NORMAL_PRIORITY_CLASS,
             "Idle" => NativeMethods.IDLE_PRIORITY_CLASS,
-            _ => NativeMethods.NORMAL_PRIORITY_CLASS
+            "Normal" => NativeMethods.NORMAL_PRIORITY_CLASS,
+            _ => 0
         };
     }
 }

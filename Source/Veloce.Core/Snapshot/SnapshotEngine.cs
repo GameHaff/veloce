@@ -46,7 +46,8 @@ namespace Veloce.Core.Snapshot
                 ProcessName = processName,
                 ProfileType = profileType,
                 IsActive = true,
-                IsRestored = false
+                IsRestored = false,
+                PersistBeforeChange = SaveSnapshot
             };
 
             Logger.Info($"Created new snapshot [{snapshot.Id}] for game '{gameName}' ({profileType})", "SnapshotEngine");

@@ -44,7 +44,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,2">
-                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" />
+                                                    <Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="Bold" />: <Run Text="{Binding BeforeValue, Mode=OneWay}" /> → <Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" /> <Run Text="{Binding RestoreError, Mode=OneWay}" />
                                                 </TextBlock>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -86,6 +86,7 @@
                                                 <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Applied], Mode=OneWay}" /> · <Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" />
                                             </TextBlock>
                                             <TextBlock Text="{Binding RestoreDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="{Binding RestoreError}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

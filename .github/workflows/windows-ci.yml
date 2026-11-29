@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      portable:
+        description: Build and verify a self-contained Windows x64 executable
+        type: boolean
+        default: false
       host_integration:
         description: Run real Windows discovery, file, service, and crash recovery checks
         type: boolean
@@ -42,7 +46,7 @@ jobs:
         run: dotnet build Veloce.sln --configuration Release --no-restore
 
       - name: Build portable Windows executable
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || inputs.portable
         run: >-
           dotnet publish Source/Veloce.App/Veloce.App.csproj --configuration Release
           --runtime win-x64 --self-contained true --output Build/Standalone
@@ -53,7 +57,7 @@ jobs:
         timeout-minutes: 3
         shell: powershell
         run: |
-          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+          if (Test-Path Build/Standalone/Veloce.exe) {
             ./Scripts/Test-WindowsGui.ps1 -Executable Build/Standalone/Veloce.exe
           } else {
             ./Scripts/Test-WindowsGui.ps1
@@ -86,8 +90,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Hash verified portable executable
+        if: github.ref == 'refs/heads/main' || inputs.portable
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash Build/Standalone/Veloce.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Veloce.exe" | Set-Content -Encoding ascii Build/Standalone/Veloce.exe.sha256
+
       - name: Upload verified portable executable
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || inputs.portable
         uses: actions/upload-artifact@v4
         with:
           name: veloce-portable-win-x64

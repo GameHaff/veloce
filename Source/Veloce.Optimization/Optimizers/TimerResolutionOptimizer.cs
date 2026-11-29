@@ -47,25 +47,26 @@ namespace Veloce.Optimization.Optimizers
 
             try
             {
-                NativeMethods.NtQueryTimerResolution(out uint min, out uint max, out uint beforeCur);
-                // 5000 units = 0.5ms
-                int status = NativeMethods.NtSetTimerResolution(5000, true, out uint afterCur);
-                bool success = (status == 0);
-
-                double beforeMs = (double)beforeCur / 10000.0;
-                double afterMs = (double)afterCur / 10000.0;
-
-                snapshot.Items.Add(new SnapshotItem
+                if (NativeMethods.NtQueryTimerResolution(out _, out _, out uint beforeCur) != 0)
+                    throw new InvalidOperationException("Could not read the original timer resolution.");
+                using var owner = Process.GetCurrentProcess();
+                var item = snapshot.RecordPendingChange(new SnapshotItem
                 {
-                    Category = "TimerResolution",
+                    Category = Id,
                     TargetName = "NtSetTimerResolution",
+                    TargetProcessId = owner.Id,
+                    TargetStartTime = owner.StartTime,
                     BeforeValue = beforeCur.ToString(),
-                    TargetValue = "5000",
-                    AfterActualValue = afterCur.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                    IsRestorable = true,
-                    IsMutated = success
+                    TargetValue = "5000"
                 });
+                int status = NativeMethods.NtSetTimerResolution(5000, true, out uint afterCur);
+                bool success = status == 0;
+                item.Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
+                item.IsMutated = success;
+                item.AfterActualValue = success ? afterCur.ToString() : null;
+
+                double beforeMs = beforeCur / 10000.0;
+                double afterMs = afterCur / 10000.0;
 
                 return Task.FromResult(new OptimizationResult
                 {
@@ -95,6 +96,13 @@ namespace Veloce.Optimization.Optimizers
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No timer modification found in snapshot", Duration = sw.Elapsed });
                 }
+
+                using var owner = Process.GetCurrentProcess();
+                if (item.TargetProcessId is int pid &&
+                    (pid != owner.Id || item.TargetStartTime != owner.StartTime))
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name,
+                        Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
+                        Message = "Windows released the timer request when the original Veloce process exited." });
 
                 uint requestedRes = 5000;
                 if (uint.TryParse(item.TargetValue, out uint parsed))
