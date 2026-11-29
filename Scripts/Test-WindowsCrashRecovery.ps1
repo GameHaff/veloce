@@ -10,7 +10,7 @@ Add-Type -AssemblyName UIAutomationTypes
 $results = New-Item -ItemType Directory -Force WindowsIntegrationResults
 $gameRoot = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'veloce-crash-recovery')
 $appData = New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA Veloce)
-$exe = (Resolve-Path 'Source/Veloce.App/bin/Release/net8.0-windows/Veloce.exe').Path
+$exe = (Resolve-Path 'Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe').Path
 $gameBar = 'HKCU:\Software\Microsoft\GameBar'
 $modeProperty = 'AllowAutoGameMode'
 $oldMode = Get-ItemProperty -Path $gameBar -Name $modeProperty -ErrorAction SilentlyContinue

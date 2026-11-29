@@ -1,5 +1,5 @@
 param(
-    [string]$Executable = 'Source/Veloce.App/bin/Release/net8.0-windows/Veloce.exe',
+    [string]$Executable = 'Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe',
     [string]$OutputDirectory = 'GuiResults',
     [int]$StartupTimeoutSeconds = 60
 )

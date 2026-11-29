@@ -31,7 +31,7 @@ public sealed class DisposableService : ServiceBase
 
     $env:VELOCE_WINDOWS_INTEGRATION = 'mutations'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
-    $testDll = (Resolve-Path 'Tests/Veloce.Tests/bin/Release/net8.0-windows/Veloce.Tests.dll').Path
+    $testDll = (Resolve-Path 'Tests/Veloce.Tests/bin/Release/net10.0-windows/Veloce.Tests.dll').Path
     $filter = '--TestCaseFilter:FullyQualifiedName~CleanerDeletesSelected|FullyQualifiedName~ServiceManagerStartsAndStops'
     dotnet vstest $testDll $filter '--Logger:trx;LogFileName=windows-host-mutations.trx' "--ResultsDirectory:$($results.FullName)"
     if ($LASTEXITCODE -ne 0) { throw 'The Windows file or service test failed.' }
