@@ -1,20 +1,117 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
 
 namespace Veloce.Management;
 
-public sealed record ScheduledTaskInfo(string Path, bool Enabled, string? StateKey);
+public sealed record ScheduledTaskInfo(string Path, bool Enabled, string? StateKey, bool HasBackup)
+{
+    public bool IsProtected => Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
+}
 
 public static class ScheduledTasks
 {
+    private sealed record Backup(string Path, bool Enabled, string Xml);
+    private static readonly object MutationLock = new();
+
+    public static Task SetEnabledAsync(string path, bool enabled) =>
+        ChangeAsync(path, (task, backupPath) =>
+        {
+            if ((bool)task.Enabled == enabled) return;
+            if (File.Exists(backupPath))
+                throw new InvalidOperationException("Restore the existing task backup before making another change.");
+
+            var backup = new Backup(path, (bool)task.Enabled, (string)task.Xml);
+            Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
+            using (var output = new FileStream(backupPath, FileMode.CreateNew, FileAccess.Write,
+                       FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                JsonSerializer.Serialize(output, backup);
+                output.Flush(flushToDisk: true);
+            }
+            task.Enabled = enabled;
+            if ((bool)task.Enabled != enabled)
+                throw new InvalidOperationException("Task Scheduler did not confirm the selected state.");
+        });
+
+    public static Task RestoreAsync(string path) =>
+        ChangeAsync(path, (task, backupPath) =>
+        {
+            var backup = JsonSerializer.Deserialize<Backup>(File.ReadAllText(backupPath))
+                ?? throw new InvalidDataException("The task backup is missing its original definition.");
+            if (!string.Equals(backup.Path, path, StringComparison.OrdinalIgnoreCase) ||
+                !XNode.DeepEquals(WithoutEnabled(backup.Xml), WithoutEnabled((string)task.Xml)))
+                throw new InvalidOperationException("The task definition changed outside Veloce. Its current state was preserved.");
+
+            if ((bool)task.Enabled != backup.Enabled) task.Enabled = backup.Enabled;
+            if ((bool)task.Enabled != backup.Enabled)
+                throw new InvalidOperationException("Task Scheduler did not confirm the original state.");
+            File.Delete(backupPath);
+        });
+
+    private static XDocument WithoutEnabled(string xml)
+    {
+        var definition = XDocument.Parse(xml);
+        var root = definition.Root!;
+        root.Element(root.Name.Namespace + "Settings")?.Element(root.Name.Namespace + "Enabled")?.Remove();
+        return definition;
+    }
+
+    private static Task ChangeAsync(string path, Action<dynamic, string> operation) => Task.Run(() =>
+    {
+        if (!path.StartsWith(@"\", StringComparison.Ordinal) ||
+            path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Protected or invalid scheduled task path.");
+        int boundary = path.LastIndexOf('\\');
+        if (boundary == path.Length - 1) throw new ArgumentException("Missing scheduled task name.", nameof(path));
+
+        lock (MutationLock)
+        {
+            dynamic service = OpenScheduler();
+            try
+            {
+                dynamic folder = service.GetFolder(boundary == 0 ? @"\" : path[..boundary]);
+                try
+                {
+                    dynamic task = folder.GetTask(path[(boundary + 1)..]);
+                    try { operation(task, BackupPath(path)); }
+                    finally { Release(task); }
+                }
+                finally { Release(folder); }
+            }
+            finally { Release(service); }
+        }
+    });
+
+    private static string BackupPath(string path) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "TaskBackups",
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant()))) + ".json");
+
+    private static dynamic OpenScheduler()
+    {
+        Type serviceType = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
+        dynamic service = Activator.CreateInstance(serviceType)!;
+        try
+        {
+            service.Connect();
+            return service;
+        }
+        catch
+        {
+            Release(service);
+            throw;
+        }
+    }
+
     public static Task<IReadOnlyList<ScheduledTaskInfo>> ReadAsync() =>
         Task.Run<IReadOnlyList<ScheduledTaskInfo>>(() =>
         {
             var tasks = new List<ScheduledTaskInfo>();
-            Type serviceType = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
-            dynamic service = Activator.CreateInstance(serviceType)!;
+            dynamic service = OpenScheduler();
             try
             {
-                service.Connect();
                 ReadFolder(service.GetFolder("\\"), tasks);
                 return tasks.OrderBy(task => task.Path, StringComparer.OrdinalIgnoreCase).ToArray();
             }
@@ -41,7 +138,8 @@ public static class ScheduledTasks
                             4 => "Task_Running",
                             _ => null
                         };
-                        result.Add(new((string)task.Path, (bool)task.Enabled, state));
+                        string path = task.Path;
+                        result.Add(new(path, (bool)task.Enabled, state, File.Exists(BackupPath(path))));
                     }
                     finally { Release(task); }
                 }

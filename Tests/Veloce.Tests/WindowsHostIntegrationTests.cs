@@ -106,10 +106,23 @@ public class WindowsHostIntegrationTests
     [WindowsHostIntegrationFact("mutations")]
     public async Task ScheduledTasksReturnsRegisteredWindowsTaskPaths()
     {
+        var taskPath = RequiredVariable("VELOCE_TEST_TASK_PATH");
+        Assert.StartsWith(@"\VeloceIntegrationTest", taskPath);
         var tasks = await ScheduledTasks.ReadAsync();
         Assert.NotEmpty(tasks);
         Assert.All(tasks, task => Assert.StartsWith(@"\", task.Path));
         Assert.Equal(tasks.Count, tasks.Select(task => task.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        var original = Assert.Single(tasks, task => task.Path == taskPath);
+        Assert.True(original.Enabled);
+        Assert.False(original.HasBackup);
+        await ScheduledTasks.SetEnabledAsync(taskPath, false);
+        var disabled = Assert.Single(await ScheduledTasks.ReadAsync(), task => task.Path == taskPath);
+        Assert.False(disabled.Enabled);
+        Assert.True(disabled.HasBackup);
+        await ScheduledTasks.RestoreAsync(taskPath);
+        var restored = Assert.Single(await ScheduledTasks.ReadAsync(), task => task.Path == taskPath);
+        Assert.True(restored.Enabled);
+        Assert.False(restored.HasBackup);
     }
 
     private static string RequiredVariable(string name) =>

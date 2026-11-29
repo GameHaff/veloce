@@ -28,6 +28,14 @@ namespace Veloce.Hardware
         private bool _isInitialized = false;
         private volatile bool _isRunning;
         private int _sampling;
+        private long _gpuLastRead;
+        private IReadOnlyDictionary<string, double> _gpuUsageByAdapter = new Dictionary<string, double>();
+        private volatile bool _foregroundGameActive;
+        public bool ForegroundGameActive
+        {
+            get => _foregroundGameActive;
+            set => _foregroundGameActive = value;
+        }
 
         private string _cachedCpuName = "Scanning...";
         private double _reportedCpuSpeedGhz;
@@ -255,21 +263,24 @@ namespace Veloce.Hardware
                     data.RamPageFileAvailGb = Math.Round((double)memStatus.ullAvailPageFile / (1024 * 1024 * 1024), 1);
                 }
 
-                try
+                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : 5);
+                if (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval)
                 {
-                    data.GpuUsageByAdapter = ReadGpuUsage();
-                    data.IsGpuSupported = data.GpuUsageByAdapter.Count > 0;
-                    if (data.IsGpuSupported)
-                        data.GpuUsagePercent = Math.Round(data.GpuUsageByAdapter.Values.Max(), 1);
+                    _gpuLastRead = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        _gpuUsageByAdapter = ReadGpuUsage();
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+                    {
+                        _previousGpuSamples.Clear();
+                        _gpuUsageByAdapter = new Dictionary<string, double>();
+                    }
                 }
-                catch (InvalidOperationException)
-                {
-                    _previousGpuSamples.Clear();
-                }
-                catch (System.ComponentModel.Win32Exception)
-                {
-                    _previousGpuSamples.Clear();
-                }
+                data.GpuUsageByAdapter = _gpuUsageByAdapter;
+                data.IsGpuSupported = data.GpuUsageByAdapter.Count > 0;
+                if (data.IsGpuSupported)
+                    data.GpuUsagePercent = Math.Round(data.GpuUsageByAdapter.Values.Max(), 1);
 
                 // History Queues
                 lock (_cpuHistory)

@@ -10,6 +10,9 @@ $env:VELOCE_CLEANER_SANDBOX = Join-Path $root.FullName 'cleaner'
 $temp = Join-Path $env:VELOCE_CLEANER_SANDBOX 'temp'
 New-Item -ItemType Directory -Force $temp | Out-Null
 $serviceCreated = $false
+$taskCreated = $false
+$taskName = 'VeloceIntegrationTest' + [guid]::NewGuid().ToString('N')
+$env:VELOCE_TEST_TASK_PATH = "\$taskName"
 try {
     $source = Join-Path $root.FullName 'DisposableService.cs'
     $exe = Join-Path $root.FullName 'DisposableService.exe'
@@ -28,6 +31,9 @@ public sealed class DisposableService : ServiceBase
     $binaryPath = '"' + $exe + '"'
     New-Service -Name $env:VELOCE_TEST_SERVICE -BinaryPathName $binaryPath -StartupType Manual | Out-Null
     $serviceCreated = $true
+    $action = New-ScheduledTaskAction -Execute "$env:WINDIR/System32/cmd.exe" -Argument '/c exit 0'
+    Register-ScheduledTask -TaskName $taskName -Action $action -Force | Out-Null
+    $taskCreated = $true
 
     $env:VELOCE_WINDOWS_INTEGRATION = 'mutations'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
@@ -39,6 +45,7 @@ public sealed class DisposableService : ServiceBase
     if ($trx.TestRun.ResultSummary.Counters.passed -ne '4') { throw 'All four system management checks must execute and pass.' }
 }
 finally {
+    if ($taskCreated) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
     if ($serviceCreated) {
         Stop-Service -Name $env:VELOCE_TEST_SERVICE -ErrorAction SilentlyContinue
         sc.exe delete $env:VELOCE_TEST_SERVICE

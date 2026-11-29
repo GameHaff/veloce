@@ -1,14 +1,23 @@
 <UserControl x:Class="Veloce.App.Views.ScheduledTasksView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
     <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <WrapPanel>
             <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Load], Mode=OneWay}"
-                    Command="{Binding RefreshScheduledTasksCommand}" HorizontalAlignment="Left" />
+                    Command="{Binding RefreshScheduledTasksCommand}" Margin="0,0,8,8" />
+                <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Toggle], Mode=OneWay}"
+                    Command="{Binding ToggleScheduledTaskCommand}" IsEnabled="{Binding CanToggleTask}"
+                    Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,8" />
+                <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Restore], Mode=OneWay}"
+                    Command="{Binding RestoreScheduledTaskCommand}" IsEnabled="{Binding CanRestoreTask}"
+                    Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,0,8" />
+            </WrapPanel>
             <TextBlock Text="{Binding ScheduledTaskError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />
         </StackPanel>
-        <ListView ItemsSource="{Binding ScheduledTaskRows}">
+        <ListView ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}">
             <ListView.View>
                 <GridView>
                     <GridViewColumn Header="{Binding Loc[Task_Path], Mode=OneWay}" DisplayMemberBinding="{Binding Path}" Width="490" />

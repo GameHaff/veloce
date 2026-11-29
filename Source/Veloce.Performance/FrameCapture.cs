@@ -33,13 +33,13 @@ public static class PresentMonCapture
 {
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null)
+        TextWriter? rawOutput = null, TextWriter? diagnostics = null)
     {
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
         using var process = Process.Start(CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
             "--session_name", traceName, "--v1_metrics", "--output_stdout", "--no_console_stats",
-            "--no_track_input", "--no_track_gpu", "--timed", "30", "--terminate_after_timed",
+            "--no_track_input", "--timed", "30", "--terminate_after_timed",
             "--terminate_on_proc_exit")) ?? throw new InvalidOperationException("PresentMon did not start.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
@@ -48,9 +48,11 @@ public static class PresentMonCapture
         {
             var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token, rawOutput);
             await process.WaitForExitAsync(deadline.Token);
+            var messages = (await errors).Trim();
+            if (diagnostics != null) await diagnostics.WriteLineAsync(messages);
             if (process.ExitCode != 0)
-                throw new InvalidOperationException((await errors).Trim() is { Length: > 0 } message
-                    ? message : $"PresentMon exited with code {process.ExitCode}.");
+                throw new InvalidOperationException(messages.Length > 0
+                    ? messages : $"PresentMon exited with code {process.ExitCode}.");
             return result;
         }
         finally

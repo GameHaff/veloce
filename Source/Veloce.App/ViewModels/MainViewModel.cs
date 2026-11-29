@@ -343,6 +343,8 @@ namespace Veloce.App.ViewModels
 
         private void RefreshDashboardState()
         {
+            if (_hardwareEngine != null)
+                _hardwareEngine.ForegroundGameActive = DetectedGame != null;
             OnPropertyChanged(nameof(IsGameDetectionEnabled));
             OnPropertyChanged(nameof(IsAutoBoostEnabled));
             OnPropertyChanged(nameof(DetectedGame));

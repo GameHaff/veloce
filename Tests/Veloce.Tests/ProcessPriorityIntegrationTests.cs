@@ -27,6 +27,7 @@ public class ProcessPriorityIntegrationTests
         using var target = Process.Start(info)!;
         try
         {
+            target.PriorityClass = ProcessPriorityClass.Normal;
             var baseline = target.PriorityClass;
             Assert.Equal(ProcessPriorityClass.Normal, baseline);
             var optimizer = new ProcessPriorityOptimizer();

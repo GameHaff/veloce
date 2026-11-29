@@ -29,8 +29,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int)
     ComPtr<IDXGISwapChain> chain;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
-    if (FAILED(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
-        D3D11_SDK_VERSION, &swap, &chain, &device, nullptr, &context))) return 3;
+    auto create = [&](D3D_DRIVER_TYPE driver)
+    {
+        return D3D11CreateDeviceAndSwapChain(nullptr, driver, nullptr, 0, nullptr, 0,
+            D3D11_SDK_VERSION, &swap, &chain, &device, nullptr, &context);
+    };
+    if (FAILED(create(D3D_DRIVER_TYPE_HARDWARE)) && FAILED(create(D3D_DRIVER_TYPE_WARP))) return 3;
     ComPtr<ID3D11Texture2D> texture;
     if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&texture)))) return 4;
     ComPtr<ID3D11RenderTargetView> target;

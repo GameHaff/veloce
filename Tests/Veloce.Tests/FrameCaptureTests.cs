@@ -22,9 +22,10 @@ public sealed class FrameCaptureTests
             Assert.False(target.HasExited, $"D3D fixture exited with {(target.HasExited ? target.ExitCode : 0)}");
             var destination = Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!;
             await using var rawOutput = File.CreateText(Path.ChangeExtension(destination, ".csv"));
+            await using var diagnostics = File.CreateText(Path.ChangeExtension(destination, ".log"));
             var capture = await PresentMonCapture.RunAsync(
-                Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!, target.Id, "D3D11 WARP", null,
-                rawOutput: rawOutput);
+                Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!, target.Id, "D3D11", null,
+                rawOutput: rawOutput, diagnostics: diagnostics);
             await File.WriteAllTextAsync(destination,
                 JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
             Assert.NotNull(capture.Statistics);
@@ -35,6 +36,27 @@ public sealed class FrameCaptureTests
             if (!target.HasExited) target.Kill();
             await target.WaitForExitAsync();
         }
+    }
+
+    [WindowsHostIntegrationFact("performance")]
+    public async Task CaptureReadsRecordedEtwFrames()
+    {
+        var trace = Environment.GetEnvironmentVariable("VELOCE_TEST_ETL")!;
+        var options = new ProcessStartInfo(Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var argument in new[] { "--etl_file", trace, "--v1_metrics", "--output_stdout", "--no_console_stats" })
+            options.ArgumentList.Add(argument);
+        using var process = Process.Start(options)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        var capture = await PresentMonCapture.ReadAsync(process.StandardOutput, DateTimeOffset.UnixEpoch, 1300, "dwm.exe", null);
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode == 0, await errors);
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(
+            Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!)!, "replay-statistics.json"),
+            JsonSerializer.Serialize(capture.Statistics, new JsonSerializerOptions { WriteIndented = true }));
+        Assert.True(capture.Frames.Length >= 20);
     }
 
     [Fact]
