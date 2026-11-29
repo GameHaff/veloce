@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets/Veloce.ico" />
+    <ProjectReference Include="../Veloce.Performance/Veloce.Performance.csproj" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
     <ProjectReference Include="..\Veloce.Hardware\Veloce.Hardware.csproj" />

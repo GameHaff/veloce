@@ -10,6 +10,10 @@ on:
         description: Build and verify a self-contained Windows x64 executable
         type: boolean
         default: false
+      compare_performance:
+        description: Compare idle performance with the verified .NET 8 portable build
+        type: boolean
+        default: false
       host_integration:
         description: Run real Windows discovery, file, service, and crash recovery checks
         type: boolean
@@ -17,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: windows-ci-${{ github.workflow }}-${{ github.ref }}
@@ -106,6 +111,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows-idle-comparison:
+    if: github.event_name == 'workflow_dispatch' && inputs.portable && inputs.compare_performance
+    needs: build-and-test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the verified .NET 8 baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: Veloce-Windows-x64
+          github-token: ${{ github.token }}
+          run-id: 46272140562
+          path: Baseline
+      - name: Download the candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: veloce-portable-win-x64
+          path: Candidate
+      - name: Compare normal startup and idle utilization
+        shell: pwsh
+        run: ./Scripts/Measure-WindowsProcess.ps1 -Baseline Baseline/Veloce.exe -Candidate Candidate/Veloce.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-idle-performance
+          path: WindowsPerformance/
+          if-no-files-found: error
+
   windows-host-integration:
     if: github.event_name == 'workflow_dispatch' && inputs.host_integration
     runs-on: windows-latest
@@ -120,6 +153,8 @@ jobs:
             script: Test-WindowsHostMutations.ps1
           - area: crash-recovery
             script: Test-WindowsCrashRecovery.ps1
+          - area: performance
+            script: Test-WindowsFrameCapture.ps1
     name: Windows integration (${{ matrix.area }})
     steps:
       - uses: actions/checkout@v4

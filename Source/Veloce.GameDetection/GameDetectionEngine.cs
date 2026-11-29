@@ -102,8 +102,13 @@ namespace Veloce.GameDetection
 
                 // If no active game, scan running processes
                 // Only scan processes that match our known Game Profiles to minimize overhead
-                var knownNames = _profileRepo.GetAllProfiles().Select(p => p.ProcessName.ToLowerInvariant()).ToHashSet();
-                
+                var knownProfiles = _profileRepo.GetAllProfiles()
+                    .Where(profile => profile.IsEnabled && !string.IsNullOrWhiteSpace(profile.ProcessName))
+                    .ToLookup(profile => profile.ProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        ? profile.ProcessName[..^4] : profile.ProcessName,
+                        StringComparer.OrdinalIgnoreCase);
+                if (knownProfiles.Count == 0) return;
+
                 var processes = Process.GetProcesses();
                 try
                 {
@@ -111,25 +116,17 @@ namespace Veloce.GameDetection
                     {
                         try
                         {
-                            if (proc.HasExited) continue;
-
                             string processName = proc.ProcessName;
-                            if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
+                            if (!knownProfiles.Contains(processName) || proc.HasExited) continue;
 
-                            var profile = _profileRepo.FindByProcessName(processName);
+                            string? exePath = GetProcessExecutablePath(proc);
+                            var candidates = knownProfiles[processName];
+                            var profile = candidates.FirstOrDefault(candidate =>
+                                    string.Equals(candidate.ExecutablePath, exePath, StringComparison.OrdinalIgnoreCase) &&
+                                    !string.IsNullOrEmpty(candidate.ExecutablePath))
+                                ?? candidates.FirstOrDefault(candidate => string.IsNullOrEmpty(candidate.ExecutablePath));
                             if (profile != null)
                             {
-                                // Verify executable path if possible (prevents fake/spoofed processes)
-                                string? exePath = GetProcessExecutablePath(proc);
-                                
-                                // If ExecutablePath is configured, strictly match it
-                                if (!string.IsNullOrEmpty(profile.ExecutablePath))
-                                {
-                                    if (!string.Equals(profile.ExecutablePath, exePath, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
-                                }
 
                                 DateTime? startTime = null;
                                 try { startTime = proc.StartTime; } catch { }

@@ -1,0 +1,132 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace Veloce.Performance;
+
+public sealed record FrameSample(double TimeSeconds, double DisplayIntervalMs);
+public sealed record FrameStatistics(int Count, double AverageFps, double? OnePercentLow, double? PointOnePercentLow,
+    double P95Ms, double P99Ms, double P999Ms, double LongFrameThresholdMs, double[] LongFrameTimes)
+{
+    public static FrameStatistics? Calculate(IReadOnlyCollection<FrameSample> frames)
+    {
+        if (frames.Count == 0) return null;
+
+        var sorted = frames.Select(frame => frame.DisplayIntervalMs).Order().ToArray();
+        double Percentile(double p) => sorted[(int)Math.Ceiling(sorted.Length * p) - 1];
+        double? Low(int divisor)
+        {
+            if (sorted.Length < divisor) return null;
+            return 1000 / sorted.TakeLast((int)Math.Ceiling((double)sorted.Length / divisor)).Average();
+        }
+
+        var threshold = Math.Max(33.333, Percentile(0.5) * 2);
+        return new(sorted.Length, 1000 / sorted.Average(), Low(100), Low(1000),
+            Percentile(0.95), Percentile(0.99), Percentile(0.999), threshold,
+            frames.Where(frame => frame.DisplayIntervalMs > threshold).Select(frame => frame.TimeSeconds).ToArray());
+    }
+}
+
+public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string? SessionId, int ProcessId,
+    string SwapChain, FrameSample[] Frames, FrameStatistics? Statistics);
+
+public static class PresentMonCapture
+{
+    public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
+        IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var start = DateTimeOffset.UtcNow;
+        var traceName = $"Veloce-{Guid.NewGuid():N}";
+        using var process = Process.Start(CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
+            "--session_name", traceName, "--v1_metrics", "--output_stdout", "--no_console_stats",
+            "--no_track_input", "--no_track_gpu", "--timed", "30", "--terminate_after_timed",
+            "--terminate_on_proc_exit")) ?? throw new InvalidOperationException("PresentMon did not start.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        var errors = process.StandardError.ReadToEndAsync();
+        try
+        {
+            var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token);
+            await process.WaitForExitAsync(deadline.Token);
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException((await errors).Trim() is { Length: > 0 } message
+                    ? message : $"PresentMon exited with code {process.ExitCode}.");
+            return result;
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                using var terminator = Process.Start(CreateCommand(executable, "--session_name", traceName, "--terminate_existing_session"));
+                using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try { await process.WaitForExitAsync(stopDeadline.Token); }
+                catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); }
+                if (terminator is { HasExited: false }) terminator.Kill();
+            }
+        }
+    }
+
+    public static async Task<FrameCapture> ReadAsync(TextReader input, DateTimeOffset start, int pid, string game,
+        string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var streams = new Dictionary<string, List<FrameSample>>();
+        int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
+        var refresh = Stopwatch.StartNew();
+        int maximumIndex = -1;
+        while (await input.ReadLineAsync(cancellationToken) is { } line)
+        {
+            var columns = line.Split(',');
+            if (pidColumn < 0)
+            {
+                pidColumn = Array.IndexOf(columns, "ProcessID");
+                if (pidColumn < 0) continue;
+                chainColumn = Array.IndexOf(columns, "SwapChainAddress");
+                timeColumn = Array.IndexOf(columns, "TimeInSeconds");
+                intervalColumn = Array.IndexOf(columns, "MsBetweenDisplayChange");
+                droppedColumn = Array.IndexOf(columns, "Dropped");
+                if (chainColumn < 0 || timeColumn < 0 || intervalColumn < 0 || droppedColumn < 0)
+                    throw new InvalidDataException("PresentMon CSV does not contain the requested display metrics.");
+                maximumIndex = new[] { pidColumn, chainColumn, timeColumn, intervalColumn, droppedColumn }.Max();
+                continue;
+            }
+
+            if (columns.Length <= maximumIndex || !int.TryParse(columns[pidColumn], out var recordedPid) ||
+                recordedPid != pid || columns[droppedColumn] != "0" ||
+                !TryNumber(columns[timeColumn], out var time) || time < 0 ||
+                !TryNumber(columns[intervalColumn], out var interval) || interval <= 0)
+                continue;
+            var chain = columns[chainColumn];
+            if (!streams.TryGetValue(chain, out var frames))
+            {
+                frames = [];
+                streams.Add(chain, frames);
+            }
+            frames.Add(new(time, interval));
+            if (progress != null && refresh.ElapsedMilliseconds >= 1000)
+            {
+                var primary = streams.Values.MaxBy(list => list.Count)!;
+                double cutoff = primary[^1].TimeSeconds - 2;
+                progress.Report(FrameStatistics.Calculate(primary.Where(frame => frame.TimeSeconds >= cutoff).ToArray()));
+                refresh.Restart();
+            }
+        }
+
+        if (streams.Count == 0) return new(start, game, sessionId, pid, string.Empty, [], null);
+        var selected = streams.MaxBy(entry => entry.Value.Count);
+        var samples = selected.Value?.ToArray() ?? [];
+        return new(start, game, sessionId, pid, selected.Key ?? string.Empty, samples,
+            FrameStatistics.Calculate(samples));
+    }
+
+    private static bool TryNumber(string value, out double result) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
+
+    private static ProcessStartInfo CreateCommand(string executable, params string[] args)
+    {
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        return info;
+    }
+}

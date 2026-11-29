@@ -1,0 +1,24 @@
+<UserControl x:Class="Veloce.App.Views.PerformanceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Border Style="{StaticResource SurfaceCard}">
+            <StackPanel>
+                <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <WrapPanel Margin="0,16,0,16">
+                    <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}"
+                            Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}"
+                            Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}"
+                            Command="{Binding ExportFrameCaptureCommand}" Margin="0,0,0,8" />
+                </WrapPanel>
+                <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CaptureComparison}" TextWrapping="Wrap" Margin="0,12,0,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

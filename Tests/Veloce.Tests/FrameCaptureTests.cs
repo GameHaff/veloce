@@ -1,0 +1,81 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Linq;
+using System.Threading.Tasks;
+using Veloce.Performance;
+using Xunit;
+
+namespace Veloce.Tests;
+
+public sealed class FrameCaptureTests
+{
+    [WindowsHostIntegrationFact("performance")]
+    public async Task CaptureReadsRealEtwFrames()
+    {
+        var executable = Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTER")!;
+        using var target = Process.Start(executable)!;
+        try
+        {
+            await Task.Delay(1500);
+            Assert.False(target.HasExited, $"D3D fixture exited with {(target.HasExited ? target.ExitCode : 0)}");
+            var capture = await PresentMonCapture.RunAsync(
+                Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!, target.Id, "D3D11 WARP", null);
+            await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!,
+                JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
+            Assert.NotNull(capture.Statistics);
+            Assert.True(capture.Frames.Length >= 20);
+        }
+        finally
+        {
+            if (!target.HasExited) target.Kill();
+            await target.WaitForExitAsync();
+        }
+    }
+
+    [Fact]
+    public async Task CsvMeasuresDisplayedFramesFromOneProcessAndSwapChain()
+    {
+        using var csv = new StringReader("""
+            Application,ProcessID,SwapChainAddress,Dropped,TimeInSeconds,MsBetweenDisplayChange
+            game.exe,42,A,0,0.02,10
+            game.exe,42,A,0,0.04,20
+            game.exe,9,A,0,0.05,900
+            game.exe,42,A,1,0.06,500
+            game.exe,42,A,0,0.08,NA
+            game.exe,42,B,0,0.1,200
+            game.exe,42,A,0,0.12,30
+            """);
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", "session");
+        Assert.Equal("A", capture.SwapChain);
+        Assert.Equal("session", capture.SessionId);
+        Assert.Equal(3, capture.Frames.Length);
+        Assert.NotNull(capture.Statistics);
+        Assert.Equal(50, capture.Statistics.AverageFps);
+        Assert.Null(capture.Statistics.OnePercentLow);
+    }
+
+    [Fact]
+    public async Task NoTraceReturnsNoMeasurement()
+    {
+        using var csv = new StringReader(string.Empty);
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null);
+        Assert.Empty(capture.Frames);
+        Assert.Null(capture.Statistics);
+    }
+
+    [Fact]
+    public void LowsUseMeanOfSlowestFramesAndPercentilesUseNearestRank()
+    {
+        var frames = Enumerable.Range(1, 1000)
+            .Select(i => new FrameSample(i / 100.0, i <= 990 ? 10 : i == 1000 ? 50 : 20)).ToArray();
+        var stats = FrameStatistics.Calculate(frames)!;
+        Assert.Equal(1000 / 23.0, stats.OnePercentLow!.Value, 5);
+        Assert.Equal(20, stats.PointOnePercentLow);
+        Assert.Equal(10, stats.P99Ms);
+        Assert.Equal(20, stats.P999Ms);
+        Assert.Single(stats.LongFrameTimes);
+        Assert.Null(FrameStatistics.Calculate(Array.Empty<FrameSample>()));
+    }
+}

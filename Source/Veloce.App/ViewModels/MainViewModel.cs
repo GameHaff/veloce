@@ -276,6 +276,8 @@ namespace Veloce.App.ViewModels
         public string CurrentViewTitle => CurrentView switch
         {
             "Dashboard" => Loc["Nav_Dashboard"],
+            "Performance" => Loc["Perf_Title"],
+            "ScheduledTasks" => Loc["Task_Title"],
             "Boost" => Loc["Ui_Automation"],
             "Games" => Loc["Ui_GameLibrary"],
             "Optimizer" => Loc["Nav_Optimizer"],
@@ -611,6 +613,10 @@ _serviceManager = container.ServiceManager;
                 {
                     UpdateStatusDisplay();
                     OnPropertyChanged(nameof(Loc));
+                    OnPropertyChanged(nameof(FrameStatisticsDisplay));
+                    OnPropertyChanged(nameof(CaptureStatus));
+                    OnPropertyChanged(nameof(CaptureComparison));
+                    OnPropertyChanged(nameof(ScheduledTaskRows));
                     RefreshDashboardSnapshots();
                 });
 

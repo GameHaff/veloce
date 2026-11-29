@@ -30,7 +30,8 @@ namespace Veloce.Hardware
         public double GpuVramTotalGb { get; set; }
         public double GpuVramUsedGb { get; set; }
         public double GpuTempCelsius { get; set; }
-        public bool IsGpuSupported { get; set; } = true;
+        public bool IsGpuSupported { get; set; }
+        public IReadOnlyDictionary<string, double> GpuUsageByAdapter { get; set; } = new Dictionary<string, double>();
         public List<double> GpuHistory { get; set; } = new();
     }
 }

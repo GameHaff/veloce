@@ -19,13 +19,15 @@ namespace Veloce.Hardware
         private const int MaxHistoryPoints = 15;
 
         private PerformanceCounter? _cpuCounter;
-        private List<PerformanceCounter>? _gpuCounters;
+        private PerformanceCounterCategory? _gpuCategory;
+        private Dictionary<string, CounterSample> _previousGpuSamples = new(StringComparer.OrdinalIgnoreCase);
         private long _prevIdleTime;
         private long _prevKernelTime;
         private long _prevUserTime;
         private bool _useFallbackCpu = false;
         private bool _isInitialized = false;
-        private bool _isRunning = false;
+        private volatile bool _isRunning;
+        private int _sampling;
 
         private string _cachedCpuName = "Scanning...";
         private double _reportedCpuSpeedGhz;
@@ -136,27 +138,59 @@ namespace Veloce.Hardware
                 NativeMethods.GetSystemTimes(out _prevIdleTime, out _prevKernelTime, out _prevUserTime);
             }
 
-            try
+            _gpuCategory = new PerformanceCounterCategory("GPU Engine");
+        }
+
+        private IReadOnlyDictionary<string, double> ReadGpuUsage()
+        {
+            const string counterName = "Utilization Percentage";
+            if (_gpuCategory?.ReadCategory()[counterName] is not { } counters)
+                return new Dictionary<string, double>();
+
+            var next = new Dictionary<string, CounterSample>(StringComparer.OrdinalIgnoreCase);
+            var samples = new List<(string Instance, double Usage)>();
+            foreach (InstanceData instance in counters.Values)
             {
-                var category = new PerformanceCounterCategory("GPU Engine");
-                var instanceNames = category.GetInstanceNames();
-                _gpuCounters = new List<PerformanceCounter>();
-                foreach (var name in instanceNames.Where(n => n.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase)))
+                next[instance.InstanceName] = instance.Sample;
+                if (_previousGpuSamples.TryGetValue(instance.InstanceName, out var previous) &&
+                    previous.CounterType == instance.Sample.CounterType &&
+                    instance.Sample.RawValue >= previous.RawValue)
                 {
-                    var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", name);
-                    counter.NextValue();
-                    _gpuCounters.Add(counter);
+                    samples.Add((instance.InstanceName, CounterSample.Calculate(previous, instance.Sample)));
                 }
             }
-            catch
+
+            _previousGpuSamples = next;
+            return AggregateGpuEngines(samples);
+        }
+
+        public static IReadOnlyDictionary<string, double> AggregateGpuEngines(
+            IEnumerable<(string Instance, double Usage)> samples)
+        {
+            var totalsByEngine = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (instance, usage) in samples)
             {
-                _gpuCounters = null;
+                int adapter = instance.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
+                int type = instance.IndexOf("_engtype_", StringComparison.OrdinalIgnoreCase);
+                if (adapter < 0 || type <= adapter || !double.IsFinite(usage) || usage < 0) continue;
+                var engine = instance[adapter..type];
+                if (engine.IndexOf("_eng_", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                totalsByEngine[engine] = totalsByEngine.GetValueOrDefault(engine) + usage;
             }
+
+            var utilization = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (engine, usage) in totalsByEngine)
+            {
+                var adapter = engine[..engine.IndexOf("_eng_", StringComparison.OrdinalIgnoreCase)];
+                utilization[adapter] = Math.Max(utilization.GetValueOrDefault(adapter), Math.Min(100, usage));
+            }
+
+            return utilization;
         }
 
         private void OnTimerTick(object? state)
         {
-            if (!_isRunning) return;
+            if (!_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
 
             try
             {
@@ -221,18 +255,21 @@ namespace Veloce.Hardware
                     data.RamPageFileAvailGb = Math.Round((double)memStatus.ullAvailPageFile / (1024 * 1024 * 1024), 1);
                 }
 
-                // 3. GPU Usage
-                double gpuUsage = 0;
-                if (_gpuCounters != null && _gpuCounters.Count > 0)
+                try
                 {
-                    try
-                    {
-                        gpuUsage = _gpuCounters.Sum(c => (double)c.NextValue());
-                        data.IsGpuSupported = true;
-                    }
-                    catch { }
+                    data.GpuUsageByAdapter = ReadGpuUsage();
+                    data.IsGpuSupported = data.GpuUsageByAdapter.Count > 0;
+                    if (data.IsGpuSupported)
+                        data.GpuUsagePercent = Math.Round(data.GpuUsageByAdapter.Values.Max(), 1);
                 }
-                data.GpuUsagePercent = Math.Clamp(Math.Round(gpuUsage, 1), 0, 100);
+                catch (InvalidOperationException)
+                {
+                    _previousGpuSamples.Clear();
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    _previousGpuSamples.Clear();
+                }
 
                 // History Queues
                 lock (_cpuHistory)
@@ -257,6 +294,10 @@ namespace Veloce.Hardware
             {
                 Logger.Error($"Hardware monitor tick error: {ex.Message}", "HardwareMonitor");
             }
+            finally
+            {
+                Volatile.Write(ref _sampling, 0);
+            }
         }
 
         public void Dispose()
@@ -264,10 +305,6 @@ namespace Veloce.Hardware
             Stop();
             _timer?.Dispose();
             _cpuCounter?.Dispose();
-            if (_gpuCounters != null)
-            {
-                foreach (var c in _gpuCounters) c.Dispose();
-            }
         }
     }
 }

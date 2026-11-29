@@ -32,7 +32,7 @@ namespace Veloce.Tests
             snapshotEngine.DeleteSnapshot(summary.Snapshot.Id);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Fact]
         public async Task CleanerCommand_ScansAndComputesCleanableStorage()
         {
             var cleanerEngine = new CleanerEngine();

@@ -84,7 +84,13 @@ function Capture($filename) {
 
 function Read-Session {
     Get-ChildItem (Join-Path $appData.FullName Snapshots) -Filter '*.json' -ErrorAction SilentlyContinue |
-        ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json } |
+        ForEach-Object {
+            $stream = [IO.File]::Open($_.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+            $reader = New-Object IO.StreamReader $stream
+            try { $reader.ReadToEnd() | ConvertFrom-Json }
+            finally { $reader.Dispose() }
+        } |
         Where-Object { $_.GameName -eq 'OpenTTD' -and $_.GameSession }
 }
 

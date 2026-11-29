@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
 
@@ -71,7 +72,19 @@ namespace Veloce.Core.Snapshot
                         fs.Write(bytes, 0, bytes.Length);
                         fs.Flush(true);
                     }
-                    File.Move(tempPath, filePath, true);
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            File.Move(tempPath, filePath, overwrite: true);
+                            break;
+                        }
+                        catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+                        {
+                            // External readers can briefly hold the destination without delete sharing.
+                            Thread.Sleep(20 << attempt);
+                        }
+                    }
                 }
                 
                 snapshot.IsPersisted = true;

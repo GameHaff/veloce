@@ -53,6 +53,13 @@
                             <TextBlock Text="{Binding Loc[Nav_Dashboard], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Performance}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Performance">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE9D9;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Perf_Title], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Games}"
                                  Command="{Binding NavigateCommand}" CommandParameter="Games">
                         <StackPanel Orientation="Horizontal">
@@ -124,6 +131,10 @@
                             <TextBlock Text="{Binding Loc[Nav_Security], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}"
+                                     IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=ScheduledTasks}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="ScheduledTasks"
+                                     Content="{Binding Loc[Task_Title], Mode=OneWay}" />
                         </StackPanel>
                     </Expander>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Logs}"
@@ -236,6 +247,10 @@
                 <Grid Grid.Column="0">
                     <!-- VIEW 1: Dashboard -->
                     <views:DashboardView Visibility="{Binding CurrentView, ConverterParameter=Dashboard, Converter={StaticResource StringToVis}}" />
+
+                    <views:PerformanceView Visibility="{Binding CurrentView, ConverterParameter=Performance, Converter={StaticResource StringToVis}}" />
+
+                    <views:ScheduledTasksView Visibility="{Binding CurrentView, ConverterParameter=ScheduledTasks, Converter={StaticResource StringToVis}}" />
 
                     <!-- VIEW 2: Boost -->
                     <views:BoostView Visibility="{Binding CurrentView, ConverterParameter=Boost, Converter={StaticResource StringToVis}}" />
