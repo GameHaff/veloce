@@ -135,6 +135,55 @@ public class GameSessionSummaryTests
         Assert.Equal(1, snapshot.ChangedCount);
     }
 
+    [Fact]
+    public async Task SharedSettingsRestoreOnlyAfterTheLastGameExits()
+    {
+        Task test = Task.CompletedTask;
+        await WpfTestHost.RunAsync(() => { test = VerifyOverlappingGameSessionsAsync(); });
+        await test.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    private static async Task VerifyOverlappingGameSessionsAsync()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var snapshots = new SnapshotEngine(directory);
+        var optimizer = new FakeMutableResourceOptimizer { Id = "Shared" };
+        var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { optimizer }));
+        bool safeMode = Veloce.App.App.IsSafeMode;
+        bool autoBoost = vm.Config.EnableAutoBoost;
+        bool autoRestore = vm.Config.EnableAutoRestore;
+        try
+        {
+            Veloce.App.App.IsSafeMode = false;
+            vm.Config.EnableAutoBoost = true;
+            vm.Config.EnableAutoRestore = true;
+            using var process = Process.GetCurrentProcess();
+            var first = new GameProfile { Name = "First" };
+            var second = new GameProfile { Name = "Second" };
+            var firstSession = new GameSessionRecord { ProfileId = first.Id, DetectedAt = DateTime.UtcNow };
+            var secondSession = new GameSessionRecord { ProfileId = second.Id, DetectedAt = DateTime.UtcNow };
+            await vm.OnGameStartedAsync(first, process, firstSession);
+            await vm.OnGameStartedAsync(second, process, secondSession);
+            Assert.Equal("B", optimizer.CurrentValue);
+            firstSession.EndedAt = DateTime.UtcNow;
+            await vm.OnGameExitedAsync(first, firstSession);
+            Assert.Equal("B", optimizer.CurrentValue);
+            Assert.True(Assert.Single(snapshots.GetAllSnapshots()).IsActive);
+            secondSession.EndedAt = DateTime.UtcNow;
+            await vm.OnGameExitedAsync(second, secondSession);
+            Assert.Equal("A", optimizer.CurrentValue);
+            Assert.Equal(2, snapshots.GetAllSnapshots().Count);
+            Assert.True(Assert.Single(snapshots.GetAllSnapshots(), snapshot => snapshot.GameName == "First").IsRestored);
+        }
+        finally
+        {
+            Veloce.App.App.IsSafeMode = safeMode;
+            vm.Config.EnableAutoBoost = autoBoost;
+            vm.Config.EnableAutoRestore = autoRestore;
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private sealed class DelayedOptimizer : IOptimizer
     {
         private readonly FakeMutableResourceOptimizer _optimizer = new();

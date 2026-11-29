@@ -32,11 +32,11 @@ public sealed class DisposableService : ServiceBase
     $env:VELOCE_WINDOWS_INTEGRATION = 'mutations'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
     $testDll = (Resolve-Path 'Tests/Veloce.Tests/bin/Release/net10.0-windows/Veloce.Tests.dll').Path
-    $filter = '--TestCaseFilter:FullyQualifiedName~CleanerDeletesSelected|FullyQualifiedName~ServiceManagerStartsAndStops'
+    $filter = '--TestCaseFilter:FullyQualifiedName~CleanerDeletesSelected|FullyQualifiedName~ServiceManagerStartsAndStops|FullyQualifiedName~ScheduledTasksReturnsRegistered|FullyQualifiedName~ProcessPriority_ElevateAndRestore'
     dotnet vstest $testDll $filter '--Logger:trx;LogFileName=windows-host-mutations.trx' "--ResultsDirectory:$($results.FullName)"
     if ($LASTEXITCODE -ne 0) { throw 'The Windows file or service test failed.' }
     [xml]$trx = Get-Content (Join-Path $results.FullName 'windows-host-mutations.trx') -Raw
-    if ($trx.TestRun.ResultSummary.Counters.passed -ne '2') { throw 'Both mutation checks must execute and pass.' }
+    if ($trx.TestRun.ResultSummary.Counters.passed -ne '4') { throw 'All four system management checks must execute and pass.' }
 }
 finally {
     if ($serviceCreated) {

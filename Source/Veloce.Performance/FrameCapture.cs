@@ -32,7 +32,8 @@ public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string?
 public static class PresentMonCapture
 {
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
-        IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
+        TextWriter? rawOutput = null)
     {
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
@@ -45,7 +46,7 @@ public static class PresentMonCapture
         var errors = process.StandardError.ReadToEndAsync();
         try
         {
-            var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token);
+            var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token, rawOutput);
             await process.WaitForExitAsync(deadline.Token);
             if (process.ExitCode != 0)
                 throw new InvalidOperationException((await errors).Trim() is { Length: > 0 } message
@@ -66,7 +67,8 @@ public static class PresentMonCapture
     }
 
     public static async Task<FrameCapture> ReadAsync(TextReader input, DateTimeOffset start, int pid, string game,
-        string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default)
+        string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
+        TextWriter? rawOutput = null)
     {
         var streams = new Dictionary<string, List<FrameSample>>();
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
@@ -74,15 +76,16 @@ public static class PresentMonCapture
         int maximumIndex = -1;
         while (await input.ReadLineAsync(cancellationToken) is { } line)
         {
-            var columns = line.Split(',');
+            if (rawOutput != null) await rawOutput.WriteLineAsync(line);
+            var columns = line.TrimStart('﻿').Split(',');
             if (pidColumn < 0)
             {
-                pidColumn = Array.IndexOf(columns, "ProcessID");
+                pidColumn = HeaderColumn(columns, "ProcessID");
                 if (pidColumn < 0) continue;
-                chainColumn = Array.IndexOf(columns, "SwapChainAddress");
-                timeColumn = Array.IndexOf(columns, "TimeInSeconds");
-                intervalColumn = Array.IndexOf(columns, "MsBetweenDisplayChange");
-                droppedColumn = Array.IndexOf(columns, "Dropped");
+                chainColumn = HeaderColumn(columns, "SwapChainAddress");
+                timeColumn = HeaderColumn(columns, "TimeInSeconds");
+                intervalColumn = HeaderColumn(columns, "MsBetweenDisplayChange");
+                droppedColumn = HeaderColumn(columns, "Dropped");
                 if (chainColumn < 0 || timeColumn < 0 || intervalColumn < 0 || droppedColumn < 0)
                     throw new InvalidDataException("PresentMon CSV does not contain the requested display metrics.");
                 maximumIndex = new[] { pidColumn, chainColumn, timeColumn, intervalColumn, droppedColumn }.Max();
@@ -116,6 +119,9 @@ public static class PresentMonCapture
         return new(start, game, sessionId, pid, selected.Key ?? string.Empty, samples,
             FrameStatistics.Calculate(samples));
     }
+
+    private static int HeaderColumn(string[] columns, string name) =>
+        Array.FindIndex(columns, column => string.Equals(column.Trim(), name, StringComparison.OrdinalIgnoreCase));
 
     private static bool TryNumber(string value, out double result) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);

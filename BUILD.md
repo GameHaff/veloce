@@ -2,7 +2,7 @@
 
 ## Build Prerequisites
 - OS: Windows 10 / Windows 11 (x64)
-- SDK: Microsoft .NET 8.0 SDK (8.0.400+)
+- SDK: Microsoft .NET 10 SDK (10.0.100 이상, global.json 적용)
 
 ## 1. Clean Build & Test
 ```powershell
@@ -16,7 +16,7 @@ dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj
 ## Windows CI
 
 GitHub Actions workflow `.github/workflows/windows-ci.yml` builds the Release
-solution and runs the existing test suite on `windows-latest` with .NET 8.
+solution and runs the existing test suite on `windows-latest` with .NET 10.
 It runs for pushes to `main`, pull requests, and manual dispatches.
 
 After pushing the workflow to GitHub, open **Actions → Windows build and tests**
@@ -48,3 +48,5 @@ dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-
 ## 3. Artifact Outputs
 - `Build/Release/Veloce.exe` (Lightweight framework-dependent launcher)
 - `Build/Standalone/Veloce.exe` (100% self-contained portable executable)
+
+For the opt-in Windows checks and measurement method, see [Veloce 2.0 development](Docs/VELOCE_2_DEVELOPMENT.md).

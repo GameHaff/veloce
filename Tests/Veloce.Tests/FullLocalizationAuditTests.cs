@@ -19,7 +19,7 @@ namespace Veloce.Tests
         {
             "Veloce", "Windows", "Microsoft", "NVIDIA", "AMD", "Intel", "Steam", "Epic", "Games", "Riot",
             "Nexon", "Blizzard", "EA", "HAGS", "HPET", "BCD", "AppX", "EXE", "CPU", "GPU", "RAM", "VRAM",
-            "WMI", "PDH", "Registry", "API", "DWM", "UWP", "DirectX", "SSD", "NVMe", "Win+G", "FPS", "I/O",
+            "PresentMon", "ETW", "WMI", "PDH", "Registry", "API", "DWM", "UWP", "DirectX", "SSD", "NVMe", "Win+G", "FPS", "I/O",
             "P2P", "NAT", "FGrid", "AhnLab", "Safe", "Transaction", "TouchEn", "nxKey", "Veraport",
             "AnySign4PC", "Spot", "PotPlayer", "VLC", "Groove", "Clipchamp", "Spotify", "PC", "OS", "DVR",
             "MHz", "GB", "MB", "KB", "B", "ms", "0.5ms", "ASTx64", "NosApp", "TouchEn_nxKey", "Veraport20",

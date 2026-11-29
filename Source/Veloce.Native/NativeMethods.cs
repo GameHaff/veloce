@@ -60,6 +60,37 @@ namespace Veloce.Native
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         public static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, System.Text.StringBuilder lpExeName, ref int lpdwSize);
+
+        public const uint TH32CS_SNAPPROCESS = 0x00000002;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct PROCESSENTRY32
+        {
+            public uint Size;
+            public uint Usage;
+            public int ProcessId;
+            public IntPtr DefaultHeapId;
+            public uint ModuleId;
+            public uint Threads;
+            public uint ParentProcessId;
+            public int BasePriority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string ExecutableName;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint processId);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool Process32First(Microsoft.Win32.SafeHandles.SafeFileHandle snapshot, ref PROCESSENTRY32 entry);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32NextW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool Process32Next(Microsoft.Win32.SafeHandles.SafeFileHandle snapshot, ref PROCESSENTRY32 entry);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetProcessTimes(IntPtr process, out long creationTime,
+            out long exitTime, out long kernelTime, out long userTime);
+
         #endregion
 
         #region Powrprof
@@ -69,10 +100,6 @@ namespace Veloce.Native
         public static readonly Guid GUID_ULTIMATE_PERFORMANCE = new Guid("e9a42b02-d5df-448d-aa00-03f14749eb61"); // Ultimate Performance
         public static readonly Guid GUID_PROCESSOR_SETTINGS_SUBGROUP = new Guid("54533251-82be-4824-96c1-47b60b740d00");
         public static readonly Guid GUID_CORE_PARKING_MIN_CORES = new Guid("0cc5b647-c1df-4637-891a-dec35c318583");
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool GetProcessTimes(IntPtr process, out long creationTime,
-            out long exitTime, out long kernelTime, out long userTime);
 
         [DllImport("powrprof.dll")]
         public static extern uint PowerGetActiveScheme(IntPtr UserRootPowerKey, out IntPtr ActivePolicyGuid);

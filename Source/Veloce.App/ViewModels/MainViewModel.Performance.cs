@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +24,28 @@ public partial class MainViewModel
     private FrameStatistics? _frameStatistics;
 
     public bool IsCapturingFrames => _captureCancellation != null;
+    public bool HasFrameCapture => _latestCapture?.Frames.Length > 0;
+    public PointCollection FrameTimePoints
+    {
+        get
+        {
+            var points = new PointCollection();
+            if (_latestCapture is not { Frames.Length: > 1 } capture) return points;
+            var frames = capture.Frames;
+            var origin = frames[0].TimeSeconds;
+            var duration = Math.Max(0.001, frames[^1].TimeSeconds - origin);
+            var maximum = frames.Max(frame => frame.DisplayIntervalMs);
+            var bucketSize = (int)Math.Ceiling(frames.Length / 300d);
+            foreach (var bucket in frames.Chunk(bucketSize))
+            {
+                var longest = bucket.MaxBy(frame => frame.DisplayIntervalMs)!;
+                points.Add(new Point(600 * (longest.TimeSeconds - origin) / duration,
+                    132 * (1 - longest.DisplayIntervalMs / maximum)));
+            }
+            points.Freeze();
+            return points;
+        }
+    }
     public FrameStatistics? FrameStatistics
     {
         get => _frameStatistics;
@@ -59,7 +85,8 @@ public partial class MainViewModel
     private async Task StartFrameCaptureAsync()
     {
         if (_captureCancellation != null) return;
-        var active = _activeGameSession;
+        var sessionId = _gameDetectionEngine?.ActiveSessionId;
+        var active = sessionId == null ? null : _gameSessions.GetValueOrDefault(sessionId);
         var target = _gameDetectionEngine?.ActiveGameProcess;
         var profile = _gameDetectionEngine?.ActiveGameProfile;
         if (active == null || profile == null || target == null || App.IsSafeMode)
@@ -87,7 +114,7 @@ public partial class MainViewModel
         try
         {
             using var live = OpenDetectedProcess(target);
-            if (live is not { HasExited: false } || _activeGameSession?.Session.Id != active.Session.Id)
+            if (live is not { HasExited: false } || !_gameSessions.ContainsKey(active.Session.Id))
             {
                 ShowCaptureStatus("Perf_NoGame");
                 return;
@@ -100,6 +127,8 @@ public partial class MainViewModel
             _latestCapturePath = profile.ExecutablePath;
             FrameStatistics = capture.Statistics;
             OnPropertyChanged(nameof(CaptureComparison));
+            OnPropertyChanged(nameof(FrameTimePoints));
+            OnPropertyChanged(nameof(HasFrameCapture));
             ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" : "Perf_Complete");
         }
         catch (OperationCanceledException)

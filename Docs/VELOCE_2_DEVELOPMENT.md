@@ -1,0 +1,37 @@
+# Veloce 2.0 개발 현황
+
+통합 개발 브랜치는 `development/veloce-2.0`이다. UI와 게임 세션 개선을 포함한 `2fc6b97` 위에 .NET 10 전환 커밋 `1d6bd74`가 있으므로 별도 병합은 필요하지 않았다. 기존 C#과 WPF를 사용한다. C++ 코드는 Windows 러너에서 Direct3D 프레임을 생성하는 테스트에만 사용한다.
+
+| 단계 | 구현 범위 | 남은 검증과 기능 |
+|---|---|---|
+| P0 | 전원 계획, 레지스트리, 코어 파킹, 프로세스 우선순위, 타이머 변경을 사전 기록한다. 사용자 설정을 모든 프로필에서 존중하며 외부 변경은 자동으로 덮어쓰지 않는다. | 전원 강제 차단과 모든 API 실패 지점에 대한 실환경 검증이 남아 있다. |
+| P1 | PresentMon CLI로 표시 프레임을 수집하고 FPS, Low, 백분위수, 긴 프레임 시점, 프레임타임 그래프 및 JSON 내보내기를 제공한다. GPU 사용률을 물리 엔진과 어댑터별로 계산한다. | 하드웨어와 프레임의 동기화, 병목 원인 분석, 센서 및 DXGI VRAM, 조건을 통제한 최적화 전후 비교와 영구 세션 기록이 남아 있다. |
+| P2 | Win32 프로세스 스냅샷으로 알려진 게임만 연다. 동시 세션을 추적하며 자동 복원은 마지막 게임이 종료될 때 실행한다. | 공유 설정을 여러 정책으로 조합하는 기능, 동적 정책, 새 플랫폼 스캐너가 남아 있다. |
+| P3 | Windows Task Scheduler를 조회하고 작업 경로와 상태를 표시한다. | 예약 작업 변경과 백업, 제조사별 GPU 설정, 추가 시스템 관리 기능이 남아 있다. |
+| P4 | 하드웨어 콜백 겹침을 방지하고 Windows 프로세스 측정 스크립트를 제공한다. | 장시간, 트레이, 실제 게임 중 오버헤드와 GC 측정이 남아 있다. |
+| P5 | 기존 메뉴, 스타일, 한국어·영어에 성능, 예약 작업과 복구 오류 표시를 연결한다. | 여러 테마와 해상도의 수동 상호작용 검증이 남아 있다. |
+
+## FPS 계산과 의존성
+
+PresentMon 2.6.0 Windows x64 공식 콘솔 실행 파일은 성능 화면에서 사용자가 선택한다. ETW 캡처에 필요한 Windows 권한은 PC 환경에 따라 다르다. PresentMon의 MIT 라이선스를 적용하며 현재 배포에는 해당 실행 파일을 포함하지 않는다. OptimizerDuck 소스 코드를 통합하지 않았다. [PresentMon 콘솔 문서](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
+
+캡처 대상 PID와 표본이 가장 많은 하나의 스왑 체인에서 드롭되지 않은 표시 프레임 간격을 사용한다. 평균 FPS는 `1000 / 평균 간격(ms)`이다. 1%와 0.1% Low는 각각 가장 느린 해당 구간의 평균 간격에 같은 식을 적용하며 최소 표본은 100프레임과 1,000프레임이다. P95, P99, P99.9는 최근접 순위이며 긴 프레임은 `max(33.333 ms, 중앙값 × 2)`를 넘는 표본이다. 같은 게임의 직전 캡처와 비교할 때 게임 장면과 옵션이 통제되지 않았음을 표시한다.
+
+## 기존 17개 미실행 테스트 확인
+
+| 기존 테스트 | 원인과 처리 |
+|---|---|
+| `InstalledLaunchersDiscoverGamesAndIgnoreMissingExecutables` | 기본 작업의 옵트인 제한. 설치된 Steam·Epic 클라이언트와 테스트 매니페스트를 쓰는 Windows 검색 작업에서 실행한다. |
+| `CleanerDeletesSelectedTemporaryFileButLeavesLockedAndOutsideFiles`, `ServiceManagerStartsAndStopsOnlyTheDisposableWindowsService` | 기본 작업의 옵트인 제한. 격리된 임시 폴더와 일회용 서비스로 Windows 작업에서 실행한다. |
+| `LiveEnvironment_ScanEachLauncher_CollectMetrics` | 읽기 전용인데 시스템 변경 테스트로 분류됐다. 기본 작업에서 실행한다. 실제 모든 스토어 게임 설치를 요구하지 않는다. |
+| `FalsePositiveFilter_ExcludesInstallersAndCrashHandlers` | 임시 파일 검사. 고유 임시 디렉터리를 사용해 기본 작업에서 실행한다. 이 검사는 필터 조건의 예시이며 검색 엔진 전체를 실행하지 않는다. |
+| `ScanCancellation_AbortsGracefullyWithCancellationToken` | 취소된 토큰을 쓰는 검사. 기본 작업에서 실행한다. |
+| `MissingExecutable_DetectsAndSupportsRecovery` | 임시 실행 파일 모형을 쓰는 검사. 고유 이름으로 기본 작업에서 실행한다. |
+| `CleanerCommand_ScansAndComputesCleanableStorage` | 읽기 전용 검사. 기본 작업에서 실행한다. |
+| `BoostCommand_ExecutesBackendOptimization_CreatesSnapshotAndVerifiesActiveState`, `PowerPlan_ApplyAndRestore_VerifiesActualSystemState` | 사용 중인 시스템 전원 계획과 부스트 설정을 변경한다. 격리된 OpenTTD 복구 시나리오에서 보호된 설정을 실제 변경·복원한다. |
+| `ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass` | 기존 테스트는 테스트 호스트 자체의 우선순위를 변경했다. 별도 프로세스에서 프로필 우선순위, 외부 변경 충돌, 원복을 검사하도록 변경했다. |
+| `RestoreCenter_RestoresAllSnapshotItemsAndUpdatesAuditState`, `CrashRecovery_DetectsUnfinishedSessionAndRestoresBaseline`, `GameDetectionAndBoostLifecycle_ExecutesDeterministicStateTransitions` | 구형 테스트가 실제 Windows 부스트와 설정을 변경한다. Windows 복구 시나리오는 게임 감지, 최적화, 강제 종료, 복구 경고 및 두 설정 원복을 확인한다. |
+| `GameProfileCommand_AddsDeletesAndPersistsProfiles`, `SettingsCommand_SavesAndLoadsConfigurationAccurately` | 기본 사용자 프로필 및 설정 경로를 수정한다. 저장 위치 분리 또는 독립 사용자 구성이 필요하다. |
+| `Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem` | Roblox Player 설치와 실행 환경이 필요하다. 일반 러너에는 해당 설치가 없다. |
+
+Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performance`를 선택할 수 있다. 비교 작업은 동일 러너에서 1.x 포터블 빌드와 현재 후보를 한 번씩 실행한다. 정상 모드의 유휴 메인 창을 10초 예열한 후 20초간 측정하며 CPU는 논리 프로세서 수로 나눈다.

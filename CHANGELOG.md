@@ -2,6 +2,12 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## 개발 중인 Veloce 2.0
+
+- 시스템 설정 변경 전 원래 값을 저장하고, 외부 변경으로 인한 복원 충돌을 표시합니다.
+- PresentMon 표시 프레임 측정, FPS 지표, 프레임타임 그래프와 JSON 내보내기를 추가했습니다.
+- GPU 엔진 집계, 동시 게임 세션의 자동 복원, Windows 예약 작업 조회를 개선했습니다.
+
 ## [1.0.2] - 2026-08-19 (Game Discovery Engine)
 
 ### Added

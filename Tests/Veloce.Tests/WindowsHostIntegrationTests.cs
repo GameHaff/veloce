@@ -103,6 +103,15 @@ public class WindowsHostIntegrationTests
         Assert.Equal("Stopped", item.Status);
     }
 
+    [WindowsHostIntegrationFact("mutations")]
+    public async Task ScheduledTasksReturnsRegisteredWindowsTaskPaths()
+    {
+        var tasks = await ScheduledTasks.ReadAsync();
+        Assert.NotEmpty(tasks);
+        Assert.All(tasks, task => Assert.StartsWith(@"\", task.Path));
+        Assert.Equal(tasks.Count, tasks.Select(task => task.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
     private static string RequiredVariable(string name) =>
         Environment.GetEnvironmentVariable(name) ?? throw new InvalidOperationException($"Missing integration variable {name}.");
 

@@ -21,7 +21,9 @@ public partial class MainViewModel
 
     private readonly SemaphoreSlim _optimizationGate = new(1);
     private readonly Dictionary<string, SnapshotRecord> _unsavedSnapshots = new();
-    private ActiveGameSession? _activeGameSession;
+    private readonly Dictionary<string, ActiveGameSession> _gameSessions = new();
+    private readonly HashSet<string> _deferredRestores = new();
+    private ActiveGameSession? _activeGameSession => _gameSessions.Values.FirstOrDefault();
     private string? _sessionDetailsId;
 
     public SnapshotRecord? LastGameSession => Snapshots
@@ -96,14 +98,15 @@ public partial class MainViewModel
     {
         if (_snapshotEngine == null || App.IsSafeMode) return;
         var active = new ActiveGameSession(session);
-        _activeGameSession = active;
+        if (!_gameSessions.TryAdd(session.Id, active)) return;
         AddLog(string.Format(Loc["Session_Detected"], profile.Name));
 
         // The detector disposes its own Process when it observes exit.
         using var target = OpenDetectedProcess(process);
         await RunOptimizationAsync(async () =>
         {
-            if (!active.Ended && Config.EnableAutoBoost && profile.AutoBoost && profile.IsEnabled)
+            if (!active.Ended && Config.EnableAutoBoost && profile.AutoBoost && profile.IsEnabled &&
+                !_gameSessions.Values.Any(other => other.Snapshot?.IsActive == true) && _deferredRestores.Count == 0)
             {
                 active.Snapshot = await ApplyBoostAsync(profile, target, session);
                 RefreshDashboardState();
@@ -130,11 +133,9 @@ public partial class MainViewModel
 
     internal async Task OnGameExitedAsync(GameProfile profile, GameSessionRecord session)
     {
-        if (_snapshotEngine == null || _activeGameSession is not { } active ||
-            active.Session.Id != session.Id || active.Ended) return;
+        if (_snapshotEngine == null || !_gameSessions.Remove(session.Id, out var active)) return;
 
         active.Ended = true;
-        _activeGameSession = null;
         await RunOptimizationAsync(async () =>
         {
             var snapshot = active.Snapshot is { } original
@@ -143,19 +144,40 @@ public partial class MainViewModel
             if (active.Snapshot == null) snapshot.IsActive = false;
             snapshot.GameSession = session;
 
-            if (snapshot.IsActive && !snapshot.IsRestored && Config.EnableAutoRestore && profile.AutoRestore &&
-                !snapshot.RecoveryRequired && !App.IsSafeMode && _boostEngine != null)
-            {
-                _stateMachine.TransitionTo(OptimizationState.Restoring, profile.Name);
-                var result = await _boostEngine.RestoreWithResultAsync(snapshot);
-                TrackSave(snapshot, result.Saved);
-                UpdateRestoreState(new[] { result });
-            }
-            else
+            if (snapshot.IsActive && !snapshot.IsRestored && profile.AutoRestore && !snapshot.RecoveryRequired)
+                _deferredRestores.Add(snapshot.Id);
+
+            var ready = _gameSessions.Count == 0 && Config.EnableAutoRestore && !App.IsSafeMode && _boostEngine != null;
+            if (!ready || !_deferredRestores.Contains(snapshot.Id))
             {
                 TrackSave(snapshot, _snapshotEngine.SaveSnapshot(snapshot));
                 if (!snapshot.IsPersisted) _stateMachine.TransitionTo(OptimizationState.Error, profile.Name);
             }
+
+            if (ready)
+            {
+                var pending = ReadSnapshots().Where(item => (item.IsActive || item.Id == snapshot.Id) &&
+                    _deferredRestores.Contains(item.Id)).ToDictionary(item => item.Id);
+                if (_deferredRestores.Contains(snapshot.Id)) pending[snapshot.Id] = snapshot;
+
+                if (pending.Count > 0)
+                {
+                    _stateMachine.TransitionTo(OptimizationState.Restoring, profile.Name);
+                    var results = new List<SnapshotRestoreResult>();
+                    foreach (var item in pending.Values.OrderByDescending(item => item.CreatedAt))
+                    {
+                        var result = await _boostEngine!.RestoreWithResultAsync(item);
+                        TrackSave(item, result.Saved);
+                        results.Add(result);
+                        if (item.Id != snapshot.Id) AddLog($"[{item.Id}] {item.GameName} · {item.ResultDisplay}");
+                    }
+                    UpdateRestoreState(results);
+                }
+            }
+            if (_gameSessions.Count == 0) _deferredRestores.Clear();
+            HasUnfinishedSessions = ReadSnapshots().Any(item => item.RecoveryRequired ||
+                (item.IsActive && !_deferredRestores.Contains(item.Id) &&
+                    !_gameSessions.Values.Any(game => game.Snapshot?.Id == item.Id)));
 
             ReloadSnapshots();
             AddLog($"[{session.Id}] {DescribeSession(snapshot)}");
@@ -229,7 +251,7 @@ public partial class MainViewModel
             if (results.Count == 0) AddLog(Loc["Session_NoChanges"]);
             UpdateRestoreState(results);
             HasUnfinishedSessions = ReadSnapshots().Any(snapshot => snapshot.RecoveryRequired ||
-                (snapshot.IsActive && snapshot.Id != _activeGameSession?.Snapshot?.Id));
+                (snapshot.IsActive && !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
             ReloadSnapshots();
         }
         finally { IsBusy = false; }

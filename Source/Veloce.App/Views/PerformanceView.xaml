@@ -12,10 +12,18 @@
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}"
                             Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8" />
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}"
-                            Command="{Binding ExportFrameCaptureCommand}" Margin="0,0,0,8" />
+                            Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />
+                <StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
+                    <TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Viewbox Stretch="Fill" Height="144" Margin="0,6,0,0">
+                        <Canvas Width="600" Height="132">
+                            <Polyline Points="{Binding FrameTimePoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.5" />
+                        </Canvas>
+                    </Viewbox>
+                </StackPanel>
                 <TextBlock Text="{Binding CaptureComparison}" TextWrapping="Wrap" Margin="0,12,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>

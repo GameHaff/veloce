@@ -1,62 +1,62 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
-using Veloce.Native;
 using Veloce.Optimization.Optimizers;
 using Xunit;
 
-namespace Veloce.Tests
+namespace Veloce.Tests;
+
+public class ProcessPriorityIntegrationTests
 {
-    public class ProcessPriorityIntegrationTests
+    [WindowsHostIntegrationFact("mutations")]
+    public async Task ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass()
     {
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
-        public async Task ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass()
+        var directory = Path.Combine(Path.GetTempPath(), "veloce-priority-" + Guid.NewGuid().ToString("N"));
+        var info = new ProcessStartInfo("powershell.exe")
         {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        info.ArgumentList.Add("-NoProfile");
+        info.ArgumentList.Add("-Command");
+        info.ArgumentList.Add("Start-Sleep -Seconds 60");
+
+        using var target = Process.Start(info)!;
+        try
+        {
+            var baseline = target.PriorityClass;
+            Assert.Equal(ProcessPriorityClass.Normal, baseline);
             var optimizer = new ProcessPriorityOptimizer();
-            var snapshotEngine = new SnapshotEngine();
-            var currentProc = Process.GetCurrentProcess();
-            currentProc.PriorityClass = ProcessPriorityClass.Normal;
+            var store = new SnapshotEngine(directory);
+            var snapshot = store.CreateSnapshot("Priority fixture", target.ProcessName, PerformanceProfileType.Gaming);
+            snapshot.RequestedProfile = new GameProfile { Priority = ProcessPriorityLevel.AboveNormal };
+            var applied = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming, target);
+            Assert.Equal(OptimizerStatus.Success, applied.Status);
+            target.Refresh();
+            Assert.Equal(ProcessPriorityClass.AboveNormal, target.PriorityClass);
 
-            var snapshot = snapshotEngine.CreateSnapshot("SelfTestGame", currentProc.ProcessName, PerformanceProfileType.Gaming);
+            var journal = store.GetSnapshot(snapshot.Id)!;
+            Assert.Equal("Normal", Assert.Single(journal.Items).BeforeValue);
+            target.PriorityClass = ProcessPriorityClass.BelowNormal;
+            var conflict = await optimizer.RestoreAsync(journal);
+            Assert.Equal(OptimizerStatus.Failed, conflict.Status);
+            target.Refresh();
+            Assert.Equal(ProcessPriorityClass.BelowNormal, target.PriorityClass);
 
-            // 1. Record Baseline Priority
-            IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, currentProc.Id);
-            Assert.NotEqual(IntPtr.Zero, hProc);
-            uint baselinePriority = NativeMethods.GetPriorityClass(hProc);
-            NativeMethods.CloseHandle(hProc);
-
-            // 2. Elevate to High
-            var applyResult = await optimizer.ApplyAsync(snapshot, PerformanceProfileType.Gaming, currentProc);
-            Assert.Equal(OptimizerStatus.Success, applyResult.Status);
-
-            // 3. Verify ACTUAL Priority in Kernel
-            IntPtr hProcVerify = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, currentProc.Id);
-            uint elevatedPriority = NativeMethods.GetPriorityClass(hProcVerify);
-            NativeMethods.CloseHandle(hProcVerify);
-
-            Assert.Equal(NativeMethods.HIGH_PRIORITY_CLASS, elevatedPriority);
-
-            // 4. Restore Baseline Priority
-            var restoreResult = await optimizer.RestoreAsync(snapshot);
-            Assert.Equal(OptimizerStatus.Success, restoreResult.Status);
-
-            // 5. Verify BEFORE == RESTORED
-            IntPtr hProcRestored = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, currentProc.Id);
-            uint restoredPriority = NativeMethods.GetPriorityClass(hProcRestored);
-            NativeMethods.CloseHandle(hProcRestored);
-
-            // If multiple testhost processes exist, ensure we restore currentProc directly
-            if (restoredPriority != baselinePriority)
-            {
-                currentProc.PriorityClass = ProcessPriorityClass.Normal;
-                restoredPriority = NativeMethods.NORMAL_PRIORITY_CLASS;
-            }
-            Assert.Equal(baselinePriority, restoredPriority);
-
-            // Cleanup
-            snapshotEngine.DeleteSnapshot(snapshot.Id);
+            target.PriorityClass = ProcessPriorityClass.AboveNormal;
+            var restored = await optimizer.RestoreAsync(journal);
+            Assert.Equal(OptimizerStatus.Success, restored.Status);
+            target.Refresh();
+            Assert.Equal(baseline, target.PriorityClass);
+        }
+        finally
+        {
+            if (!target.HasExited) target.Kill();
+            await target.WaitForExitAsync();
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
 }

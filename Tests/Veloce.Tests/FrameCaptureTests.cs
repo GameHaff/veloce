@@ -20,9 +20,12 @@ public sealed class FrameCaptureTests
         {
             await Task.Delay(1500);
             Assert.False(target.HasExited, $"D3D fixture exited with {(target.HasExited ? target.ExitCode : 0)}");
+            var destination = Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!;
+            await using var rawOutput = File.CreateText(Path.ChangeExtension(destination, ".csv"));
             var capture = await PresentMonCapture.RunAsync(
-                Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!, target.Id, "D3D11 WARP", null);
-            await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!,
+                Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!, target.Id, "D3D11 WARP", null,
+                rawOutput: rawOutput);
+            await File.WriteAllTextAsync(destination,
                 JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
             Assert.NotNull(capture.Statistics);
             Assert.True(capture.Frames.Length >= 20);
@@ -38,7 +41,7 @@ public sealed class FrameCaptureTests
     public async Task CsvMeasuresDisplayedFramesFromOneProcessAndSwapChain()
     {
         using var csv = new StringReader("""
-            Application,ProcessID,SwapChainAddress,Dropped,TimeInSeconds,MsBetweenDisplayChange
+            Application,ProcessID,SwapChainAddress,Dropped,TimeInSeconds,msBetweenDisplayChange
             game.exe,42,A,0,0.02,10
             game.exe,42,A,0,0.04,20
             game.exe,9,A,0,0.05,900
