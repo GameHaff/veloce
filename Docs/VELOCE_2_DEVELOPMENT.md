@@ -8,7 +8,7 @@
 | P1 | PresentMon 표시 프레임, 제출 프레임 대체 측정, FPS·Low·프레임타임·JSON, 성능 보고서와 게임별 비교 기준을 제공한다. GPU 작업과 긴 프레임의 동반 증가, 커밋 메모리 압박을 근거와 함께 원인 후보로 제시한다. | 실제 GPU에서의 실시간 표시 프레임, 전체 센서 및 병목 분석, 반복한 동일 장면 비교와 계측 오버헤드. |
 | P2 | Win32로 동시 세션을 추적한다. 후속 게임은 자체 프로세스 우선순위만 적용하고, 공유 설정은 마지막 게임 종료까지 유지한다. 배터리 사용 중 우선순위 상승을 끌 수 있다. GOG, Roblox Player, Xbox·Microsoft Store 및 Ubisoft Connect의 접근 가능한 설치 기록을 검색한다. | 패키지 보호가 걸린 타이틀, 게임별 공유 설정 합성, 측정값 기반 실시간 정책, 세분화된 런처와 게임 프로세스 구분. |
 | P3 | Windows 예약 작업의 최근·다음 실행을 확인하고, 보호 범위를 제외한 작업을 관리자 권한으로 백업·변경·복원한다. DXGI에서 GPU 제조사와 전용 메모리를 읽고 Windows의 공식 게임별 그래픽 설정 화면을 연다. | 벤더 전용 드라이버 설정, 추가 서비스 의존성과 시작 프로그램·정리 상세 검증. |
-| P4 | Win32 CPU 계측, GPU 카운터 1초·5초 주기, 숨긴 창의 하드웨어 수집 중단, 트레이 상주, 로그 보관과 크기 제한을 적용했다. | 실제 게임의 프레임 측정 오버헤드, 장시간 누수와 GC, 자원 목표 달성 여부. |
+| P4 | 트레이에서 시작하면 첫 창 열기까지 WPF 창을 만들지 않는다. 활성 페이지에 해당하는 화면만 생성한다. 대시보드는 게임이 없을 때 10초 간격으로 갱신하며, 게임 중에는 설정된 주기를 사용한다. GPU 엔진은 재사용하는 Windows PDH 쿼리로 읽는다. | 실제 게임의 프레임 측정 오버헤드, 장시간 누수와 GC, 자원 목표 달성 여부. |
 | P5 | 기존 WPF에서 라이브 표시 FPS, 성능 비교, 예약 작업과 복구 정보를 연결했다. 한국어와 영어에 새 기능 설명을 제공한다. | 실제 게임에서 테마·DPI·해상도 전체 조합과 장시간 상호작용 검증. |
 
 ## FPS 계산과 의존성
@@ -34,9 +34,28 @@ PresentMon 2.6.0 Windows x64 공식 콘솔 실행 파일은 성능 화면에서 
 | `GameProfileCommand_AddsDeletesAndPersistsProfiles`, `SettingsCommand_SavesAndLoadsConfigurationAccurately` | 기존에는 기본 사용자 프로필 및 설정 경로를 수정했다. 임시 디렉터리에 격리하고 파일을 새로 읽어 검증한다. |
 | `Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem` | Roblox Player 설치와 실행 환경이 필요하다. 일반 러너에는 해당 설치가 없다. |
 
-Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performance`를 선택할 수 있다. 비교 작업은 동일 러너에서 1.x 포터블 빌드와 현재 후보를 한 번씩 실행한다. 유휴 메인 창을 10초 예열한 후 20초간 측정하며 후보의 트레이 시작을 별도로 120초간 측정한다. CPU는 논리 프로세서 수로 나눈다.
+Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performance`를 선택할 수 있다. 비교 작업은 동일 러너에서 1.x 포터블 빌드, 직전 2.0 기준 빌드, 후보 빌드를 한 번씩 실행한다. 유휴 메인 창을 10초 예열한 후 60초간 측정한다. 두 2.0 빌드는 트레이에서 바로 시작해 별도로 120초씩 측정한다. CPU는 논리 프로세서 수로 나눈다.
 
 ## Windows 포터블 검증 기록
+
+### 유휴 자원 사용량 개선
+
+`1ae3a6a`에서 관리 항목과 새 게임 설치 검색을 페이지 첫 방문으로 옮겼다. 등록된 게임 감지와 복구는 시작 시 활성화된다. 창 최소화와 트레이 상주 중 대시보드 계측을 중단하며, 진행 중인 성능 캡처는 그 자체의 계측을 계속한다.
+
+동일 Windows Server 2025 러너의 논리 CPU 2개에서 10초 예열 후 각 모드를 한 번씩 측정했다. 메모리는 프로세스 Working Set 기준이다. [원본 측정값](https://github.com/GameHaff/veloce/actions/runs/46434178792/artifacts/15386714134)
+
+| 항목 | 1.x | 직전 2.0 `ae00eb1` | `1ae3a6a` |
+|---|---:|---:|---:|
+| 열린 유휴 창 평균 CPU | 0.6605% | 0.8159% | 0.5834% |
+| 열린 유휴 창 평균 Working Set | 164.4 MiB | 174.6 MiB | 157.5 MiB |
+| 트레이 시작 평균 CPU | 미측정 | 0.1422% | 0.1487% |
+| 트레이 시작 평균 Working Set | 미측정 | 103.7 MiB | 70.4 MiB |
+
+열린 창은 CPU 0.2% 목표를 넘었다. 트레이에서는 이번 측정에서 CPU와 메모리 목표를 충족했다. 같은 계측 주기를 적용한 직전 후보 `0e27063`에서는 트레이 CPU가 0.3231%였다. 물리 PC, 창을 사용한 뒤 트레이로 전환한 경우 및 장시간 상주는 별도로 확인해야 한다. [직전 후보 측정](https://github.com/GameHaff/veloce/actions/runs/46434065126/artifacts/15385863889)
+
+Windows Release 빌드와 설치·업그레이드, 기본 테스트 122개, 실제 WPF GUI·키보드 탐색, 두 언어와 두 테마의 페이지 생성 검증, 실시간 GPU 계측과 OpenTTD 복구가 통과했다. 포터블 `Veloce.exe`의 SHA-256은 `a2d68ef0ea154bae620ca333057309a620a13c4c55c4a16b23d256a9c710302a`다. [Windows CI](https://github.com/GameHaff/veloce/actions/runs/46434178792) · [포터블 다운로드](https://github.com/GameHaff/veloce/actions/runs/46434178792/artifacts/15387141264)
+
+### 이전 2.0 후보
 
 Windows x64 포터블 실행 파일의 소스는 `ae00eb1`이다. Windows에서 Release 빌드, 안전 모드 시작과 키보드 성능 페이지 탐색, 새 설치와 업그레이드가 통과했다. 기본 테스트 135개 중 122개 통과, 13개 미실행, 실패 0개다. [Windows 검증](https://github.com/GameHaff/veloce/actions/runs/46369137866) · [포터블 다운로드](https://github.com/GameHaff/veloce/actions/runs/46369137866/artifacts/15354370005)
 
