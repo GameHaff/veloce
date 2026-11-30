@@ -22,6 +22,16 @@ public static class VeloceTrayTest
     public static extern IntPtr FindWindow(string className, string title);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr window, out Rect rectangle);
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")]
+    public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extraInfo);
     [DllImport("shell32.dll")]
     public static extern int Shell_NotifyIconGetRect(ref IconIdentifier icon, out Rect rectangle);
 }
@@ -62,6 +72,49 @@ function Open-Page([string]$id) {
         if ($null -ne $title -and $title.Current.Name -eq $page.Current.Name) { return }
     } while ((Get-Date) -lt $deadline)
     throw "Keyboard action did not open $($page.Current.Name)."
+}
+
+function Open-TrayWindow([IntPtr]$tray) {
+    # Send the standard version-4 shell keyboard activation notification.
+    if (![VeloceTrayTest]::PostMessage($tray, 0x8001, [IntPtr]::Zero, [IntPtr]0x10401)) {
+        throw 'Could not send the notification icon activation.'
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    do {
+        Start-Sleep -Milliseconds 250
+        $app.Refresh()
+    } while (!$app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+    if ($app.HasExited -or $app.MainWindowTitle -ne 'Veloce - Gaming System Utility') {
+        throw 'Activating the tray icon did not open the main window.'
+    }
+    $app.MainWindowHandle
+}
+
+function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow) {
+    $menuPosition = [IntPtr](200 -bor (200 -shl 16))
+    if (![VeloceTrayTest]::PostMessage($tray, 0x8001, $menuPosition, [IntPtr]0x1007B)) {
+        throw 'Could not send the notification icon context-menu message.'
+    }
+    $deadline = (Get-Date).AddSeconds(10)
+    $rectangle = New-Object VeloceTrayTest+Rect
+    do {
+        Start-Sleep -Milliseconds 250
+        $menu = [VeloceTrayTest]::FindWindow('#32768', [NullString]::Value)
+        $owner = [uint32]0
+        if ($menu -ne [IntPtr]::Zero) {
+            $null = [VeloceTrayTest]::GetWindowThreadProcessId($menu, [ref]$owner)
+            if ($owner -eq $app.Id -and [VeloceTrayTest]::GetWindowRect($menu, [ref]$rectangle)) { break }
+        }
+    } while ((Get-Date) -lt $deadline)
+    if ($owner -ne $app.Id -or $rectangle.Bottom -le $rectangle.Top) { throw 'The native tray menu did not appear.' }
+
+    # The middle of the three equally sized native menu items is Hide to tray.
+    $null = [VeloceTrayTest]::SetCursorPos([int](($rectangle.Left + $rectangle.Right) / 2), [int](($rectangle.Top + $rectangle.Bottom) / 2))
+    [VeloceTrayTest]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    [VeloceTrayTest]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    $deadline = (Get-Date).AddSeconds(10)
+    while ([VeloceTrayTest]::IsWindow($mainWindow) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    if ($app.HasExited -or [VeloceTrayTest]::IsWindow($mainWindow)) { throw 'Hide to tray did not unload the window and keep the process running.' }
 }
 
 try {
@@ -139,19 +192,11 @@ try {
     $app.Refresh()
     if ($tray -eq [IntPtr]::Zero -or [VeloceTrayTest]::Shell_NotifyIconGetRect([ref]$icon, [ref]$rectangle) -ne 0 -or
         $app.MainWindowHandle -ne [IntPtr]::Zero) { throw 'The tray icon was not registered or Veloce opened a window early.' }
-    # Send the standard version-4 shell keyboard activation notification.
-    if (![VeloceTrayTest]::PostMessage($tray, 0x8001, [IntPtr]::Zero, [IntPtr]0x10401)) {
-        throw 'Could not send the notification icon activation.'
-    }
-    $deadline = (Get-Date).AddSeconds(15)
-    do {
-        Start-Sleep -Milliseconds 250
-        $app.Refresh()
-    } while (!$app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
-    if ($app.HasExited -or $app.MainWindowTitle -ne 'Veloce - Gaming System Utility') {
-        throw 'Activating the tray icon did not open the main window.'
-    }
+    $mainWindow = Open-TrayWindow $tray
     Save-DesktopScreenshot 'tray-opened.png'
+    Hide-TrayWindow $tray $mainWindow
+    $null = Open-TrayWindow $tray
+    $report.trayHideAndReopen = 'passed'
     if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) {
         throw 'Closing the main window did not exit the tray application cleanly.'
     }
