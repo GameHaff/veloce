@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Veloce.App;
 using Veloce.App.ViewModels;
 using Veloce.App.Views;
@@ -164,6 +165,7 @@ namespace Veloce.Tests
                 {
                     var vm = Assert.IsType<MainViewModel>(mainWindow.DataContext);
                     var host = Assert.IsType<ContentControl>(mainWindow.FindName("PageHost"));
+                    mainWindow.Show();
                     string[] views =
                     {
                         "Dashboard", "Boost", "Games", "Optimizer", "Cleaner",
@@ -183,8 +185,7 @@ namespace Veloce.Tests
                         foreach (var view in views)
                         {
                             vm.CurrentView = view;
-                            mainWindow.Measure(new Size(1024, 720));
-                            mainWindow.Arrange(new Rect(0, 0, 1024, 720));
+                            mainWindow.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
                             mainWindow.UpdateLayout();
                             var page = Assert.Single(Descendants(mainWindow).Where(element =>
                                 element is UserControl && element.GetType().Namespace == typeof(DashboardView).Namespace));
