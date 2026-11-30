@@ -38,6 +38,14 @@ Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performa
 
 ## Windows 포터블 검증 기록
 
+Windows x64 포터블 실행 파일의 소스는 `ae00eb1`이다. Windows에서 Release 빌드, 안전 모드 시작과 키보드 성능 페이지 탐색, 새 설치와 업그레이드가 통과했다. 기본 테스트 135개 중 122개 통과, 13개 미실행, 실패 0개다. [Windows 검증](https://github.com/GameHaff/veloce/actions/runs/46369137866) · [포터블 다운로드](https://github.com/GameHaff/veloce/actions/runs/46369137866/artifacts/15354370005)
+
+실행 파일 SHA-256은 `86a334ec4db2ea9311981e1324a6c88f841cdc7c8baed64bccbc255f112b3258`이다. Windows 통합 검증 작업에서 기본 테스트의 13개 미실행 항목 중 7개를 별도로 실행한다. 나머지 6개는 위 표에 적은 구형 시스템 변경 경로 5개와 실제 Roblox 설치가 필요한 검사 1개다. OpenTTD 강제 종료 후 복원 시나리오가 구형 전원·복구 테스트 경로의 일부를 검증한다. [호스트 통합 검증](https://github.com/GameHaff/veloce/actions/runs/46368601448)
+
+동일 Windows Server 2025 러너에서 유휴창 표시 시간은 1.787초에서 1.364초, 평균 CPU는 1.5891%에서 1.8674%, Working Set은 161.8 MiB에서 173.7 MiB를 기록했다. 후보를 트레이에서 120.88초 측정한 평균은 CPU 0.1616%, Working Set 102.7 MiB, Private Bytes 31.7 MiB였다. 이 한 번의 측정에서 트레이 CPU는 목표 범위였고 메모리는 100 MiB 목표를 넘었다. [원본 측정값](https://github.com/GameHaff/veloce/actions/runs/46369137866/artifacts/15354131398)
+
+### 이전 검증 기록
+
 Windows x64 포터블 후보는 `b27db4d`다. 실행 파일, SHA-256, 빌드 커밋을 함께 담은 [포터블 패키지](https://github.com/GameHaff/veloce/actions/runs/46330827594/artifacts/15337379941)를 내려받을 수 있다.
 
 - SHA-256은 `3f4bc1b2feb85a31caf5ca314435580cf50a31132673894d719e31078de24068`이다.
