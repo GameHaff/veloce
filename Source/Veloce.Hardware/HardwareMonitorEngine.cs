@@ -241,8 +241,8 @@ namespace Veloce.Hardware
                 if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
 
-                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive || _gpuReads < 2 ? 1 : 10);
-                if (_gpuCounters != null && (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval))
+                if (_gpuCounters != null && (_gpuReads < 2 || ForegroundGameActive ||
+                    Stopwatch.GetElapsedTime(_gpuLastRead) >= TimeSpan.FromSeconds(9)))
                 {
                     _gpuLastRead = Stopwatch.GetTimestamp();
                     _gpuReads++;
