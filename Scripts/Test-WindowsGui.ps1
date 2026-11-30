@@ -37,8 +37,14 @@ function Open-Page([string]$id) {
     $page = Find-Element $id
     if ($null -eq $page) { throw "Could not find navigation control: $id" }
     $page.SetFocus()
-    [Windows.Forms.SendKeys]::SendWait(' ')
-    Start-Sleep -Milliseconds 350
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $deadline = (Get-Date).AddSeconds(6)
+    do {
+        Start-Sleep -Milliseconds 250
+        $title = Find-Element 'Navigation.PageTitle'
+        if ($null -ne $title -and $title.Current.Name -eq $page.Current.Name) { return }
+    } while ((Get-Date) -lt $deadline)
+    throw "Keyboard action did not open $($page.Current.Name)."
 }
 
 try {
@@ -79,7 +85,8 @@ try {
 
     Open-Page 'Navigation.Performance'
     $baseline = Find-Element 'Performance.SaveBaseline'
-    if ($null -eq $baseline -or $baseline.Current.IsOffscreen -or $baseline.Current.IsEnabled) {
+    if ($null -eq $baseline -or $baseline.Current.IsOffscreen -or $baseline.Current.IsEnabled -or
+        $baseline.Current.BoundingRectangle.Width -le 0) {
         throw 'The performance page did not expose the disabled baseline button before a capture.'
     }
     Save-DesktopScreenshot 'performance.png'

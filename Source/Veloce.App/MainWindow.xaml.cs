@@ -68,6 +68,12 @@ namespace Veloce.App
                 SearchPopup.IsOpen = false;
                 e.Handled = true;
             }
+            else if (e.Key == Key.Enter && Keyboard.FocusedElement is RadioButton { Command: { } command } button &&
+                command.CanExecute(button.CommandParameter))
+            {
+                command.Execute(button.CommandParameter);
+                e.Handled = true;
+            }
         }
 
         private void SearchChanged(object sender, TextChangedEventArgs e) => UpdateSearch();

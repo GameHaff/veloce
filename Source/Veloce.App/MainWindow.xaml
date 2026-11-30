@@ -194,7 +194,8 @@
                       Stroke="{DynamicResource AccentVioletBrush}" Opacity="0.22" StrokeThickness="1"
                       Stretch="Fill" Width="360" HorizontalAlignment="Right" IsHitTestVisible="False" Grid.ColumnSpan="2" />
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                    <TextBlock Text="{Binding CurrentViewTitle}" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding CurrentViewTitle}" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.AutomationId="Navigation.PageTitle" />
                     <TextBlock Text="{Binding Loc[Ui_DashboardSubtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="12" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding CurrentView, Converter={StaticResource StringToVis}, ConverterParameter=Dashboard}" />
