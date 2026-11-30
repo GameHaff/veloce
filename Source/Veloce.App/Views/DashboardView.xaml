@@ -146,11 +146,11 @@
                     <UniformGrid Rows="1">
                         <StackPanel Margin="3,0" HorizontalAlignment="Stretch">
                         <Grid Width="88" Height="88">
-                            <controls:UsageRing Value="{Binding CpuUsage}" Accent="{DynamicResource AccentBlueBrush}"
+                            <controls:UsageRing Value="{Binding DashboardCpuUsage, TargetNullValue=0}" Accent="{DynamicResource AccentBlueBrush}"
                                                 Track="{DynamicResource BorderMediumBrush}" />
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="CPU" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                                <TextBlock Text="{Binding CpuUsage, StringFormat={}{0:F0}%}" FontWeight="Bold" FontSize="21" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding DashboardCpuUsage, StringFormat={}{0:F0}%, TargetNullValue=—}" FontWeight="Bold" FontSize="21" HorizontalAlignment="Center" />
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="{Binding CpuClockGhz, StringFormat={}{0:F1} GHz, TargetNullValue=—}" ToolTip="{Binding Loc[Ui_CpuClock], Mode=OneWay}" ToolTipService.ShowDuration="4000"

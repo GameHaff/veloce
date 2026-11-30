@@ -324,6 +324,8 @@ namespace Veloce.App.ViewModels
         private double? _cpuClockGhz;
         public double? CpuClockGhz { get => _cpuClockGhz; private set => SetProperty(ref _cpuClockGhz, value); }
         private double? _dashboardGpuUsage;
+        private double? _dashboardCpuUsage;
+        public double? DashboardCpuUsage { get => _dashboardCpuUsage; private set => SetProperty(ref _dashboardCpuUsage, value); }
         public double? DashboardGpuUsage { get => _dashboardGpuUsage; private set => SetProperty(ref _dashboardGpuUsage, value); }
         public bool IsGameDetectionEnabled => !App.IsSafeMode && _gameDetectionEngine?.IsMonitoring == true;
         public bool IsAutoBoostEnabled => IsGameDetectionEnabled && Config.EnableAutoBoost;
@@ -673,13 +675,14 @@ _serviceManager = container.ServiceManager;
         {
             RunOnUI(() =>
             {
-                CpuUsage = data.CpuUsagePercent;
+                DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
+                if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;
                 CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
                 RamUsage = data.RamUsagePercent;
                 GpuUsage = data.GpuUsagePercent;
                 DashboardGpuUsage = data.IsGpuSupported ? data.GpuUsagePercent : null;
 
-                CpuDetails = $"{data.CpuName} ({data.CpuUsagePercent:F0}%)";
+                CpuDetails = data.IsCpuSupported ? $"{data.CpuName} ({data.CpuUsagePercent:F0}%)" : data.CpuName;
                 RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
                 GpuDetails = data.IsGpuSupported ? $"{data.GpuName} ({data.GpuUsagePercent:F0}%)" : data.GpuName;
             });

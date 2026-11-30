@@ -55,6 +55,9 @@ namespace Veloce.Native
         [DllImport("psapi.dll", SetLastError = true)]
         public static extern bool EmptyWorkingSet(IntPtr hProcess);
 
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        public static extern ushort GetActiveProcessorGroupCount();
+
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetSystemTimes(out long lpIdleTime, out long lpKernelTime, out long lpUserTime);
 

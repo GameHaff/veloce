@@ -10,6 +10,7 @@ namespace Veloce.Hardware
         // CPU
         public string CpuName { get; set; } = "CPU";
         public double CpuUsagePercent { get; set; }
+        public bool IsCpuSupported { get; set; }
         public int CpuCores { get; set; } = Environment.ProcessorCount;
         public int CpuLogicalProcessors { get; set; } = Environment.ProcessorCount;
         public double CpuSpeedGhz { get; set; }

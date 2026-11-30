@@ -24,7 +24,8 @@ namespace Veloce.Hardware
         private long _prevIdleTime;
         private long _prevKernelTime;
         private long _prevUserTime;
-        private bool _useFallbackCpu = false;
+        private bool _hasCpuBaseline;
+        private bool _useNativeCpu;
         private bool _isInitialized = false;
         private volatile bool _isRunning;
         private int _sampling;
@@ -132,15 +133,25 @@ namespace Veloce.Hardware
 
         private void InitializeCounters()
         {
-            try
+            // GetSystemTimes covers one processor group. Keep the system-wide counter on larger hosts.
+            _useNativeCpu = NativeMethods.GetActiveProcessorGroupCount() == 1;
+            if (_useNativeCpu)
             {
-                _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-                _cpuCounter.NextValue();
+                _hasCpuBaseline = NativeMethods.GetSystemTimes(out _prevIdleTime, out _prevKernelTime, out _prevUserTime);
             }
-            catch
+            else
             {
-                _useFallbackCpu = true;
-                NativeMethods.GetSystemTimes(out _prevIdleTime, out _prevKernelTime, out _prevUserTime);
+                try
+                {
+                    _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
+                    _cpuCounter.NextValue();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                    or UnauthorizedAccessException)
+                {
+                    _cpuCounter?.Dispose();
+                    _cpuCounter = null;
+                }
             }
 
             _gpuCategory = new PerformanceCounterCategory("GPU Engine");
@@ -193,6 +204,35 @@ namespace Veloce.Hardware
             return utilization;
         }
 
+        private double? ReadCpuUsage()
+        {
+            if (_cpuCounter != null)
+            {
+                try { return Math.Clamp(Math.Round(_cpuCounter.NextValue(), 1), 0, 100); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                    or UnauthorizedAccessException) { return null; }
+            }
+            if (!_useNativeCpu ||
+                !NativeMethods.GetSystemTimes(out long idle, out long kernel, out long user))
+                return null;
+
+            double? utilization = _hasCpuBaseline
+                ? CalculateCpuUsage(idle - _prevIdleTime, kernel - _prevKernelTime, user - _prevUserTime)
+                : null;
+            _hasCpuBaseline = true;
+            _prevIdleTime = idle;
+            _prevKernelTime = kernel;
+            _prevUserTime = user;
+            return utilization;
+        }
+
+        public static double? CalculateCpuUsage(long idle, long kernel, long user)
+        {
+            long total = kernel + user;
+            if (total <= 0 || idle < 0 || kernel < idle || user < 0) return null;
+            return Math.Round(100.0 * (total - idle) / total, 1);
+        }
+
         private void OnTimerTick(object? state)
         {
             if (!_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
@@ -209,39 +249,9 @@ namespace Veloce.Hardware
                     GpuVramTotalGb = _cachedVramTotalGb
                 };
 
-                // 1. CPU Usage
-                double cpuUsage = 0;
-                if (!_useFallbackCpu && _cpuCounter != null)
-                {
-                    try
-                    {
-                        cpuUsage = Math.Round(_cpuCounter.NextValue(), 1);
-                    }
-                    catch
-                    {
-                        _useFallbackCpu = true;
-                    }
-                }
-
-                if (_useFallbackCpu)
-                {
-                    if (NativeMethods.GetSystemTimes(out long idleTime, out long kernelTime, out long userTime))
-                    {
-                        long usr = userTime - _prevUserTime;
-                        long ker = kernelTime - _prevKernelTime;
-                        long idl = idleTime - _prevIdleTime;
-                        long sys = (usr + ker);
-                        if (sys > 0)
-                        {
-                            cpuUsage = Math.Round((double)(sys - idl) * 100.0 / sys, 1);
-                        }
-                        _prevIdleTime = idleTime;
-                        _prevKernelTime = kernelTime;
-                        _prevUserTime = userTime;
-                    }
-                }
-                cpuUsage = Math.Clamp(cpuUsage, 0, 100);
-                data.CpuUsagePercent = cpuUsage;
+                var cpuUsage = ReadCpuUsage();
+                data.IsCpuSupported = cpuUsage.HasValue;
+                if (cpuUsage.HasValue) data.CpuUsagePercent = cpuUsage.Value;
 
                 // 2. RAM Usage
                 var memStatus = new NativeMethods.MEMORYSTATUSEX();
@@ -282,8 +292,11 @@ namespace Veloce.Hardware
                 // History Queues
                 lock (_cpuHistory)
                 {
-                    _cpuHistory.Add(data.CpuUsagePercent);
-                    if (_cpuHistory.Count > MaxHistoryPoints) _cpuHistory.RemoveAt(0);
+                    if (data.IsCpuSupported)
+                    {
+                        _cpuHistory.Add(data.CpuUsagePercent);
+                        if (_cpuHistory.Count > MaxHistoryPoints) _cpuHistory.RemoveAt(0);
+                    }
                     data.CpuHistory = new List<double>(_cpuHistory);
 
                     _ramHistory.Add(data.RamUsagePercent);

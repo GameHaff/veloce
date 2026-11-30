@@ -6,6 +6,15 @@ namespace Veloce.Tests;
 public sealed class GpuAggregationTests
 {
     [Fact]
+    public void NativeCpuDeltasIncludeIdleInKernelTime()
+    {
+        Assert.Equal(40, HardwareMonitorEngine.CalculateCpuUsage(60, 80, 20));
+        Assert.Equal(0, HardwareMonitorEngine.CalculateCpuUsage(100, 100, 0));
+        Assert.Null(HardwareMonitorEngine.CalculateCpuUsage(0, 0, 0));
+        Assert.Null(HardwareMonitorEngine.CalculateCpuUsage(85, 80, 20));
+    }
+
+    [Fact]
     public void SumsProcessesOnTheSameEngineAndTakesTheBusiestEnginePerAdapter()
     {
         var utilization = HardwareMonitorEngine.AggregateGpuEngines(new[]
