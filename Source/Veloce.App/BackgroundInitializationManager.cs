@@ -92,7 +92,6 @@ namespace Veloce.App
                 progress?.Report(new InitializationProgress { Stage = InitializationStage.HardwareEngine, Message = "Initializing hardware monitor" });
                 container.HardwareEngine = new HardwareMonitorEngine();
                 await container.HardwareEngine.InitializeAsync();
-                container.HardwareEngine.Start();
                 LogStage("3. Hardware Engine", true);
             }
             catch (Exception ex)
@@ -158,10 +157,6 @@ namespace Veloce.App
             {
                 container.DiscoveryEngine = new GameDiscoveryEngine();
                 container.GameDetectionEngine = new GameDetectionEngine(container.GameRepo);
-                if (!isSafeMode)
-                {
-                    container.GameDetectionEngine.Start();
-                }
                 LogStage("8. Game Detection & Discovery", true);
             }
             catch (Exception ex)

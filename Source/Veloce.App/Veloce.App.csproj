@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Veloce.App</RootNamespace>
     <AssemblyName>Veloce</AssemblyName>
     <ApplicationIcon>Assets/Veloce.ico</ApplicationIcon>
@@ -15,6 +16,8 @@
     <Description>High-performance Windows gaming system optimization utility</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
     <Resource Include="Assets/Veloce.ico" />
     <ProjectReference Include="../Veloce.Performance/Veloce.Performance.csproj" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />

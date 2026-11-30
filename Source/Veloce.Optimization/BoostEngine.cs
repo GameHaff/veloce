@@ -19,6 +19,7 @@ namespace Veloce.Optimization
 
         public IReadOnlyList<IOptimizer> Optimizers => _optimizers;
         public IReadOnlyList<ISystemAudit> SystemAudits => _systemAudits;
+        public bool SupportsProcessOnlyBoost => _optimizers.Any(optimizer => optimizer.Id == "ProcessPriority");
 
         public BoostEngine(SnapshotEngine snapshotEngine)
         {
@@ -44,7 +45,9 @@ namespace Veloce.Optimization
             _optimizers.AddRange(optimizers);
         }
 
-        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null, GameSessionRecord? session = null, GameProfile? requestedProfile = null)
+        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile,
+            Process? gameProcess = null, GameSessionRecord? session = null, GameProfile? requestedProfile = null,
+            bool processOnly = false)
         {
             var summary = new BoostSummary
             {
@@ -62,6 +65,7 @@ namespace Veloce.Optimization
             {
                 try
                 {
+                    if (processOnly) break;
                     if (audit.Id == "HAGS" && !config.EnableHagsOptimization) continue;
 
                     var auditResult = await audit.AuditAsync();
@@ -95,6 +99,7 @@ namespace Veloce.Optimization
             // 2. Execute Optimizers sequentially with config and risk filtering
             foreach (var optimizer in _optimizers)
             {
+                if (processOnly && optimizer.Id != "ProcessPriority") continue;
                 try
                 {
                     // Evaluate Config and Policy

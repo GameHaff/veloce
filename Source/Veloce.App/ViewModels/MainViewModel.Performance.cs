@@ -18,6 +18,7 @@ public partial class MainViewModel
     private FrameCapture? _latestCapture;
     private CaptureComparison? _comparison;
     private readonly List<CaptureHardwareSample> _captureHardware = [];
+    private volatile bool _telemetryVisible;
     private string? _presentMonPath;
     private string? _captureMessage;
     private string? _captureError;
@@ -28,11 +29,21 @@ public partial class MainViewModel
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Performance"));
 
     public string SessionPerformanceDisplay => _selectedSessionPerformance is { } summary
-        ? string.Format(Loc["Perf_Session"], summary.Statistics.AverageFps, summary.Statistics.Count)
+        ? string.Format(Loc[summary.Metric == FrameMetric.Submitted ? "Perf_SessionSubmitted" : "Perf_Session"],
+            summary.Statistics.AverageFps, summary.Statistics.Count)
         : string.Empty;
     public string CaptureEvidence => _latestCapture?.Statistics != null
-        ? DescribeEvidence(_latestCapture.Evidence) : string.Empty;
+        ? _latestCapture.Metric == FrameMetric.Submitted ? Loc["Perf_Submitted"] : DescribeEvidence(_latestCapture.Evidence)
+        : string.Empty;
     public string CaptureScenario { get => _captureScenario; set => SetProperty(ref _captureScenario, value); }
+
+    internal void SetTelemetryVisibility(bool visible)
+    {
+        _telemetryVisible = visible;
+        UpdateTelemetryDemand();
+    }
+
+    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(_telemetryVisible || IsCapturingFrames);
 
     private string DescribeEvidence(FrameEvidence? evidence) =>
         evidence is { GpuWorkIsCandidate: true }
@@ -152,6 +163,7 @@ public partial class MainViewModel
         using var cancellation = new CancellationTokenSource();
         _captureCancellation = cancellation;
         _captureHardware.Clear();
+        UpdateTelemetryDemand();
         OnPropertyChanged(nameof(IsCapturingFrames));
         FrameStatistics = null;
         ShowCaptureStatus("Perf_InProgress");
@@ -188,7 +200,8 @@ public partial class MainViewModel
                 OnPropertyChanged(nameof(CaptureComparisonText));
             }
             if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
-            ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" : "Perf_Complete");
+            ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" :
+                capture.Metric == FrameMetric.Submitted ? "Perf_CompleteSubmitted" : "Perf_Complete");
         }
         catch (OperationCanceledException)
         {
@@ -201,6 +214,7 @@ public partial class MainViewModel
         finally
         {
             _captureCancellation = null;
+            UpdateTelemetryDemand();
             OnPropertyChanged(nameof(IsCapturingFrames));
         }
     }

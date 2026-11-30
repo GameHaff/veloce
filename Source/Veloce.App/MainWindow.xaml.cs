@@ -27,13 +27,21 @@ namespace Veloce.App
             Height = Math.Max(MinHeight, Math.Min(Height, workArea.Height));
             StateChanged += (_, _) =>
             {
+                UpdateTelemetryVisibility();
                 var maximized = WindowState == WindowState.Maximized;
                 MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
                 System.Windows.Automation.AutomationProperties.SetName(MaximizeButton,
                     Veloce.Core.Localization.LocalizationManager.Instance[maximized ? "Ui_RestoreWindow" : "Ui_Maximize"]);
             };
+            IsVisibleChanged += (_, _) => UpdateTelemetryVisibility();
             this.SourceInitialized += MainWindow_SourceInitialized;
             
+        }
+
+        private void UpdateTelemetryVisibility()
+        {
+            if (DataContext is MainViewModel model)
+                model.SetTelemetryVisibility(IsVisible && WindowState != WindowState.Minimized);
         }
 
         private static readonly (string Page, string Key)[] SearchPages =
@@ -41,6 +49,7 @@ namespace Veloce.App
             ("Dashboard", "Nav_Dashboard"), ("Games", "Ui_GameLibrary"), ("Boost", "Ui_Automation"),
             ("Snapshots", "Nav_Snapshots"), ("Optimizer", "Nav_Optimizer"), ("Cleaner", "Nav_Cleaner"),
             ("Startup", "Nav_Startup"), ("Services", "Nav_Services"), ("Debloat", "Nav_Debloat"),
+            ("Performance", "Perf_Title"), ("ScheduledTasks", "Task_Title"),
             ("Security", "Nav_Security"), ("Logs", "Ui_Activity"), ("Settings", "Nav_Settings")
         };
 

@@ -106,10 +106,11 @@ public partial class MainViewModel
         using var target = OpenDetectedProcess(process);
         await RunOptimizationAsync(async () =>
         {
-            if (!active.Ended && Config.EnableAutoBoost && profile.AutoBoost && profile.IsEnabled &&
-                !_gameSessions.Values.Any(other => other.Snapshot?.IsActive == true) && _deferredRestores.Count == 0)
+            if (!active.Ended && target is { HasExited: false } && Config.EnableAutoBoost && profile.AutoBoost && profile.IsEnabled)
             {
-                active.Snapshot = await ApplyBoostAsync(profile, target, session);
+                var overlapping = _gameSessions.Values.Any(other => other.Snapshot?.IsActive == true) || _deferredRestores.Count != 0;
+                if (!overlapping || (Config.EnableProcessPriorityOptimization && _boostEngine?.SupportsProcessOnlyBoost == true))
+                    active.Snapshot = await ApplyBoostAsync(profile, target, session, processOnly: overlapping);
                 RefreshDashboardState();
             }
         });
@@ -145,10 +146,13 @@ public partial class MainViewModel
             if (active.Snapshot == null) snapshot.IsActive = false;
             snapshot.GameSession = session;
 
+            var restoreProcessOnly = snapshot.ChangedItems.Any() &&
+                snapshot.ChangedItems.All(item => item.Category == "ProcessPriority");
             if (snapshot.IsActive && !snapshot.IsRestored && profile.AutoRestore && !snapshot.RecoveryRequired)
                 _deferredRestores.Add(snapshot.Id);
 
-            var ready = _gameSessions.Count == 0 && Config.EnableAutoRestore && !App.IsSafeMode && _boostEngine != null;
+            var ready = (_gameSessions.Count == 0 || restoreProcessOnly) && Config.EnableAutoRestore &&
+                !App.IsSafeMode && _boostEngine != null;
             if (!ready || !_deferredRestores.Contains(snapshot.Id))
             {
                 TrackSave(snapshot, _snapshotEngine.SaveSnapshot(snapshot));
@@ -158,7 +162,8 @@ public partial class MainViewModel
             if (ready)
             {
                 var pending = ReadSnapshots().Where(item => (item.IsActive || item.Id == snapshot.Id) &&
-                    _deferredRestores.Contains(item.Id)).ToDictionary(item => item.Id);
+                    _deferredRestores.Contains(item.Id) && (_gameSessions.Count == 0 || item.Id == snapshot.Id))
+                    .ToDictionary(item => item.Id);
                 if (_deferredRestores.Contains(snapshot.Id)) pending[snapshot.Id] = snapshot;
 
                 if (pending.Count > 0)
@@ -169,10 +174,12 @@ public partial class MainViewModel
                     {
                         var result = await _boostEngine!.RestoreWithResultAsync(item);
                         TrackSave(item, result.Saved);
+                        _deferredRestores.Remove(item.Id);
                         results.Add(result);
                         if (item.Id != snapshot.Id) AddLog($"[{item.Id}] {item.GameName} · {item.ResultDisplay}");
                     }
-                    UpdateRestoreState(results);
+                    UpdateRestoreState(results, _gameSessions.Count > 0 &&
+                        ReadSnapshots().Any(item => item.IsActive && !item.RecoveryRequired));
                 }
             }
             if (_gameSessions.Count == 0) _deferredRestores.Clear();
@@ -186,10 +193,12 @@ public partial class MainViewModel
     }
 
     private async Task<SnapshotRecord?> ApplyBoostAsync(GameProfile profile, Process? process = null,
-        GameSessionRecord? session = null)
+        GameSessionRecord? session = null, bool processOnly = false)
     {
         if (_boostEngine == null || _snapshotEngine == null) return null;
-        if (ReadSnapshots().Any(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.IsMutated)))
+        if (ReadSnapshots().Any(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.IsMutated) &&
+            (!processOnly || snapshot.RecoveryRequired || (!_deferredRestores.Contains(snapshot.Id) &&
+                !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)))))
         {
             var blocked = _snapshotEngine.CreateSnapshot(profile.Name, profile.ProcessName, profile.ProfileType);
             blocked.GameSession = session;
@@ -206,10 +215,11 @@ public partial class MainViewModel
         BusyMessage = Loc["State_Boosting"];
         try
         {
-            _stateMachine.TransitionTo(OptimizationState.Idle);
+            if (_stateMachine.CurrentState != OptimizationState.BoostActive)
+                _stateMachine.TransitionTo(OptimizationState.Idle);
             _stateMachine.TransitionTo(OptimizationState.Snapshotting, profile.Name);
             _stateMachine.TransitionTo(OptimizationState.Boosting, profile.Name);
-            var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, process, session, profile);
+            var summary = await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, process, session, profile, processOnly);
             var snapshot = summary.Snapshot!;
             TrackSave(snapshot, !summary.PersistenceFailed);
             LastBoostResults.Clear();
@@ -217,7 +227,8 @@ public partial class MainViewModel
 
             var state = snapshot.RecoveryRequired ? OptimizationState.RecoveryRequired :
                 snapshot.ApplyFailed || summary.PersistenceFailed ? OptimizationState.Error :
-                snapshot.IsActive ? OptimizationState.BoostActive : OptimizationState.Idle;
+                snapshot.IsActive || ReadSnapshots().Any(item => item.IsActive && !item.RecoveryRequired)
+                    ? OptimizationState.BoostActive : OptimizationState.Idle;
             _stateMachine.TransitionTo(state, profile.Name);
             ReloadSnapshots();
             AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}");
@@ -258,7 +269,7 @@ public partial class MainViewModel
         finally { IsBusy = false; }
     });
 
-    private void UpdateRestoreState(IReadOnlyCollection<SnapshotRestoreResult> results)
+    private void UpdateRestoreState(IReadOnlyCollection<SnapshotRestoreResult> results, bool otherBoostActive = false)
     {
         if (results.Any(result => !result.SettingsRestored))
             _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
@@ -266,7 +277,7 @@ public partial class MainViewModel
             _stateMachine.TransitionTo(OptimizationState.Error);
         else
         {
-            _stateMachine.TransitionTo(OptimizationState.Idle);
+            _stateMachine.TransitionTo(otherBoostActive ? OptimizationState.BoostActive : OptimizationState.Idle);
         }
     }
 }

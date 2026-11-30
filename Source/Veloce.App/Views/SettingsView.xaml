@@ -81,6 +81,12 @@
                         </StackPanel>
                         <CheckBox IsChecked="{Binding Config.EnableNotifications}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock Margin="0,0,52,0" Text="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
+                        <CheckBox IsChecked="{Binding Config.StartMinimizedToTray}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

@@ -603,6 +603,7 @@ _serviceManager = container.ServiceManager;
                 _startupManager = container.StartupManager;
 
                 _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
+                UpdateTelemetryDemand();
                 _stateMachine.StateChanged += OnStateChanged;
 
                 if (!App.IsSafeMode && _gameDetectionEngine != null)
@@ -638,6 +639,8 @@ _serviceManager = container.ServiceManager;
                     HasUnfinishedSessions = true;
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
+                if (!App.IsSafeMode) _gameDetectionEngine?.Start();
+                RefreshDashboardState();
 
                 HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
                 UpdateStatusDisplay();
@@ -679,6 +682,7 @@ _serviceManager = container.ServiceManager;
                     _captureHardware.Add(new(new DateTimeOffset(data.Timestamp),
                         data.IsCpuSupported ? data.CpuUsagePercent : null, data.IsGpuSupported ? data.GpuUsagePercent : null,
                         data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null));
+                if (!_telemetryVisible) return;
                 DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
                 if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;
                 CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;

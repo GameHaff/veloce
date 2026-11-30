@@ -22,6 +22,8 @@ namespace Veloce.App
         }
 
         private SingleInstanceMutex? _singleInstanceMutex;
+        private System.Windows.Forms.NotifyIcon? _trayIcon;
+        private System.Drawing.Icon? _trayImage;
         public static bool IsSafeMode { get; set; } = false;
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -187,11 +189,21 @@ namespace Veloce.App
                 return;
             }
 
-            bool startMinimized = e.Args.Any(a => 
+            bool startMinimized = !IsSafeMode && (ConfigurationManager.Current.StartMinimizedToTray || e.Args.Any(a =>
                 a.Equals("-tray", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("/minimized", StringComparison.OrdinalIgnoreCase) ||
-                a.Equals("-silent", StringComparison.OrdinalIgnoreCase));
+                a.Equals("-silent", StringComparison.OrdinalIgnoreCase)));
+
+            if (!IsSafeMode)
+            {
+                try { InitializeTray(mainWindow); }
+                catch (Exception ex)
+                {
+                    LogBoot($"Could not initialize the tray: {ex.Message}");
+                    startMinimized = false;
+                }
+            }
 
             if (!startMinimized)
             {
@@ -205,6 +217,34 @@ namespace Veloce.App
 
             LogBoot("Startup complete");
             base.OnStartup(e);
+        }
+
+        private void InitializeTray(MainWindow mainWindow)
+        {
+            var stream = GetResourceStream(new Uri("Assets/Veloce.ico", UriKind.Relative)).Stream;
+            using (stream) _trayImage = new System.Drawing.Icon(stream);
+            void ShowWindow()
+            {
+                mainWindow.Show();
+                if (mainWindow.WindowState == WindowState.Minimized) mainWindow.WindowState = WindowState.Normal;
+                mainWindow.Activate();
+            }
+
+            var loc = LocalizationManager.Instance;
+            var menu = new System.Windows.Forms.ContextMenuStrip();
+            var open = menu.Items.Add(loc["Tray_Open"], null, (_, _) => ShowWindow());
+            var hide = menu.Items.Add(loc["Tray_Hide"], null, (_, _) => mainWindow.Hide());
+            var exit = menu.Items.Add(loc["Tray_Exit"], null, (_, _) => Shutdown());
+            menu.Opening += (_, _) =>
+            {
+                open.Text = loc["Tray_Open"];
+                hide.Text = loc["Tray_Hide"];
+                exit.Text = loc["Tray_Exit"];
+                hide.Enabled = mainWindow.IsVisible;
+            };
+            _trayIcon = new System.Windows.Forms.NotifyIcon { Icon = _trayImage, Text = "Veloce", ContextMenuStrip = menu };
+            _trayIcon.DoubleClick += (_, _) => ShowWindow();
+            _trayIcon.Visible = true;
         }
 
         private void SetupCrashHandlers()
@@ -295,6 +335,10 @@ namespace Veloce.App
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Veloce Application Shutting Down.", "App");
+            var menu = _trayIcon?.ContextMenuStrip;
+            _trayIcon?.Dispose();
+            menu?.Dispose();
+            _trayImage?.Dispose();
             _singleInstanceMutex?.Dispose();
             base.OnExit(e);
         }

@@ -32,28 +32,12 @@ public sealed class FrameCaptureTests
                 rawOutput: rawOutput, diagnostics: diagnostics);
             await File.WriteAllTextAsync(destination,
                 JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
-            if (capture.Statistics == null && !target.HasExited)
-            {
-                var options = new ProcessStartInfo(Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!)
-                {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                foreach (var argument in new[] { "--process_id", target.Id.ToString(), "--session_name",
-                             $"VeloceDiagnostic-{Guid.NewGuid():N}", "--v1_metrics", "--output_file", Path.ChangeExtension(destination, ".submission.csv"),
-                             "--no_track_gpu", "--no_track_display", "--no_track_input", "--timed", "8", "--terminate_after_timed" })
-                    options.ArgumentList.Add(argument);
-                using var console = Process.Start(options)!;
-                var output = console.StandardOutput.ReadToEndAsync();
-                var error = console.StandardError.ReadToEndAsync();
-                using var deadline = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
-                try { await console.WaitForExitAsync(deadline.Token); }
-                finally { if (!console.HasExited) console.Kill(); }
-                await File.WriteAllLinesAsync(Path.ChangeExtension(destination, ".submission.log"),
-                    [$"Exit={console.ExitCode}", await output, await error]);
-            }
             Assert.NotNull(capture.Statistics);
             Assert.True(capture.Frames.Length >= 20);
+            await rawOutput.FlushAsync();
+            var csv = await File.ReadAllTextAsync(Path.ChangeExtension(destination, ".csv"));
+            Assert.Contains(capture.Metric == FrameMetric.Displayed ? "MsBetweenDisplayChange" : "MsBetweenPresents",
+                csv, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -113,6 +97,21 @@ public sealed class FrameCaptureTests
         var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null);
         Assert.Empty(capture.Frames);
         Assert.Null(capture.Statistics);
+    }
+
+    [Fact]
+    public async Task SubmittedTimingsAreNotReportedAsDisplayTimings()
+    {
+        const string data = "Application,ProcessID,SwapChainAddress,Dropped,TimeInSeconds,msBetweenPresents\n" +
+                            "game.exe,42,A,0,0.02,10\n";
+        using var csv = new StringReader(data);
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null,
+            metric: FrameMetric.Submitted);
+        Assert.Equal(FrameMetric.Submitted, capture.Metric);
+        Assert.Equal(100, capture.Statistics?.AverageFps);
+        Assert.Null(capture.Evidence);
+        await Assert.ThrowsAsync<InvalidDataException>(() => PresentMonCapture.ReadAsync(new StringReader(data),
+            DateTimeOffset.UnixEpoch, 42, "Game", null));
     }
 
     [Fact]

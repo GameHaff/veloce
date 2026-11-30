@@ -14,7 +14,7 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
     {
         if (baseline.Conditions is not { } first || candidate.Conditions is not { } second ||
             baseline.Statistics is not { } before || candidate.Statistics is not { } after ||
-            first.ProfileId != second.ProfileId ||
+            first.ProfileId != second.ProfileId || baseline.Metric != candidate.Metric ||
             !string.Equals(first.ExecutablePath, second.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return null;
 
         var matched = first.ExecutableSize == second.ExecutableSize &&

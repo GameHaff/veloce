@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Veloce.Performance;
 
 public sealed record FrameSample(double TimeSeconds, double DisplayIntervalMs, double? GpuActiveMs = null);
+[JsonConverter(typeof(JsonStringEnumConverter<FrameMetric>))]
+public enum FrameMetric { Displayed, Submitted }
 public sealed record FrameStatistics(int Count, double AverageFps, double? OnePercentLow, double? PointOnePercentLow,
     double P95Ms, double P99Ms, double P999Ms, double LongFrameThresholdMs, double[] LongFrameTimes)
 {
@@ -31,7 +34,8 @@ public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string?
 {
     public CaptureConditions? Conditions { get; init; }
     public CaptureHardwareSample[] Hardware { get; init; } = [];
-    public FrameEvidence? Evidence => FrameEvidence.Analyze(Frames, Statistics);
+    public FrameMetric Metric { get; init; }
+    public FrameEvidence? Evidence => Metric == FrameMetric.Displayed ? FrameEvidence.Analyze(Frames, Statistics) : null;
 }
 
 public sealed record FrameEvidence(int PairedFrames, int LongFrames, double TypicalGpuShare, double LongFrameGpuShare)
@@ -59,6 +63,30 @@ public static class PresentMonCapture
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
         TextWriter? rawOutput = null, TextWriter? diagnostics = null)
     {
+        using var target = Process.GetProcessById(pid);
+        var started = target.StartTime;
+        var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress,
+            cancellationToken, rawOutput, diagnostics);
+        if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
+        return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, null,
+            cancellationToken, rawOutput, diagnostics);
+    }
+
+    private static bool IsRunning(int pid, DateTime started)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited && process.StartTime == started;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
+    }
+
+    private static async Task<FrameCapture> RunCaptureAsync(string executable, int pid, string game, string? sessionId,
+        FrameMetric metric, IProgress<FrameStatistics?>? progress, CancellationToken cancellationToken,
+        TextWriter? rawOutput, TextWriter? diagnostics)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var origin = Stopwatch.GetTimestamp();
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
@@ -66,6 +94,11 @@ public static class PresentMonCapture
             "--session_name", traceName, "--v1_metrics", "--qpc_time", "--output_stdout", "--no_console_stats",
             "--no_track_input", "--timed", "30", "--terminate_after_timed",
             "--terminate_on_proc_exit");
+        if (metric == FrameMetric.Submitted)
+        {
+            command.ArgumentList.Add("--no_track_gpu");
+            command.ArgumentList.Add("--no_track_display");
+        }
         if (diagnostics != null) command.ArgumentList.Add("--track_etw_status");
         using var process = Process.Start(command) ?? throw new InvalidOperationException("PresentMon did not start.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -74,7 +107,7 @@ public static class PresentMonCapture
         try
         {
             var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token,
-                rawOutput, origin);
+                rawOutput, origin, metric);
             await process.WaitForExitAsync(deadline.Token);
             var messages = (await errors).Trim();
             if (diagnostics != null) await diagnostics.WriteLineAsync(messages);
@@ -98,7 +131,7 @@ public static class PresentMonCapture
 
     public static async Task<FrameCapture> ReadAsync(TextReader input, DateTimeOffset start, int pid, string game,
         string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null, long? qpcOrigin = null)
+        TextWriter? rawOutput = null, long? qpcOrigin = null, FrameMetric metric = FrameMetric.Displayed)
     {
         var streams = new Dictionary<string, List<FrameSample>>();
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
@@ -121,7 +154,7 @@ public static class PresentMonCapture
                     timeColumn = HeaderColumn(columns, "TimeInQPC");
                     usesQpc = timeColumn >= 0;
                 }
-                intervalColumn = HeaderColumn(columns, "MsBetweenDisplayChange");
+                intervalColumn = HeaderColumn(columns, metric == FrameMetric.Displayed ? "MsBetweenDisplayChange" : "MsBetweenPresents");
                 droppedColumn = HeaderColumn(columns, "Dropped");
                 gpuColumn = HeaderColumn(columns, "msGPUActive");
                 if (chainColumn < 0 || timeColumn < 0 || intervalColumn < 0 || droppedColumn < 0)
@@ -155,11 +188,11 @@ public static class PresentMonCapture
             }
         }
 
-        if (streams.Count == 0) return new(start, game, sessionId, pid, string.Empty, [], null);
+        if (streams.Count == 0) return new FrameCapture(start, game, sessionId, pid, string.Empty, [], null) { Metric = metric };
         var selected = streams.MaxBy(entry => entry.Value.Count);
         var samples = selected.Value?.ToArray() ?? [];
-        return new(start, game, sessionId, pid, selected.Key ?? string.Empty, samples,
-            FrameStatistics.Calculate(samples));
+        return new FrameCapture(start, game, sessionId, pid, selected.Key ?? string.Empty, samples,
+            FrameStatistics.Calculate(samples)) { Metric = metric };
     }
 
     private static int HeaderColumn(string[] columns, string name) =>

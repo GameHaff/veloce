@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Veloce.Performance;
 
-public sealed record SessionPerformanceSummary(FrameStatistics Statistics, FrameEvidence? Evidence);
+public sealed record SessionPerformanceSummary(FrameStatistics Statistics, FrameEvidence? Evidence, FrameMetric Metric = FrameMetric.Displayed);
 
 public sealed class FrameCaptureStore(string directory)
 {
@@ -11,7 +11,7 @@ public sealed class FrameCaptureStore(string directory)
         if (capture.SessionId is not { } id || capture.Statistics == null) return;
         Directory.CreateDirectory(directory);
         await WriteAsync(PathFor(id, "frames"), capture);
-        await WriteAsync(PathFor(id, "summary"), new SessionPerformanceSummary(capture.Statistics, capture.Evidence));
+        await WriteAsync(PathFor(id, "summary"), new SessionPerformanceSummary(capture.Statistics, capture.Evidence, capture.Metric));
     }
 
     public SessionPerformanceSummary? ReadSummary(string id)

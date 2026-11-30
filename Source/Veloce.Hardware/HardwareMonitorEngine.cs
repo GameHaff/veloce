@@ -32,6 +32,7 @@ namespace Veloce.Hardware
         private long _gpuLastRead;
         private IReadOnlyDictionary<string, double> _gpuUsageByAdapter = new Dictionary<string, double>();
         private volatile bool _foregroundGameActive;
+        private int _intervalMs = 1000;
         public bool ForegroundGameActive
         {
             get => _foregroundGameActive;
@@ -72,18 +73,19 @@ namespace Veloce.Hardware
         {
             if (_isRunning) return;
             _isRunning = true;
+            _intervalMs = Math.Max(500, intervalMs);
 
             if (!_isInitialized)
             {
                 Task.Run(async () =>
                 {
                     await InitializeAsync();
-                    _timer.Change(0, Math.Max(500, intervalMs));
+                    if (_isRunning) _timer.Change(0, _intervalMs);
                 });
             }
             else
             {
-                _timer.Change(0, Math.Max(500, intervalMs));
+                _timer.Change(0, _intervalMs);
             }
         }
 
@@ -92,6 +94,12 @@ namespace Veloce.Hardware
             if (!_isRunning) return;
             _isRunning = false;
             _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+
+        public void SetSamplingEnabled(bool enabled)
+        {
+            if (enabled) Start(_intervalMs);
+            else Stop();
         }
 
         private void InitializeStaticInfo()
