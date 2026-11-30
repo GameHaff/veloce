@@ -4,7 +4,7 @@ param(
     [string]$Previous,
     [string]$OutputDirectory = 'WindowsPerformance',
     [int]$WarmupSeconds = 10,
-    [int]$SampleSeconds = 20,
+    [int]$SampleSeconds = 60,
     [int]$TraySampleSeconds = 120
 )
 

@@ -13,6 +13,7 @@ namespace Veloce.Hardware
     {
         private readonly Timer _timer;
         private readonly object _timerGate = new();
+        private bool _primeSampling;
 
         private PerformanceCounter? _cpuCounter;
         private GpuEngineCounters? _gpuCounters;
@@ -55,6 +56,7 @@ namespace Veloce.Hardware
                 intervalMs = Math.Max(500, intervalMs);
                 if (_isRunning == enabled && (!enabled || _intervalMs == intervalMs)) return;
                 int dueTime = _isRunning ? intervalMs : 0;
+                if (!_isRunning && enabled) _primeSampling = true;
                 _isRunning = enabled;
                 _intervalMs = intervalMs;
                 _timer.Change(enabled ? dueTime : Timeout.Infinite, enabled ? intervalMs : Timeout.Infinite);
@@ -179,6 +181,19 @@ namespace Veloce.Hardware
 
             try
             {
+                lock (_timerGate)
+                {
+                    if (!_isRunning) return;
+                    if (_primeSampling)
+                    {
+                        _primeSampling = false;
+                        _timer.Change(1000, _intervalMs);
+                        _hasCpuBaseline = false;
+                        _gpuLastRead = 0;
+                        _gpuReads = 0;
+                    }
+                }
+
                 if (!_isInitialized)
                 {
                     InitializeStaticInfo();
@@ -226,7 +241,7 @@ namespace Veloce.Hardware
                 if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
 
-                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : _gpuReads < 2 ? 3 : 10);
+                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive || _gpuReads < 2 ? 1 : 10);
                 if (_gpuCounters != null && (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval))
                 {
                     _gpuLastRead = Stopwatch.GetTimestamp();

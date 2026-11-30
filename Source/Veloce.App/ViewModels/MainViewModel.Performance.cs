@@ -88,7 +88,7 @@ public partial class MainViewModel
     {
         var interval = Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000);
         var enabled = IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard");
-        if (!IsCapturingFrames && DetectedGame == null) interval = Math.Max(interval, 3000);
+        if (!IsCapturingFrames && DetectedGame == null) interval = 10000;
         _hardwareEngine?.SetSamplingEnabled(enabled, interval);
     }
 
