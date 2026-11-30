@@ -35,3 +35,22 @@ PresentMon 2.6.0 Windows x64 공식 콘솔 실행 파일은 성능 화면에서 
 | `Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem` | Roblox Player 설치와 실행 환경이 필요하다. 일반 러너에는 해당 설치가 없다. |
 
 Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performance`를 선택할 수 있다. 비교 작업은 동일 러너에서 1.x 포터블 빌드와 현재 후보를 한 번씩 실행한다. 정상 모드의 유휴 메인 창을 10초 예열한 후 20초간 측정하며 CPU는 논리 프로세서 수로 나눈다.
+
+## Windows 포터블 검증 기록
+
+Windows x64 포터블 후보는 `b27db4d`다. 실행 파일, SHA-256, 빌드 커밋을 함께 담은 [포터블 패키지](https://github.com/GameHaff/veloce/actions/runs/46330827594/artifacts/15337379941)를 내려받을 수 있다.
+
+- SHA-256은 `3f4bc1b2feb85a31caf5ca314435580cf50a31132673894d719e31078de24068`이다.
+- 동일 실행 파일로 Windows 안전 모드 시작과 1024×720 대시보드를 확인했다. 기본 테스트 116개가 통과했고 13개가 미실행됐으며 실패는 없었다. [Windows 빌드와 검증](https://github.com/GameHaff/veloce/actions/runs/46330827594)
+- 별도 통합 실행 `f68df38`에서 임시 파일·서비스·예약 작업·프로세스 우선순위 검사 4개와 OpenTTD 강제 종료 복구가 통과했다. PresentMon 공식 ETW 기록 재생에서 표시 프레임 56개를 읽었지만, 같은 러너의 실시간 Direct3D 테스트는 프레임을 수신하지 못했다. [호스트 통합 검증](https://github.com/GameHaff/veloce/actions/runs/46330498184)
+
+Windows Server 2025, 빌드 26100, 논리 CPU 2개인 동일 러너에서 정상 모드의 유휴 메인 창을 비교했다. 각 실행을 10초 예열한 뒤 20초 동안 한 번씩 측정했다. [원본 측정값](https://github.com/GameHaff/veloce/actions/runs/46330827594)
+
+| 항목 | 1.x 포터블 | `b27db4d` |
+|---|---:|---:|
+| 메인 창 표시 | 1.604초 | 1.257초 |
+| 유휴 평균 CPU | 0.8171% | 1.9807% |
+| 평균 Working Set | 164.6 MiB | 165.1 MiB |
+| 평균 Private Bytes | 75.1 MiB | 79.1 MiB |
+
+이 측정에서 창 표시는 빨랐고, 유휴 CPU와 메모리 사용량은 늘었다. 유휴 CPU 목표 0.2%는 미달했다. 트레이 상주와 게임 실행 중 측정 오버헤드는 별도 검증이 필요하다.
