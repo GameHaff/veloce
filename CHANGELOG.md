@@ -7,6 +7,10 @@ All notable changes to **Veloce** will be documented in this file.
 - 시스템 설정 변경 전 원래 값을 저장하고, 외부 변경으로 인한 복원 충돌을 표시합니다.
 - PresentMon 표시 프레임 측정, FPS 지표, 프레임타임 그래프와 JSON 내보내기를 추가했습니다.
 - GPU 엔진 집계, 동시 게임 세션의 자동 복원, Windows 예약 작업 조회를 개선했습니다.
+- 게임별 비교 기준 저장, 동기화된 커밋 메모리 표본, 제출 프레임 측정 경로를 추가했습니다.
+- GOG, Roblox Player, Xbox·Microsoft Store 및 Ubisoft Connect의 설치 기록을 검색합니다.
+- 동시 실행 게임의 프로세스 우선순위, 배터리 정책, 트레이 시작 및 숨긴 창의 하드웨어 수집을 개선했습니다.
+- 예약 작업 실행 정보와 Windows 게임별 그래픽 설정 접근을 추가했습니다.
 
 ## [1.0.2] - 2026-08-19 (Game Discovery Engine)
 

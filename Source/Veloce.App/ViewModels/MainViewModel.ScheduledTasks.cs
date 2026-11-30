@@ -12,6 +12,7 @@ public partial class MainViewModel
     private bool _readingTasks;
     private string? _scheduledTaskError;
     private ScheduledTaskRow? _selectedTask;
+    private bool? _taskManagementElevated;
     public sealed record ScheduledTaskRow(ScheduledTaskInfo Task, string State)
     {
         public string Path => Task.Path;
@@ -24,10 +25,22 @@ public partial class MainViewModel
             if (!SetProperty(ref _selectedTask, value)) return;
             OnPropertyChanged(nameof(CanToggleTask));
             OnPropertyChanged(nameof(CanRestoreTask));
+            OnPropertyChanged(nameof(ScheduledTaskDetails));
         }
     }
-    public bool CanToggleTask => SelectedTask?.Task is { IsProtected: false, HasBackup: false };
-    public bool CanRestoreTask => SelectedTask?.Task is { IsProtected: false, HasBackup: true };
+    public bool CanToggleTask => _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: false };
+    public bool CanRestoreTask => _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: true };
+    public string ScheduledTaskDetails
+    {
+        get
+        {
+            if (SelectedTask?.Task is not { } task) return string.Empty;
+            var info = string.Format(Loc["Task_Details"], task.LastRun?.ToString("g") ?? Loc["Session_Unknown"],
+                task.NextRun?.ToString("g") ?? Loc["Session_Unknown"], task.LastResult?.ToString("X8") ?? Loc["Session_Unknown"]);
+            if (task.IsProtected) return info + Environment.NewLine + Loc["Task_Protected"];
+            return _taskManagementElevated == false ? info + Environment.NewLine + Loc["Task_AdminRequired"] : info;
+        }
+    }
     public IEnumerable<ScheduledTaskRow> ScheduledTaskRows => _scheduledTasks.Select(task => new ScheduledTaskRow(
         task, Loc[task.StateKey ?? "Session_Unknown"]));
     public string? ScheduledTaskError => _scheduledTaskError;
@@ -66,6 +79,7 @@ public partial class MainViewModel
         try
         {
             _scheduledTasks = await ScheduledTasks.ReadAsync();
+            _taskManagementElevated = ScheduledTasks.IsElevated();
             SelectedTask = null;
             OnPropertyChanged(nameof(ScheduledTaskRows));
         }

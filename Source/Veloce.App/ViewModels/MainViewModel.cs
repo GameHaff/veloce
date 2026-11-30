@@ -620,12 +620,14 @@ _serviceManager = container.ServiceManager;
                     UpdateStatusDisplay();
                     OnPropertyChanged(nameof(Loc));
                     OnPropertyChanged(nameof(FrameStatisticsDisplay));
+                    OnPropertyChanged(nameof(LiveFrameDisplay));
                     OnPropertyChanged(nameof(CaptureStatus));
                     OnPropertyChanged(nameof(CaptureComparisonText));
                     OnPropertyChanged(nameof(CaptureEvidence));
                     OnPropertyChanged(nameof(SessionPerformanceDisplay));
                     OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
                     OnPropertyChanged(nameof(ScheduledTaskRows));
+                    OnPropertyChanged(nameof(ScheduledTaskDetails));
                     RefreshDashboardSnapshots();
                 });
 

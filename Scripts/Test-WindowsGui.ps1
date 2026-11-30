@@ -28,19 +28,14 @@ function Save-DesktopScreenshot([string]$name = 'desktop.png') {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 
-function Find-NamedElement([string]$name) {
-    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
+function Find-Element([string]$id) {
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
     $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
 }
 
-function Open-Page([string]$name) {
-    $page = Find-NamedElement $name
-    if ($null -eq $page) { throw "Could not find navigation label: $name" }
-    $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
-    while ($null -ne $page -and $page.Current.ControlType -ne [Windows.Automation.ControlType]::RadioButton) {
-        $page = $walker.GetParent($page)
-    }
-    if ($null -eq $page) { throw "Could not find navigation control: $name" }
+function Open-Page([string]$id) {
+    $page = Find-Element $id
+    if ($null -eq $page) { throw "Could not find navigation control: $id" }
     $page.SetFocus()
     [Windows.Forms.SendKeys]::SendWait(' ')
     Start-Sleep -Milliseconds 350
@@ -82,10 +77,8 @@ try {
     if ($bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'The main window has empty bounds.' }
     Save-DesktopScreenshot
 
-    $performanceName = if ($names -contains '게임 성능') { '게임 성능' } else { 'Game Performance' }
-    $baselineName = if ($performanceName -eq '게임 성능') { '비교 기준으로 저장' } else { 'Save as baseline' }
-    Open-Page $performanceName
-    $baseline = Find-NamedElement $baselineName
+    Open-Page 'Navigation.Performance'
+    $baseline = Find-Element 'Performance.SaveBaseline'
     if ($null -eq $baseline -or $baseline.Current.IsOffscreen -or $baseline.Current.IsEnabled) {
         throw 'The performance page did not expose the disabled baseline button before a capture.'
     }

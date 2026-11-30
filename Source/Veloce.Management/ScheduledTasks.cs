@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,12 +10,21 @@ namespace Veloce.Management;
 public sealed record ScheduledTaskInfo(string Path, bool Enabled, string? StateKey, bool HasBackup)
 {
     public bool IsProtected => Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
+    public DateTime? LastRun { get; init; }
+    public DateTime? NextRun { get; init; }
+    public int? LastResult { get; init; }
 }
 
 public static class ScheduledTasks
 {
     private sealed record Backup(string Path, bool Enabled, string Xml);
     private static readonly object MutationLock = new();
+
+    public static bool IsElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
 
     public static Task SetEnabledAsync(string path, bool enabled) =>
         ChangeAsync(path, (task, backupPath) =>
@@ -139,7 +149,20 @@ public static class ScheduledTasks
                             _ => null
                         };
                         string path = task.Path;
-                        result.Add(new(path, (bool)task.Enabled, state, File.Exists(BackupPath(path))));
+                        var metadata = new ScheduledTaskInfo(path, (bool)task.Enabled, state, File.Exists(BackupPath(path)));
+                        try
+                        {
+                            DateTime last = task.LastRunTime;
+                            DateTime next = task.NextRunTime;
+                            metadata = metadata with
+                            {
+                                LastRun = last.Year > 1900 ? last : null,
+                                NextRun = next.Year > 1900 ? next : null,
+                                LastResult = last.Year > 1900 ? (int)task.LastTaskResult : null
+                            };
+                        }
+                        catch (COMException) { }
+                        result.Add(metadata);
                     }
                     finally { Release(task); }
                 }

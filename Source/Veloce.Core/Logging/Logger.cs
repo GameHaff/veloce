@@ -31,6 +31,8 @@ namespace Veloce.Core.Logging
         private static readonly ConcurrentQueue<LogEntry> PendingLogs = new();
         public static ObservableCollection<LogEntry> RecentLogs { get; } = new();
         private const int MaxInMemoryLogs = 500;
+        private const long MaxLogFileBytes = 8 * 1024 * 1024;
+        private static DateTime _lastRetentionDay;
 
         public static event Action<LogEntry>? LogAdded;
 
@@ -66,9 +68,29 @@ namespace Veloce.Core.Logging
             {
                 try
                 {
-                    string filePath = Path.Combine(LogDirectory, $"veloce_{DateTime.Now:yyyyMMdd}.log");
                     lock (FileLock)
                     {
+                        var day = DateTime.Today;
+                        if (_lastRetentionDay != day)
+                        {
+                            _lastRetentionDay = day;
+                            foreach (var path in Directory.EnumerateFiles(LogDirectory, "veloce_*.log"))
+                            {
+                                var name = Path.GetFileNameWithoutExtension(path);
+                                if ((name.Length == 15 || (name.Length == 24 && name.EndsWith("_previous", StringComparison.Ordinal))) &&
+                                    DateTime.TryParseExact(name.AsSpan(7, 8), "yyyyMMdd",
+                                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var created) &&
+                                    created < day.AddDays(-30))
+                                {
+                                    try { File.Delete(path); }
+                                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                                }
+                            }
+                        }
+                        var filePath = Path.Combine(LogDirectory, $"veloce_{day:yyyyMMdd}.log");
+                        var file = new FileInfo(filePath);
+                        if (file.Exists && file.Length >= MaxLogFileBytes)
+                            File.Move(filePath, Path.Combine(LogDirectory, $"veloce_{day:yyyyMMdd}_previous.log"), overwrite: true);
                         File.AppendAllText(filePath, entry.ToString() + Environment.NewLine, Encoding.UTF8);
                     }
                 }

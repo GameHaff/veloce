@@ -143,9 +143,11 @@ namespace Veloce.App.Preload
 
         private async Task ExecuteBoundedTaskAsync(string moduleName, Func<Task> taskFunc, CancellationToken token)
         {
+            bool entered = false;
             try
             {
                 await _concurrencyThrottler.WaitAsync(token);
+                entered = true;
                 if (token.IsCancellationRequested) return;
 
                 await taskFunc();
@@ -160,7 +162,7 @@ namespace Veloce.App.Preload
             }
             finally
             {
-                _concurrencyThrottler.Release();
+                if (entered) _concurrencyThrottler.Release();
                 Interlocked.Increment(ref _completedModules);
                 PreloadProgressChanged?.Invoke(moduleName, _completedModules, _totalModules);
             }

@@ -23,15 +23,13 @@ After pushing the workflow to GitHub, open **Actions → Windows build and tests
 to inspect a run. Use **Run workflow** for a manual run once the workflow is on
 the default branch. Download `windows-test-results` from the run's artifacts
 for TRX results and any test hang diagnostics. Existing opt-in test skips remain
-in effect. This workflow verifies automated tests; it does not provide an
-interactive Windows desktop or verify manual GUI flows.
+in effect. The hosted runner provides a desktop for automated GUI verification.
 
 The workflow also launches the app with `--safe-mode` before the tests. It checks
 that the visible main window responds, exposes its expected header and UI
-elements, completes startup, and records no new crash log. Download the
-`windows-gui-results` artifact for `desktop.png`, `ui-elements.txt`, `result.json`,
-and application logs. This is a startup smoke check, not a check of every button
-or system optimization. Safe mode disables automated optimization. The script
+elements, completes startup, records no new crash log, and opens the Performance
+page using the keyboard. Download `desktop.png`, `performance.png`, `ui-elements.txt`,
+`result.json`, and application logs from `windows-gui-results`. Safe mode disables automated optimization. The script
 stops the process it started after collecting evidence. A runner without an
 interactive desktop fails the GUI check explicitly. Tests still run if the GUI
 check fails after a successful build.

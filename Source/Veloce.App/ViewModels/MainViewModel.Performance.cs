@@ -104,6 +104,8 @@ public partial class MainViewModel
     }
 
     public bool IsCapturingFrames => _captureCancellation != null;
+    public string LiveFrameDisplay => _collectCaptureHardware && FrameStatistics is { } stats
+        ? string.Format(Loc["Perf_LiveFps"], stats.AverageFps) : string.Empty;
     public bool HasFrameCapture => _latestCapture?.Frames.Length > 0;
     public PointCollection FrameTimePoints
     {
@@ -131,7 +133,11 @@ public partial class MainViewModel
         get => _frameStatistics;
         private set
         {
-            if (SetProperty(ref _frameStatistics, value)) OnPropertyChanged(nameof(FrameStatisticsDisplay));
+            if (SetProperty(ref _frameStatistics, value))
+            {
+                OnPropertyChanged(nameof(FrameStatisticsDisplay));
+                OnPropertyChanged(nameof(LiveFrameDisplay));
+            }
         }
     }
 
@@ -260,6 +266,7 @@ public partial class MainViewModel
             _collectCaptureHardware = false;
             UpdateTelemetryDemand();
             OnPropertyChanged(nameof(IsCapturingFrames));
+            OnPropertyChanged(nameof(LiveFrameDisplay));
         }
     }
 

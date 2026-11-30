@@ -17,6 +17,8 @@
             <TextBlock Text="{Binding ScheduledTaskError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />
         </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding ScheduledTaskDetails}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" />
         <ListView ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}">
             <ListView.View>
                 <GridView>

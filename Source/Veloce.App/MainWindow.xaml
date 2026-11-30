@@ -54,7 +54,8 @@
                         </StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Performance}"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Performance">
+                                 Command="{Binding NavigateCommand}" CommandParameter="Performance"
+                                 AutomationProperties.AutomationId="Navigation.Performance" AutomationProperties.Name="{Binding Loc[Perf_Title], Mode=OneWay}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource LineIcon}" Text="&#xE9D9;" Width="24" Margin="0,0,8,0" />
                             <TextBlock Text="{Binding Loc[Perf_Title], Mode=OneWay}" TextTrimming="CharacterEllipsis" />

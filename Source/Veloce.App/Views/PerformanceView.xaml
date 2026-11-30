@@ -17,7 +17,8 @@
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}"
                             Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,8,8" />
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}"
-                            Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" />
+                            Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8"
+                            AutomationProperties.AutomationId="Performance.SaveBaseline" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />

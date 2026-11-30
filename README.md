@@ -13,6 +13,7 @@ Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션�
   * **EA App**: `C:\Program Files\EA Games`, `Electronic Arts` 설치 게임 자동 감지.
   * **사용자 정의 폴더**: 사용자가 지정한 게임 설치 폴더 검색.
   * **GOG**와 **Roblox Player**: 레지스트리 설치 기록 또는 Roblox 버전 디렉터리에서 등록한다. Roblox 자동 검색 프로필은 업데이트 후에도 자동 부스트·복원 선택을 유지한다.
+  * **Xbox / Microsoft Store**와 **Ubisoft Connect**: 접근 가능한 `MicrosoftGame.config` 또는 설치 정보에 실행 파일이 등록된 타이틀을 검색한다. 실행 파일을 확인할 수 없는 게임은 수동 등록할 수 있다.
 * **실행 파일 검증 (Verification)**: 실제 디스크에 존재하는 유효한 `.exe` 파일만 프로필로 등록.
 * **중복 제거 및 병합 (Deduplication)**: 동일 게임이 여러 경로/런처에서 발견되어도 정규화된 키로 단일 병합하며, 기존 사용자의 AutoBoost/우선순위 설정을 보존.
 * **뱃지 시스템**:
@@ -21,6 +22,10 @@ Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션�
   * `MISSING EXECUTABLE`: 게임 삭제/이동으로 실행 파일이 부재한 경우 경고 표시.
 
 ---
+
+## 게임 성능과 세션
+
+게임 성능 화면에서 공식 PresentMon 2.6 Windows x64 콘솔 실행 파일을 선택해 측정할 수 있습니다. 표시 프레임과 제출 프레임은 각각 다른 지표로 보고하며, 서로 다른 지표로 수집한 두 세션은 비교하지 않습니다. 게임 장면과 해상도 등 비교 조건을 메모하고 한 측정을 기준으로 저장하면 다음 측정의 FPS, 프레임타임 및 시스템 사용량 변화를 확인할 수 있습니다. [측정 방식과 Windows 검증](Docs/VELOCE_2_DEVELOPMENT.md)
 
 ## 🛡️ 3. 핵심 개발 철학 (Safety & Reversibility First)
 

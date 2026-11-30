@@ -39,6 +39,15 @@
                             <TextBlock Text="{Binding DashboardFlow.Title}" FontSize="23" FontWeight="Bold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding DashboardFlow.NextStep}" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,5,0,0" TextWrapping="Wrap" FontSize="12" />
+                            <TextBlock Text="{Binding LiveFrameDisplay}" Foreground="{DynamicResource AccentBlueBrush}" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers><DataTrigger Binding="{Binding LiveFrameDisplay}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <UniformGrid Columns="3" Margin="0,12,0,0">
                                     <Border Margin="0,0,5,0" Padding="7,6" CornerRadius="{StaticResource ControlRadius}">
                                         <Border.Style>
