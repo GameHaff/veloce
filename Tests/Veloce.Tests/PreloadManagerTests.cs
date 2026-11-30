@@ -12,7 +12,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task DebloatCache_PopulatesCorrectly()
         {
-            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync(null, true);
+            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync();
             var preload = new BackgroundPreloadManager();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -26,7 +26,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task ServiceCache_PopulatesCorrectly()
         {
-            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync(null, true);
+            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync();
             var preload = new BackgroundPreloadManager();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -39,7 +39,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task StartupCache_PopulatesCorrectly()
         {
-            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync(null, true);
+            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync();
             var preload = new BackgroundPreloadManager();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -52,7 +52,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task SecurityCache_PopulatesCorrectly()
         {
-            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync(null, true);
+            var container = await BackgroundInitializationManager.InitializeSubsystemsAsync();
             var preload = new BackgroundPreloadManager();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));

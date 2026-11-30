@@ -268,7 +268,7 @@ namespace Veloce.Hardware
                     double totalGb = Math.Round((double)memStatus.ullTotalPhys / (1024 * 1024 * 1024), 1);
                     double availGb = Math.Round((double)memStatus.ullAvailPhys / (1024 * 1024 * 1024), 1);
                     double usedGb = Math.Round(totalGb - availGb, 1);
-                    double usagePercent = Math.Round((usedGb / totalGb) * 100.0, 1);
+                    double usagePercent = memStatus.dwMemoryLoad;
 
                     data.RamTotalGb = totalGb;
                     data.RamAvailGb = availGb;
@@ -277,6 +277,15 @@ namespace Veloce.Hardware
                     data.RamPageFileTotalGb = Math.Round((double)memStatus.ullTotalPageFile / (1024 * 1024 * 1024), 1);
                     data.RamPageFileAvailGb = Math.Round((double)memStatus.ullAvailPageFile / (1024 * 1024 * 1024), 1);
                 }
+
+                if (ForegroundGameActive && NativeMethods.GetPerformanceInfo(out var memory,
+                    (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.PerformanceInformation>()))
+                {
+                    data.CommitUsedGb = (double)memory.CommitTotal * memory.PageSize / (1024d * 1024 * 1024);
+                    data.CommitLimitGb = (double)memory.CommitLimit * memory.PageSize / (1024d * 1024 * 1024);
+                }
+                if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
+                    data.OnBattery = power.AcLineStatus == 0;
 
                 var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : 5);
                 if (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval)

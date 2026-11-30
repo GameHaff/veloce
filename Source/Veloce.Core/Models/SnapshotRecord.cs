@@ -33,7 +33,7 @@ namespace Veloce.Core.Models
         public string? RestoreError { get; set; }
 
         public bool MatchesAppliedValue(string current) =>
-            string.Equals(current, TargetValue, StringComparison.OrdinalIgnoreCase);
+            string.Equals(current, AfterActualValue ?? TargetValue, StringComparison.OrdinalIgnoreCase);
 
         public void RecordObservedValue(string value, bool success)
         {

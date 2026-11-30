@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Logging;
+using Veloce.Core.Configuration;
 using Veloce.Core.Models;
 using Veloce.Native;
 
@@ -59,6 +60,14 @@ namespace Veloce.Optimization.Optimizers
                                 _ => NativeMethods.NORMAL_PRIORITY_CLASS
                             }
                         };
+
+                        if (targetPriorityClass != NativeMethods.NORMAL_PRIORITY_CLASS &&
+                            ConfigurationManager.Current.KeepNormalPriorityOnBattery &&
+                            NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus == 0)
+                        {
+                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel,
+                                Status = OptimizerStatus.Skipped, Message = LocalizationManager.Instance["Opt_PriorityBatterySkip"] });
+                        }
 
                         string beforeStr = PriorityToString(beforePriorityClass);
                         string targetStr = PriorityToString(targetPriorityClass);

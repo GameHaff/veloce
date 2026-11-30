@@ -179,7 +179,8 @@ public partial class MainViewModel
                         if (item.Id != snapshot.Id) AddLog($"[{item.Id}] {item.GameName} · {item.ResultDisplay}");
                     }
                     UpdateRestoreState(results, _gameSessions.Count > 0 &&
-                        ReadSnapshots().Any(item => item.IsActive && !item.RecoveryRequired));
+                        ReadSnapshots().Any(item => item.IsActive && !item.RecoveryRequired &&
+                            (_deferredRestores.Contains(item.Id) || _gameSessions.Values.Any(game => game.Snapshot?.Id == item.Id))));
                 }
             }
             if (_gameSessions.Count == 0) _deferredRestores.Clear();

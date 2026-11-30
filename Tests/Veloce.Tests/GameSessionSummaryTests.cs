@@ -136,6 +136,18 @@ public class GameSessionSummaryTests
     }
 
     [Fact]
+    public void VerifiedFailedApplyKeepsTheObservedValueAsTheRollbackBaseline()
+    {
+        var item = new SnapshotItem { BeforeValue = "A", TargetValue = "B" };
+        Assert.True(item.MatchesAppliedValue("B"));
+        item.RecordObservedValue("C", success: false);
+        Assert.True(item.NeedsRestore);
+        Assert.True(item.MatchesAppliedValue("C"));
+        Assert.False(item.MatchesAppliedValue("B"));
+        Assert.False(item.MatchesAppliedValue("D"));
+    }
+
+    [Fact]
     public async Task SharedSettingsRestoreOnlyAfterTheLastGameExits()
     {
         Task test = Task.CompletedTask;

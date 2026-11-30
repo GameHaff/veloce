@@ -4,7 +4,7 @@ public sealed record CaptureConditions(string ProfileId, string ExecutablePath, 
     DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false);
 
 public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
-    double? RamUsedGb, double? RamTotalGb);
+    double? RamUsedGb, double? RamTotalGb, double? CommitUsedGb = null, double? CommitLimitGb = null, bool? OnBattery = null);
 
 public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOptimization, double AverageFpsDelta,
     double? OnePercentLowDelta, double? PointOnePercentLowDelta, double P95DeltaMs, double P99DeltaMs,
@@ -34,12 +34,14 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
     private static bool HasSampleDuration(FrameCapture capture) =>
         capture.Frames.Length > 1 && capture.Frames[^1].TimeSeconds - capture.Frames[0].TimeSeconds >= 20;
 
-    private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector)
+    private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) =>
+        SamplesInWindow(capture).Select(selector).Average();
+
+    internal static IEnumerable<CaptureHardwareSample> SamplesInWindow(FrameCapture capture)
     {
-        if (capture.Frames.Length == 0) return null;
+        if (capture.Frames.Length == 0) return [];
         var start = capture.StartedAt.AddSeconds(capture.Frames[0].TimeSeconds);
         var end = capture.StartedAt.AddSeconds(capture.Frames[^1].TimeSeconds);
-        var values = capture.Hardware.Where(sample => sample.Time >= start && sample.Time <= end).Select(selector);
-        return values.Average();
+        return capture.Hardware.Where(sample => sample.Time >= start && sample.Time <= end);
     }
 }

@@ -118,6 +118,12 @@
                         </StackPanel>
                         <CheckBox IsChecked="{Binding Config.EnableProcessPriorityOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
+                    <Grid Margin="0,0,0,12">
+                        <TextBlock Margin="0,0,52,0" Text="{Binding Loc[Settings_PriorityBattery], Mode=OneWay}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <CheckBox IsChecked="{Binding Config.KeepNormalPriorityOnBattery}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Loc[Settings_PriorityBattery], Mode=OneWay}" />
+                    </Grid>
 
                     <Grid>
                         <StackPanel Margin="0,0,52,0">

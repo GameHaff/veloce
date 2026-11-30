@@ -23,6 +23,9 @@ namespace Veloce.Hardware
         public double RamUsagePercent { get; set; }
         public double RamPageFileTotalGb { get; set; }
         public double RamPageFileAvailGb { get; set; }
+        public double? CommitUsedGb { get; set; }
+        public double? CommitLimitGb { get; set; }
+        public bool? OnBattery { get; set; }
         public List<double> RamHistory { get; set; } = new();
 
         // GPU

@@ -269,6 +269,7 @@ namespace Veloce.App.ViewModels
                 if (SetProperty(ref _currentView, value)) 
                 {
                     if (value != "Snapshots") SetSessionDetails(null);
+                    if (value == "Performance") _ = LoadGraphicsAdaptersAsync();
                     OnPropertyChanged(nameof(CurrentViewTitle)); 
                 } 
             } 
@@ -590,7 +591,7 @@ public ICommand SwitchLanguageCommand { get; }
         {
             try
             {
-                var container = await BackgroundInitializationManager.InitializeSubsystemsAsync(null, App.IsSafeMode);
+                var container = await BackgroundInitializationManager.InitializeSubsystemsAsync();
                 _hardwareEngine = container.HardwareEngine;
                 _gameRepo = container.GameRepo;
                 _gameDetectionEngine = container.GameDetectionEngine;
@@ -623,6 +624,7 @@ _serviceManager = container.ServiceManager;
                     OnPropertyChanged(nameof(CaptureComparisonText));
                     OnPropertyChanged(nameof(CaptureEvidence));
                     OnPropertyChanged(nameof(SessionPerformanceDisplay));
+                    OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
                     OnPropertyChanged(nameof(ScheduledTaskRows));
                     RefreshDashboardSnapshots();
                 });
@@ -678,10 +680,11 @@ _serviceManager = container.ServiceManager;
         {
             RunOnUI(() =>
             {
-                if (IsCapturingFrames)
+                if (_collectCaptureHardware)
                     _captureHardware.Add(new(new DateTimeOffset(data.Timestamp),
                         data.IsCpuSupported ? data.CpuUsagePercent : null, data.IsGpuSupported ? data.GpuUsagePercent : null,
-                        data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null));
+                        data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null,
+                        data.CommitUsedGb, data.CommitLimitGb, data.OnBattery));
                 if (!_telemetryVisible) return;
                 DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
                 if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;

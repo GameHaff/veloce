@@ -6,6 +6,7 @@ namespace Veloce.Native;
 
 public sealed record DxgiAdapterInfo(string Name, ulong DedicatedVideoMemoryBytes, bool IsSoftware)
 {
+    public uint VendorId { get; init; }
     public static IReadOnlyList<DxgiAdapterInfo> Enumerate()
     {
         var id = typeof(IFactory1).GUID;
@@ -22,7 +23,7 @@ public sealed record DxgiAdapterInfo(string Name, ulong DedicatedVideoMemoryByte
                 {
                     Marshal.ThrowExceptionForHR(adapter.GetDesc1(out var description));
                     adapters.Add(new(description.Description.TrimEnd('\0'), description.DedicatedVideoMemory,
-                        (description.Flags & 2) != 0));
+                        (description.Flags & 2) != 0) { VendorId = description.VendorId });
                 }
                 finally { Marshal.ReleaseComObject(adapter); }
             }

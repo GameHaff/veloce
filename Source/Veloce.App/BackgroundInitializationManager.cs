@@ -57,8 +57,7 @@ namespace Veloce.App
     public static class BackgroundInitializationManager
     {
         public static async Task<SubsystemContainer> InitializeSubsystemsAsync(
-            IProgress<InitializationProgress>? progress = null, 
-            bool isSafeMode = false)
+            IProgress<InitializationProgress>? progress = null)
         {
             var container = new SubsystemContainer();
 

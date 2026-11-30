@@ -35,7 +35,9 @@ public sealed class FrameCaptureTests
             Assert.NotNull(capture.Statistics);
             Assert.True(capture.Frames.Length >= 20);
             await rawOutput.FlushAsync();
-            var csv = await File.ReadAllTextAsync(Path.ChangeExtension(destination, ".csv"));
+            using var rawReader = new StreamReader(new FileStream(Path.ChangeExtension(destination, ".csv"),
+                FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            var csv = await rawReader.ReadToEndAsync();
             Assert.Contains(capture.Metric == FrameMetric.Displayed ? "MsBetweenDisplayChange" : "MsBetweenPresents",
                 csv, StringComparison.OrdinalIgnoreCase);
         }

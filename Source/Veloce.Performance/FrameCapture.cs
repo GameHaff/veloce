@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Serialization;
+using System.ComponentModel;
 
 namespace Veloce.Performance;
 
@@ -36,6 +37,30 @@ public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string?
     public CaptureHardwareSample[] Hardware { get; init; } = [];
     public FrameMetric Metric { get; init; }
     public FrameEvidence? Evidence => Metric == FrameMetric.Displayed ? FrameEvidence.Analyze(Frames, Statistics) : null;
+    public CommitPressureEvidence? CommitPressure => CommitPressureEvidence.Analyze(this);
+}
+
+public sealed record CommitPressureEvidence(int LongFrameWindows, int HighCommitWindows, int TypicalWindows, int TypicalHighCommitWindows)
+{
+    public static CommitPressureEvidence? Analyze(FrameCapture capture)
+    {
+        if (capture.Statistics == null) return null;
+        // Use independent 1-second windows. Several long frames in one burst count once.
+        var buckets = capture.Statistics.LongFrameTimes.Select(value => (long)Math.Floor(value)).ToHashSet();
+        int longCount = 0, longHigh = 0, typicalCount = 0, typicalHigh = 0;
+        foreach (var group in CaptureComparison.SamplesInWindow(capture)
+            .Where(sample => sample.CommitLimitGb is > 0 && sample.CommitUsedGb is >= 0)
+            .GroupBy(sample => (long)Math.Floor((sample.Time - capture.StartedAt).TotalSeconds)))
+        {
+            var sample = group.First();
+            bool high = sample.CommitUsedGb!.Value / sample.CommitLimitGb!.Value >= 0.90;
+            if (buckets.Contains(group.Key)) { longCount++; if (high) longHigh++; }
+            else { typicalCount++; if (high) typicalHigh++; }
+        }
+        if (longCount < 3 || typicalCount < 3 || (double)longHigh / longCount < 0.75 ||
+            (double)longHigh / longCount - (double)typicalHigh / typicalCount < 0.5) return null;
+        return new(longCount, longHigh, typicalCount, typicalHigh);
+    }
 }
 
 public sealed record FrameEvidence(int PairedFrames, int LongFrames, double TypicalGpuShare, double LongFrameGpuShare)
@@ -79,7 +104,7 @@ public static class PresentMonCapture
             using var process = Process.GetProcessById(pid);
             return !process.HasExited && process.StartTime == started;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { return false; }
     }
 
     private static async Task<FrameCapture> RunCaptureAsync(string executable, int pid, string game, string? sessionId,

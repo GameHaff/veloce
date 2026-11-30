@@ -40,6 +40,30 @@ namespace Veloce.Native
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PerformanceInformation
+        {
+            public uint Size;
+            public nuint CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable;
+            public nuint SystemCache, KernelTotal, KernelPaged, KernelNonPaged, PageSize;
+            public uint HandleCount, ProcessCount, ThreadCount;
+        }
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetPerformanceInfo(out PerformanceInformation info, uint size);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct SystemPowerStatus
+        {
+            public byte AcLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+            public uint BatteryLifeTime, BatteryFullLifeTime;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
 

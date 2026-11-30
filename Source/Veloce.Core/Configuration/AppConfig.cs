@@ -22,6 +22,7 @@ namespace Veloce.Core.Configuration
         public bool EnableTimerResolutionOptimization { get; set; } = false;
         public bool EnableGameModeOptimization { get; set; } = true;
         public bool EnableProcessPriorityOptimization { get; set; } = true;
+        public bool KeepNormalPriorityOnBattery { get; set; } = false;
         public bool EnableWorkingSetOptimization { get; set; } = false;
         public bool EnableRegistryOptimization { get; set; } = true;
         public bool CleanTempOnBoost { get; set; } = false;

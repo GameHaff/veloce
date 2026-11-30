@@ -221,8 +221,9 @@ namespace Veloce.App
 
         private void InitializeTray(MainWindow mainWindow)
         {
-            var stream = GetResourceStream(new Uri("Assets/Veloce.ico", UriKind.Relative)).Stream;
-            using (stream) _trayImage = new System.Drawing.Icon(stream);
+            using (var stream = GetResourceStream(new Uri("Assets/Veloce.ico", UriKind.Relative)).Stream)
+            using (var icon = new System.Drawing.Icon(stream))
+                _trayImage = (System.Drawing.Icon)icon.Clone();
             void ShowWindow()
             {
                 mainWindow.Show();

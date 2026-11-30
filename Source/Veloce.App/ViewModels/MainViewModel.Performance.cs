@@ -18,6 +18,7 @@ public partial class MainViewModel
     private FrameCapture? _latestCapture;
     private CaptureComparison? _comparison;
     private readonly List<CaptureHardwareSample> _captureHardware = [];
+    private bool _collectCaptureHardware;
     private volatile bool _telemetryVisible;
     private string? _presentMonPath;
     private string? _captureMessage;
@@ -25,6 +26,8 @@ public partial class MainViewModel
     private string _captureScenario = string.Empty;
     private FrameStatistics? _frameStatistics;
     private SessionPerformanceSummary? _selectedSessionPerformance;
+    private IReadOnlyList<Veloce.Native.DxgiAdapterInfo> _graphicsAdapters = [];
+    private bool _graphicsLoaded;
     private readonly FrameCaptureStore _frameCaptureStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Performance"));
 
@@ -32,10 +35,48 @@ public partial class MainViewModel
         ? string.Format(Loc[summary.Metric == FrameMetric.Submitted ? "Perf_SessionSubmitted" : "Perf_Session"],
             summary.Statistics.AverageFps, summary.Statistics.Count)
         : string.Empty;
-    public string CaptureEvidence => _latestCapture?.Statistics != null
-        ? _latestCapture.Metric == FrameMetric.Submitted ? Loc["Perf_Submitted"] : DescribeEvidence(_latestCapture.Evidence)
-        : string.Empty;
+    public string CaptureEvidence
+    {
+        get
+        {
+            if (_latestCapture?.Statistics == null) return string.Empty;
+            var result = _latestCapture.Metric == FrameMetric.Submitted ? Loc["Perf_Submitted"] : DescribeEvidence(_latestCapture.Evidence);
+            if (_latestCapture.CommitPressure is { } memory)
+                result += Environment.NewLine + string.Format(Loc["Perf_CommitPressure"], memory.HighCommitWindows,
+                    memory.LongFrameWindows, memory.TypicalHighCommitWindows, memory.TypicalWindows);
+            return result;
+        }
+    }
     public string CaptureScenario { get => _captureScenario; set => SetProperty(ref _captureScenario, value); }
+
+    public string GraphicsAdaptersDisplay => _graphicsAdapters.Count == 0 ? Loc["Graphics_NoAdapter"] :
+        string.Join(Environment.NewLine, _graphicsAdapters.Select(adapter => string.Format(Loc["Graphics_Adapter"],
+            adapter.VendorId switch { 0x10DE => "NVIDIA", 0x1002 => "AMD", 0x8086 => "Intel", _ => Loc["Session_Unknown"] },
+            adapter.Name, adapter.DedicatedVideoMemoryBytes == 0 ? Loc["Session_Unknown"] :
+                (adapter.DedicatedVideoMemoryBytes / (1024d * 1024 * 1024)).ToString("F1") + " GB")));
+
+    private async Task LoadGraphicsAdaptersAsync()
+    {
+        if (_graphicsLoaded) return;
+        _graphicsLoaded = true;
+        try
+        {
+            _graphicsAdapters = await Task.Run(() => Veloce.Native.DxgiAdapterInfo.Enumerate()
+                .Where(adapter => !adapter.IsSoftware).ToArray());
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            AddLog(ex.Message);
+        }
+        OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
+    }
+
+    public RelayCommand OpenWindowsGraphicsCommand => new(_ =>
+    {
+        try { using var settings = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }); }
+        catch (InvalidOperationException ex) { AddLog(ex.Message); }
+        catch (System.ComponentModel.Win32Exception ex) { AddLog(ex.Message); }
+    });
 
     internal void SetTelemetryVisibility(bool visible)
     {
@@ -163,6 +204,7 @@ public partial class MainViewModel
         using var cancellation = new CancellationTokenSource();
         _captureCancellation = cancellation;
         _captureHardware.Clear();
+        _collectCaptureHardware = true;
         UpdateTelemetryDemand();
         OnPropertyChanged(nameof(IsCapturingFrames));
         FrameStatistics = null;
@@ -180,6 +222,7 @@ public partial class MainViewModel
                 CaptureScenario.Trim(), ReadAppliedOptimization());
             var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
                 new Progress<FrameStatistics?>(statistics => { if (IsCapturingFrames) FrameStatistics = statistics; }), cancellation.Token);
+            _collectCaptureHardware = false;
             var capture = captured with
             {
                 Conditions = conditions with { ChangedDuringCapture = !conditions.OptimizationValues.SequenceEqual(
@@ -214,6 +257,7 @@ public partial class MainViewModel
         finally
         {
             _captureCancellation = null;
+            _collectCaptureHardware = false;
             UpdateTelemetryDemand();
             OnPropertyChanged(nameof(IsCapturingFrames));
         }
