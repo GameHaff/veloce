@@ -133,10 +133,10 @@ public static class PresentMonCapture
         try
         {
             var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token,
-                rawOutput, origin, metric);
-            await process.WaitForExitAsync(deadline.Token);
-            var messages = (await errors).Trim();
-            if (diagnostics != null) await diagnostics.WriteLineAsync(messages);
+                rawOutput, origin, metric).ConfigureAwait(false);
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            var messages = (await errors.ConfigureAwait(false)).Trim();
+            if (diagnostics != null) await diagnostics.WriteLineAsync(messages).ConfigureAwait(false);
             if (process.ExitCode != 0)
                 throw new InvalidOperationException(messages.Length > 0
                     ? messages : $"PresentMon exited with code {process.ExitCode}.");
@@ -148,7 +148,7 @@ public static class PresentMonCapture
             {
                 using var terminator = Process.Start(CreateCommand(executable, "--session_name", traceName, "--terminate_existing_session"));
                 using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                try { await process.WaitForExitAsync(stopDeadline.Token); }
+                try { await process.WaitForExitAsync(stopDeadline.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); }
                 if (terminator is { HasExited: false }) terminator.Kill();
             }
@@ -165,9 +165,9 @@ public static class PresentMonCapture
         int maximumIndex = -1;
         int gpuColumn = -1;
         bool usesQpc = false;
-        while (await input.ReadLineAsync(cancellationToken) is { } line)
+        while (await input.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
-            if (rawOutput != null) await rawOutput.WriteLineAsync(line);
+            if (rawOutput != null) await rawOutput.WriteLineAsync(line).ConfigureAwait(false);
             var columns = line.TrimStart('﻿').Split(',');
             if (pidColumn < 0)
             {

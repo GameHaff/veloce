@@ -13,10 +13,6 @@ namespace Veloce.Hardware
     public class HardwareMonitorEngine : IDisposable
     {
         private readonly Timer _timer;
-        private readonly List<double> _cpuHistory = new();
-        private readonly List<double> _ramHistory = new();
-        private readonly List<double> _gpuHistory = new();
-        private const int MaxHistoryPoints = 15;
 
         private PerformanceCounter? _cpuCounter;
         private PerformanceCounterCategory? _gpuCategory;
@@ -49,13 +45,6 @@ namespace Veloce.Hardware
 
         public HardwareMonitorEngine()
         {
-            for (int i = 0; i < MaxHistoryPoints; i++)
-            {
-                _cpuHistory.Add(0);
-                _ramHistory.Add(0);
-                _gpuHistory.Add(0);
-            }
-
             _timer = new Timer(OnTimerTick, null, Timeout.Infinite, Timeout.Infinite);
         }
 
@@ -305,25 +294,6 @@ namespace Veloce.Hardware
                 data.IsGpuSupported = data.GpuUsageByAdapter.Count > 0;
                 if (data.IsGpuSupported)
                     data.GpuUsagePercent = Math.Round(data.GpuUsageByAdapter.Values.Max(), 1);
-
-                // History Queues
-                lock (_cpuHistory)
-                {
-                    if (data.IsCpuSupported)
-                    {
-                        _cpuHistory.Add(data.CpuUsagePercent);
-                        if (_cpuHistory.Count > MaxHistoryPoints) _cpuHistory.RemoveAt(0);
-                    }
-                    data.CpuHistory = new List<double>(_cpuHistory);
-
-                    _ramHistory.Add(data.RamUsagePercent);
-                    if (_ramHistory.Count > MaxHistoryPoints) _ramHistory.RemoveAt(0);
-                    data.RamHistory = new List<double>(_ramHistory);
-
-                    _gpuHistory.Add(data.GpuUsagePercent);
-                    if (_gpuHistory.Count > MaxHistoryPoints) _gpuHistory.RemoveAt(0);
-                    data.GpuHistory = new List<double>(_gpuHistory);
-                }
 
                 LatestData = data;
                 TelemetryUpdated?.Invoke(data);
