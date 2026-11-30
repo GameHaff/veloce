@@ -10,16 +10,22 @@ namespace Veloce.GameDetection
 {
     public class GameProfileRepository
     {
-        private static readonly string StorageDir = Path.Combine(
+        private static readonly string DefaultStorageDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce");
-        private static readonly string StoragePath = Path.Combine(StorageDir, "games.json");
-        private static readonly string LegacyStoragePath = Path.Combine(StorageDir, "game_profiles.json");
+        private readonly string _storageDirectory;
+        private readonly string _storagePath;
+        private readonly string _legacyStoragePath;
 
         private readonly List<GameProfile> _profiles = new();
         private readonly object _lock = new();
 
-        public GameProfileRepository()
+        public GameProfileRepository() : this(DefaultStorageDir) { }
+
+        internal GameProfileRepository(string directory)
         {
+            _storageDirectory = directory;
+            _storagePath = Path.Combine(directory, "games.json");
+            _legacyStoragePath = Path.Combine(directory, "game_profiles.json");
             LoadProfiles();
         }
 
@@ -84,7 +90,7 @@ namespace Veloce.GameDetection
             lock (_lock)
             {
                 _profiles.Clear();
-                string activePath = File.Exists(StoragePath) ? StoragePath : (File.Exists(LegacyStoragePath) ? LegacyStoragePath : StoragePath);
+                string activePath = File.Exists(_storagePath) ? _storagePath : (File.Exists(_legacyStoragePath) ? _legacyStoragePath : _storagePath);
 
                 if (File.Exists(activePath))
                 {
@@ -102,7 +108,7 @@ namespace Veloce.GameDetection
                         Logger.Error($"Corrupt games repository detected: {ex.Message}. Backing up and resetting.", "GameDetection");
                         try
                         {
-                            string backup = Path.Combine(StorageDir, $"games.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
+                            string backup = Path.Combine(_storageDirectory, $"games.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
                             File.Move(activePath, backup, true);
                             Logger.Info($"Backed up corrupt games file to: {backup}", "GameDetection");
                         }
@@ -166,14 +172,14 @@ namespace Veloce.GameDetection
         {
             try
             {
-                if (!Directory.Exists(StorageDir))
+                if (!Directory.Exists(_storageDirectory))
                 {
-                    Directory.CreateDirectory(StorageDir);
+                    Directory.CreateDirectory(_storageDirectory);
                 }
 
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(_profiles, options);
-                File.WriteAllText(StoragePath, json);
+                File.WriteAllText(_storagePath, json);
                 Logger.Info($"Saved {_profiles.Count} game profiles to disk", "GameDetection");
             }
             catch (Exception ex)

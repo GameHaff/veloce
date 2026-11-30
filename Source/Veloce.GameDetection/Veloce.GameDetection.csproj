@@ -9,4 +9,7 @@
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Veloce.Tests" />
+  </ItemGroup>
 </Project>

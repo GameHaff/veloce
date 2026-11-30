@@ -6,7 +6,7 @@
 |---|---|---|
 | P0 | 전원 계획, 레지스트리, 코어 파킹, 프로세스 우선순위, 타이머 변경을 사전 기록한다. 사용자 설정을 모든 프로필에서 존중하며 외부 변경은 자동으로 덮어쓰지 않는다. | 전원 강제 차단과 모든 API 실패 지점에 대한 실환경 검증이 남아 있다. |
 | P1 | PresentMon CLI로 표시 프레임을 수집하고 FPS, Low, 백분위수, 긴 프레임 시점, 프레임타임 그래프 및 JSON 내보내기를 제공한다. GPU 사용률을 물리 엔진과 어댑터별로 계산한다. | GPU 작업 시간과 표시 간격으로 긴 프레임의 원인 후보를 제시하고, 캡처를 세션별로 보관한다. DXGI에서 전용 VRAM을 읽는다. 전체 센서 통합과 조건을 통제한 최적화 전후 비교가 남아 있다. |
-| P2 | Win32 프로세스 스냅샷으로 알려진 게임만 연다. 동시 세션을 추적하며 자동 복원은 마지막 게임이 종료될 때 실행한다. | 공유 설정을 여러 정책으로 조합하는 기능, 동적 정책, 새 플랫폼 스캐너가 남아 있다. |
+| P2 | Win32 프로세스 스냅샷으로 알려진 게임만 연다. 동시 세션을 추적하며 자동 복원은 마지막 게임이 종료될 때 실행한다. GOG 레지스트리 설치 기록과 Roblox Player를 검색하고, Roblox 버전 변경 후에도 프로필 설정을 보존한다. | 공유 설정을 여러 정책으로 조합하는 기능, 동적 정책, 새 플랫폼 스캐너가 남아 있다. |
 | P3 | 예약 작업을 조회하고, Microsoft 경로를 보호하며, 변경 전 정의를 저장한 뒤 사용 상태를 바꾼다. 정의가 바뀌었으면 복원을 중단한다. | 제조사별 GPU 설정과 추가 시스템 관리 기능이 남아 있다. |
 | P4 | 하드웨어 콜백 겹침을 방지한다. GPU 카운터를 게임 실행 시 1초, 유휴 상태에서 5초 간격으로 읽으며 Windows 프로세스 측정 스크립트를 제공한다. | 장시간, 트레이, 실제 게임 중 오버헤드와 GC 측정이 남아 있다. |
 | P5 | 기존 메뉴, 스타일, 한국어·영어에 성능, 예약 작업과 복구 오류 표시를 연결한다. | 여러 테마와 해상도의 수동 상호작용 검증이 남아 있다. |
@@ -31,7 +31,7 @@ PresentMon 2.6.0 Windows x64 공식 콘솔 실행 파일은 성능 화면에서 
 | `BoostCommand_ExecutesBackendOptimization_CreatesSnapshotAndVerifiesActiveState`, `PowerPlan_ApplyAndRestore_VerifiesActualSystemState` | 사용 중인 시스템 전원 계획과 부스트 설정을 변경한다. 격리된 OpenTTD 복구 시나리오에서 보호된 설정을 실제 변경·복원한다. |
 | `ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass` | 기존 테스트는 테스트 호스트 자체의 우선순위를 변경했다. 별도 프로세스에서 프로필 우선순위, 외부 변경 충돌, 원복을 검사하도록 변경했다. |
 | `RestoreCenter_RestoresAllSnapshotItemsAndUpdatesAuditState`, `CrashRecovery_DetectsUnfinishedSessionAndRestoresBaseline`, `GameDetectionAndBoostLifecycle_ExecutesDeterministicStateTransitions` | 구형 테스트가 실제 Windows 부스트와 설정을 변경한다. Windows 복구 시나리오는 게임 감지, 최적화, 강제 종료, 복구 경고 및 두 설정 원복을 확인한다. |
-| `GameProfileCommand_AddsDeletesAndPersistsProfiles`, `SettingsCommand_SavesAndLoadsConfigurationAccurately` | 기본 사용자 프로필 및 설정 경로를 수정한다. 저장 위치 분리 또는 독립 사용자 구성이 필요하다. |
+| `GameProfileCommand_AddsDeletesAndPersistsProfiles`, `SettingsCommand_SavesAndLoadsConfigurationAccurately` | 기존에는 기본 사용자 프로필 및 설정 경로를 수정했다. 임시 디렉터리에 격리하고 파일을 새로 읽어 검증한다. |
 | `Roblox_FullLiveLifecycle_ExecutesAccuratelyOnRealSystem` | Roblox Player 설치와 실행 환경이 필요하다. 일반 러너에는 해당 설치가 없다. |
 
 Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performance`를 선택할 수 있다. 비교 작업은 동일 러너에서 1.x 포터블 빌드와 현재 후보를 한 번씩 실행한다. 정상 모드의 유휴 메인 창을 10초 예열한 후 20초간 측정하며 CPU는 논리 프로세서 수로 나눈다.

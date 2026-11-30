@@ -45,60 +45,60 @@ namespace Veloce.Tests
             Assert.True(totalBytes >= 0);
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Fact]
         public void GameProfileCommand_AddsDeletesAndPersistsProfiles()
         {
-            var repo = new GameProfileRepository();
-            string testId = Guid.NewGuid().ToString("N");
-            var profile = new GameProfile
+            WithTestDirectory(directory =>
             {
-                Id = testId,
-                Name = "IntegrationTestProfile",
-                ProcessName = "integration_test",
-                AutoBoost = true,
-                AutoRestore = true,
-                Priority = ProcessPriorityLevel.High,
-                ProfileType = PerformanceProfileType.Gaming
-            };
+                var repo = new GameProfileRepository(directory);
+                var profile = new GameProfile { Name = "IntegrationTestProfile", ProcessName = "integration_test" };
+                repo.AddOrUpdateProfile(profile);
 
-            repo.AddOrUpdateProfile(profile);
-            var retrieved = repo.FindByProcessName("integration_test");
-            Assert.NotNull(retrieved);
-            Assert.Equal("IntegrationTestProfile", retrieved.Name);
-            Assert.True(retrieved.AutoBoost);
+                var reloaded = new GameProfileRepository(directory);
+                var retrieved = reloaded.FindByProcessName(profile.ProcessName);
+                Assert.NotNull(retrieved);
+                Assert.Equal(profile.Id, retrieved.Id);
+                Assert.True(retrieved.AutoBoost);
+                retrieved.AutoBoost = false;
+                reloaded.AddOrUpdateProfile(retrieved);
 
-            // Toggle AutoBoost
-            retrieved.AutoBoost = false;
-            repo.AddOrUpdateProfile(retrieved);
-            var updated = repo.FindByProcessName("integration_test");
-            Assert.NotNull(updated);
-            Assert.False(updated.AutoBoost);
-
-            // Delete
-            repo.DeleteProfile(testId);
-            var deleted = repo.FindByProcessName("integration_test");
-            Assert.Null(deleted);
+                var updated = new GameProfileRepository(directory);
+                Assert.False(updated.FindByProcessName(profile.ProcessName)!.AutoBoost);
+                updated.DeleteProfile(profile.Id);
+                Assert.Null(new GameProfileRepository(directory).FindByProcessName(profile.ProcessName));
+            });
         }
 
-        [Fact(Skip = "Opt-in Real System Mutation Test")]
+        [Fact]
         public void SettingsCommand_SavesAndLoadsConfigurationAccurately()
         {
-            var config = ConfigurationManager.Current;
-            string originalLang = config.Language;
+            WithTestDirectory(directory =>
+            {
+                var path = Path.Combine(directory, "config.json");
+                ConfigurationManager.WriteFile(path, new AppConfig
+                {
+                    Language = "en-US",
+                    EnableAutoBoost = true,
+                    EnableAutoRestore = false,
+                    EnableCoreParkingOptimization = true
+                });
 
-            config.Language = "en-US";
-            config.EnableAutoBoost = true;
-            config.EnableAutoRestore = true;
-            ConfigurationManager.Save(config);
+                var reloaded = ConfigurationManager.ReadFile(path);
+                Assert.NotNull(reloaded);
+                Assert.Equal("en-US", reloaded.Language);
+                Assert.True(reloaded.EnableAutoBoost);
+                Assert.False(reloaded.EnableAutoRestore);
+                Assert.True(reloaded.EnableCoreParkingOptimization);
+                Assert.Single(Directory.EnumerateFiles(directory));
+            });
+        }
 
-            var reloaded = ConfigurationManager.Load();
-            Assert.Equal("en-US", reloaded.Language);
-            Assert.True(reloaded.EnableAutoBoost);
-            Assert.True(reloaded.EnableAutoRestore);
-
-            // Restore baseline
-            config.Language = originalLang;
-            ConfigurationManager.Save(config);
+        private static void WithTestDirectory(Action<string> test)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),
+                "veloce-config-" + Guid.NewGuid().ToString("N")));
+            try { test(directory.FullName); }
+            finally { directory.Delete(recursive: true); }
         }
     }
 }

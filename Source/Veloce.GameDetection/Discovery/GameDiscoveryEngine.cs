@@ -29,7 +29,9 @@ namespace Veloce.GameDetection.Discovery
                 new RiotGamesScanner(),
                 new NexonScanner(),
                 new BlizzardScanner(),
-                new EAScanner()
+                new EAScanner(),
+                new GogScanner(),
+                new RobloxScanner()
             };
         }
 
@@ -100,22 +102,31 @@ namespace Veloce.GameDetection.Discovery
             foreach (var game in discovered)
             {
                 string key = NormalizeGameKey(game.ExecutablePath, game.ProcessName);
-                if (existingMap.TryGetValue(key, out var existingProfile))
+                existingMap.TryGetValue(key, out var existingProfile);
+                if (existingProfile == null && game.Launcher == "Roblox")
                 {
-                    // Update launcher and timestamp, but keep user configuration
-                    existingProfile.Launcher = game.Launcher;
-                    existingProfile.DiscoverySource = "AutoDiscovered";
-                    existingProfile.LastDiscoveredAt = DateTime.Now;
-                    if (string.IsNullOrEmpty(existingProfile.ExecutablePath) && !string.IsNullOrEmpty(game.ExecutablePath))
+                    existingProfile = existing.FirstOrDefault(profile =>
+                        profile.Launcher == "Roblox" && profile.DiscoverySource == "AutoDiscovered" &&
+                        profile.ProcessName == game.ProcessName);
+                    if (existingProfile != null)
                     {
                         existingProfile.ExecutablePath = game.ExecutablePath;
+                        existingProfile.InstallationDirectory = game.InstallationDirectory;
                     }
-                    repository.AddOrUpdateProfile(existingProfile);
                 }
-                else
+
+                if (existingProfile == null)
                 {
                     repository.AddOrUpdateProfile(game);
+                    continue;
                 }
+
+                existingProfile.Launcher = game.Launcher;
+                existingProfile.DiscoverySource = "AutoDiscovered";
+                existingProfile.LastDiscoveredAt = DateTime.Now;
+                if (string.IsNullOrEmpty(existingProfile.ExecutablePath))
+                    existingProfile.ExecutablePath = game.ExecutablePath;
+                repository.AddOrUpdateProfile(existingProfile);
             }
         }
 

@@ -12,6 +12,7 @@ Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션�
   * **Blizzard Battle.net**: Overwatch 2, Diablo IV, World of Warcraft, StarCraft II, Hearthstone 감지.
   * **EA App**: `C:\Program Files\EA Games`, `Electronic Arts` 설치 게임 자동 감지.
   * **사용자 정의 폴더**: 사용자가 지정한 게임 설치 폴더 검색.
+  * **GOG**와 **Roblox Player**: 레지스트리 설치 기록 또는 Roblox 버전 디렉터리에서 등록한다. Roblox 자동 검색 프로필은 업데이트 후에도 자동 부스트·복원 선택을 유지한다.
 * **실행 파일 검증 (Verification)**: 실제 디스크에 존재하는 유효한 `.exe` 파일만 프로필로 등록.
 * **중복 제거 및 병합 (Deduplication)**: 동일 게임이 여러 경로/런처에서 발견되어도 정규화된 키로 단일 병합하며, 기존 사용자의 AutoBoost/우선순위 설정을 보존.
 * **뱃지 시스템**:

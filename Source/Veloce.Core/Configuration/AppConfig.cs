@@ -45,8 +45,7 @@ namespace Veloce.Core.Configuration
             {
                 if (File.Exists(ConfigPath))
                 {
-                    string json = File.ReadAllText(ConfigPath);
-                    var config = JsonSerializer.Deserialize<AppConfig>(json);
+                    var config = ReadFile(ConfigPath);
                     if (config != null)
                     {
                         _current = config;
@@ -80,21 +79,35 @@ namespace Veloce.Core.Configuration
         {
             try
             {
-                string dir = Path.GetDirectoryName(ConfigPath)!;
-                if (!Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-
-                var options = new JsonSerializerOptions { WriteIndented = true };
-                string json = JsonSerializer.Serialize(config, options);
-                File.WriteAllText(ConfigPath, json);
+                WriteFile(ConfigPath, config);
                 _current = config;
                 Logger.Info("Configuration saved successfully", "Configuration");
             }
             catch (Exception ex)
             {
                 Logger.Error($"Failed to save configuration: {ex.Message}", "Configuration");
+            }
+        }
+
+        internal static AppConfig? ReadFile(string path) =>
+            JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path));
+
+        internal static void WriteFile(string path, AppConfig config)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(output, config, new JsonSerializerOptions { WriteIndented = true });
+                    output.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
             }
         }
     }
