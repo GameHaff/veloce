@@ -44,6 +44,12 @@ Windows x64 포터블 실행 파일의 소스는 `ae00eb1`이다. Windows에서 
 
 동일 Windows Server 2025 러너에서 유휴창 표시 시간은 1.787초에서 1.364초, 평균 CPU는 1.5891%에서 1.8674%, Working Set은 161.8 MiB에서 173.7 MiB를 기록했다. 후보를 트레이에서 120.88초 측정한 평균은 CPU 0.1616%, Working Set 102.7 MiB, Private Bytes 31.7 MiB였다. 이 한 번의 측정에서 트레이 CPU는 목표 범위였고 메모리는 100 MiB 목표를 넘었다. [원본 측정값](https://github.com/GameHaff/veloce/actions/runs/46369137866/artifacts/15354131398)
 
+동일 소스를 다른 Windows 러너에서 반복 측정했을 때, 유휴창 표시는 1.283초에서 1.180초, CPU는 1.2845%에서 1.8683%, Working Set은 160.3 MiB에서 175.1 MiB였다. 트레이에서 120.48초 평균 CPU는 0.2464%, Working Set은 101.7 MiB였다. 두 번의 트레이 측정에서 CPU는 0.2% 목표의 위아래로 변동했고 Working Set은 두 번 모두 목표를 넘었다. [반복 측정값](https://github.com/GameHaff/veloce/actions/runs/46368601448/artifacts/15354445867)
+
+Windows 호스트에서 PresentMon이 실시간 Direct3D 제출 프레임 1,846개를 수집했다. 같은 러너는 실시간 표시 시점을 제공하지 않았다. 표시 지표 경로는 공식 ETW 파일을 재생해 56개 프레임으로 확인했다. OpenTTD 강제 종료 후 재실행에서 복구 경고가 표시됐으며 전원 계획과 Game Mode의 원복을 시스템에서 확인했다. 일회용 서비스와 그에 의존하는 서비스, 예약 작업, 임시 파일, 프로세스 우선순위에 대한 검사도 통과했다. [프레임 데이터](https://github.com/GameHaff/veloce/actions/runs/46368601448/artifacts/15354081518) · [복구 증거](https://github.com/GameHaff/veloce/actions/runs/46368601448/artifacts/15353857409) · [시스템 관리 테스트](https://github.com/GameHaff/veloce/actions/runs/46368601448/artifacts/15353284006)
+
+호스트 통합 실행의 모든 작업이 통과했다. 검색 검증은 서명을 확인해 설치한 Steam·Epic 클라이언트, OpenTTD 실행 파일, 테스트 매니페스트를 사용했다. 익명 SteamCMD 설치 시도에서는 게임 설치를 확인하지 못했다. Xbox와 Ubisoft의 새 검색 경로는 Windows에서 모의 설치 기록으로 검증했다. [검색 검증 기록](https://github.com/GameHaff/veloce/actions/runs/46368601448/artifacts/15353883184)
+
 ### 이전 검증 기록
 
 Windows x64 포터블 후보는 `b27db4d`다. 실행 파일, SHA-256, 빌드 커밋을 함께 담은 [포터블 패키지](https://github.com/GameHaff/veloce/actions/runs/46330827594/artifacts/15337379941)를 내려받을 수 있다.
