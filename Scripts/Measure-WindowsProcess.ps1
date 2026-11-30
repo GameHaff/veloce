@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Baseline,
     [Parameter(Mandatory)][string]$Candidate,
+    [string]$Previous,
     [string]$OutputDirectory = 'WindowsPerformance',
     [int]$WarmupSeconds = 10,
     [int]$SampleSeconds = 20,
@@ -73,9 +74,11 @@ function Measure-App([string]$path, [bool]$tray, [int]$seconds) {
     OS = $machine.Caption
     Build = $machine.BuildNumber
     LogicalProcessors = $processors
-    Scenario = 'Open idle main window at default settings, no game, one run each'
+    Scenario = 'Open idle main window or tray at default settings, no game, one run per case'
     WarmupSeconds = $WarmupSeconds
     Baseline = Measure-App $Baseline $false $SampleSeconds
+    Previous = if ($Previous) { Measure-App $Previous $false $SampleSeconds }
     Candidate = Measure-App $Candidate $false $SampleSeconds
+    PreviousTray = if ($Previous) { Measure-App $Previous $true $TraySampleSeconds }
     CandidateTray = Measure-App $Candidate $true $TraySampleSeconds
 } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $outputPath.FullName 'idle-comparison.json') -Encoding utf8

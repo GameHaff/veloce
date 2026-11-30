@@ -16,11 +16,21 @@
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <vm:NavigationSelectionConverter x:Key="NavigationSelection" />
+        <DataTemplate x:Key="DashboardPage"><views:DashboardView /></DataTemplate>
+        <DataTemplate x:Key="PerformancePage"><views:PerformanceView /></DataTemplate>
+        <DataTemplate x:Key="ScheduledTasksPage"><views:ScheduledTasksView /></DataTemplate>
+        <DataTemplate x:Key="BoostPage"><views:BoostView /></DataTemplate>
+        <DataTemplate x:Key="GamesPage"><views:GamesView /></DataTemplate>
+        <DataTemplate x:Key="OptimizerPage"><views:OptimizerView /></DataTemplate>
+        <DataTemplate x:Key="CleanerPage"><views:CleanerView /></DataTemplate>
+        <DataTemplate x:Key="DebloatPage"><views:DebloatView /></DataTemplate>
+        <DataTemplate x:Key="ServicesPage"><views:ServicesView /></DataTemplate>
+        <DataTemplate x:Key="SecurityPage"><views:SecurityView /></DataTemplate>
+        <DataTemplate x:Key="StartupPage"><views:StartupView /></DataTemplate>
+        <DataTemplate x:Key="SnapshotsPage"><views:SnapshotsView /></DataTemplate>
+        <DataTemplate x:Key="LogsPage"><views:LogsView /></DataTemplate>
+        <DataTemplate x:Key="SettingsPage"><views:SettingsView /></DataTemplate>
     </Window.Resources>
-
-    <Window.DataContext>
-        <vm:MainViewModel />
-    </Window.DataContext>
 
     <Grid>
         <Grid.ColumnDefinitions>
@@ -245,48 +255,54 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- MAIN VIEWS -->
-                <Grid Grid.Column="0">
-                    <!-- VIEW 1: Dashboard -->
-                    <views:DashboardView Visibility="{Binding CurrentView, ConverterParameter=Dashboard, Converter={StaticResource StringToVis}}" />
-
-                    <views:PerformanceView Visibility="{Binding CurrentView, ConverterParameter=Performance, Converter={StaticResource StringToVis}}" />
-
-                    <views:ScheduledTasksView Visibility="{Binding CurrentView, ConverterParameter=ScheduledTasks, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 2: Boost -->
-                    <views:BoostView Visibility="{Binding CurrentView, ConverterParameter=Boost, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 3: Games -->
-                    <views:GamesView Visibility="{Binding CurrentView, ConverterParameter=Games, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 4: Optimizer -->
-                    <views:OptimizerView Visibility="{Binding CurrentView, ConverterParameter=Optimizer, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 5: Cleaner -->
-                    <views:CleanerView Visibility="{Binding CurrentView, ConverterParameter=Cleaner, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 6: Debloat -->
-                    <views:DebloatView Visibility="{Binding CurrentView, ConverterParameter=Debloat, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 7: Services -->
-                    <views:ServicesView Visibility="{Binding CurrentView, ConverterParameter=Services, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 8: Security -->
-                    <views:SecurityView Visibility="{Binding CurrentView, ConverterParameter=Security, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 9: Startup -->
-                    <views:StartupView Visibility="{Binding CurrentView, ConverterParameter=Startup, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 10: Snapshots -->
-                    <views:SnapshotsView Visibility="{Binding CurrentView, ConverterParameter=Snapshots, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 11: Logs -->
-                    <views:LogsView Visibility="{Binding CurrentView, ConverterParameter=Logs, Converter={StaticResource StringToVis}}" />
-
-                    <!-- VIEW 12: Settings -->
-                    <views:SettingsView Visibility="{Binding CurrentView, ConverterParameter=Settings, Converter={StaticResource StringToVis}}" />
-                </Grid>
+                <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="ContentTemplate" Value="{StaticResource DashboardPage}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Performance">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource PerformancePage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="ScheduledTasks">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ScheduledTasksPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Boost">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource BoostPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Games">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource GamesPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Optimizer">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource OptimizerPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Cleaner">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource CleanerPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Debloat">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource DebloatPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Services">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ServicesPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Security">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource SecurityPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Startup">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource StartupPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Snapshots">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource SnapshotsPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Logs">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource LogsPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Settings">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource SettingsPage}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
 
                 <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"
                         Style="{StaticResource SurfaceCard}" Margin="10" Panel.ZIndex="2"

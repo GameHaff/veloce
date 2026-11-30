@@ -6,7 +6,6 @@
     <RootNamespace>Veloce.Hardware</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="8.0.0" />
     <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="8.0.0" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />

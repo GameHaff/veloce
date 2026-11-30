@@ -56,7 +56,7 @@ namespace Veloce.App
 
     public static class BackgroundInitializationManager
     {
-        public static async Task<SubsystemContainer> InitializeSubsystemsAsync(
+        public static Task<SubsystemContainer> InitializeSubsystemsAsync(
             IProgress<InitializationProgress>? progress = null)
         {
             var container = new SubsystemContainer();
@@ -90,7 +90,6 @@ namespace Veloce.App
             {
                 progress?.Report(new InitializationProgress { Stage = InitializationStage.HardwareEngine, Message = "Initializing hardware monitor" });
                 container.HardwareEngine = new HardwareMonitorEngine();
-                await container.HardwareEngine.InitializeAsync();
                 LogStage("3. Hardware Engine", true);
             }
             catch (Exception ex)
@@ -197,7 +196,7 @@ namespace Veloce.App
 
             progress?.Report(new InitializationProgress { Stage = InitializationStage.Completed, Message = "Subsystems ready" });
             LogStage("=== All Subsystems Initialized ===", true);
-            return container;
+            return Task.FromResult(container);
         }
 
         private static void LogStage(string stage, bool success)

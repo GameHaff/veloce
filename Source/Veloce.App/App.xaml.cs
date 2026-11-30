@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
@@ -173,31 +174,17 @@ namespace Veloce.App
                 LogBoot($"Single instance check warning: {ex.Message}");
             }
 
-            // 7. Create and Show MainWindow (UI First Paint)
-            LogBoot("MainWindow initialization");
-            MainWindow mainWindow;
-            try
-            {
-                mainWindow = new MainWindow();
-                MainWindow = mainWindow;
-            }
-            catch (Exception ex)
-            {
-                LogCrash("CRITICAL: MainWindow creation failed", ex);
-                MessageBox.Show($"Veloce failed to initialize main user interface:\n\n{ex.Message}\n\nCheck logs at %LOCALAPPDATA%\\Veloce\\Logs", "Veloce Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown(1);
-                return;
-            }
-
             bool startMinimized = !IsSafeMode && (ConfigurationManager.Current.StartMinimizedToTray || e.Args.Any(a =>
                 a.Equals("-tray", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("/minimized", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("-silent", StringComparison.OrdinalIgnoreCase)));
 
+            var model = new MainViewModel();
+
             if (!IsSafeMode)
             {
-                try { InitializeTray(mainWindow); }
+                try { InitializeTray(model); }
                 catch (Exception ex)
                 {
                     LogBoot($"Could not initialize the tray: {ex.Message}");
@@ -207,8 +194,7 @@ namespace Veloce.App
 
             if (!startMinimized)
             {
-                LogBoot("MainWindow shown");
-                mainWindow.Show();
+                if (!ShowMainWindow(model)) return;
             }
             else
             {
@@ -219,32 +205,48 @@ namespace Veloce.App
             base.OnStartup(e);
         }
 
-        private void InitializeTray(MainWindow mainWindow)
+        private bool ShowMainWindow(MainViewModel model)
+        {
+            try
+            {
+                var window = MainWindow ??= new MainWindow(model);
+                if (!window.IsVisible)
+                {
+                    window.Show();
+                    LogBoot("MainWindow shown");
+                }
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                window.Activate();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogCrash("CRITICAL: MainWindow creation failed", ex);
+                MessageBox.Show($"Veloce failed to initialize main user interface:\n\n{ex.Message}\n\nCheck logs at %LOCALAPPDATA%\\Veloce\\Logs", "Veloce Startup Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return false;
+            }
+        }
+
+        private void InitializeTray(MainViewModel model)
         {
             using (var stream = GetResourceStream(new Uri("Assets/Veloce.ico", UriKind.Relative)).Stream)
             using (var icon = new System.Drawing.Icon(stream))
                 _trayImage = (System.Drawing.Icon)icon.Clone();
-            void ShowWindow()
-            {
-                mainWindow.Show();
-                if (mainWindow.WindowState == WindowState.Minimized) mainWindow.WindowState = WindowState.Normal;
-                mainWindow.Activate();
-            }
-
             var loc = LocalizationManager.Instance;
             var menu = new System.Windows.Forms.ContextMenuStrip();
-            var open = menu.Items.Add(loc["Tray_Open"], null, (_, _) => ShowWindow());
-            var hide = menu.Items.Add(loc["Tray_Hide"], null, (_, _) => mainWindow.Hide());
+            var open = menu.Items.Add(loc["Tray_Open"], null, (_, _) => ShowMainWindow(model));
+            var hide = menu.Items.Add(loc["Tray_Hide"], null, (_, _) => MainWindow?.Hide());
             var exit = menu.Items.Add(loc["Tray_Exit"], null, (_, _) => Shutdown());
             menu.Opening += (_, _) =>
             {
                 open.Text = loc["Tray_Open"];
                 hide.Text = loc["Tray_Hide"];
                 exit.Text = loc["Tray_Exit"];
-                hide.Enabled = mainWindow.IsVisible;
+                hide.Enabled = MainWindow?.IsVisible == true;
             };
             _trayIcon = new System.Windows.Forms.NotifyIcon { Icon = _trayImage, Text = "Veloce", ContextMenuStrip = menu };
-            _trayIcon.DoubleClick += (_, _) => ShowWindow();
+            _trayIcon.DoubleClick += (_, _) => ShowMainWindow(model);
             _trayIcon.Visible = true;
         }
 

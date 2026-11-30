@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       compare_performance:
-        description: Compare idle performance with the verified .NET 8 portable build
+        description: Compare idle performance with the verified 1.x and previous 2.0 builds
         type: boolean
         default: false
       host_integration:
@@ -153,9 +153,16 @@ jobs:
         with:
           name: veloce-portable-win-x64
           path: Candidate
+      - name: Download the previous verified 2.0 executable
+        uses: actions/download-artifact@v4
+        with:
+          name: veloce-portable-win-x64
+          github-token: ${{ github.token }}
+          run-id: 46369137866
+          path: Previous
       - name: Compare normal startup and idle utilization
         shell: pwsh
-        run: ./Scripts/Measure-WindowsProcess.ps1 -Baseline Baseline/Veloce.exe -Candidate Candidate/Veloce.exe
+        run: ./Scripts/Measure-WindowsProcess.ps1 -Baseline Baseline/Veloce.exe -Previous Previous/Veloce.exe -Candidate Candidate/Veloce.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-idle-performance

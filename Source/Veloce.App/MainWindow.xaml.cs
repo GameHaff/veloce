@@ -19,9 +19,12 @@ namespace Veloce.App
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
-        public MainWindow()
+        public MainWindow() : this(new MainViewModel()) { }
+
+        internal MainWindow(MainViewModel model)
         {
             InitializeComponent();
+            DataContext = model;
             var workArea = SystemParameters.WorkArea;
             Width = Math.Max(MinWidth, Math.Min(Width, workArea.Width));
             Height = Math.Max(MinHeight, Math.Min(Height, workArea.Height));

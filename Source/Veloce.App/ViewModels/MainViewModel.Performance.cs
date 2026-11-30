@@ -84,7 +84,13 @@ public partial class MainViewModel
         UpdateTelemetryDemand();
     }
 
-    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(_telemetryVisible || IsCapturingFrames);
+    private void UpdateTelemetryDemand()
+    {
+        var interval = Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000);
+        var enabled = IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard");
+        if (!IsCapturingFrames && DetectedGame == null) interval = Math.Max(interval, 3000);
+        _hardwareEngine?.SetSamplingEnabled(enabled, interval);
+    }
 
     private string DescribeEvidence(FrameEvidence? evidence) =>
         evidence is { GpuWorkIsCandidate: true }

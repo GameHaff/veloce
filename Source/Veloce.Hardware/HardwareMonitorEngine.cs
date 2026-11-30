@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.Threading;
-using System.Threading.Tasks;
+using Microsoft.Win32;
 using Veloce.Core.Logging;
 using Veloce.Native;
 
@@ -13,6 +12,7 @@ namespace Veloce.Hardware
     public class HardwareMonitorEngine : IDisposable
     {
         private readonly Timer _timer;
+        private readonly object _timerGate = new();
 
         private PerformanceCounter? _cpuCounter;
         private PerformanceCounterCategory? _gpuCategory;
@@ -48,60 +48,26 @@ namespace Veloce.Hardware
             _timer = new Timer(OnTimerTick, null, Timeout.Infinite, Timeout.Infinite);
         }
 
-        public async Task InitializeAsync()
+        public void SetSamplingEnabled(bool enabled, int intervalMs = 1000)
         {
-            await Task.Run(() =>
+            lock (_timerGate)
             {
-                InitializeStaticInfo();
-                InitializeCounters();
-                _isInitialized = true;
-            });
-        }
-
-        public void Start(int intervalMs = 1000)
-        {
-            if (_isRunning) return;
-            _isRunning = true;
-            _intervalMs = Math.Max(500, intervalMs);
-
-            if (!_isInitialized)
-            {
-                Task.Run(async () =>
-                {
-                    await InitializeAsync();
-                    if (_isRunning) _timer.Change(0, _intervalMs);
-                });
+                intervalMs = Math.Max(500, intervalMs);
+                if (_isRunning == enabled && (!enabled || _intervalMs == intervalMs)) return;
+                int dueTime = _isRunning ? intervalMs : 0;
+                _isRunning = enabled;
+                _intervalMs = intervalMs;
+                _timer.Change(enabled ? dueTime : Timeout.Infinite, enabled ? intervalMs : Timeout.Infinite);
             }
-            else
-            {
-                _timer.Change(0, _intervalMs);
-            }
-        }
-
-        public void Stop()
-        {
-            if (!_isRunning) return;
-            _isRunning = false;
-            _timer.Change(Timeout.Infinite, Timeout.Infinite);
-        }
-
-        public void SetSamplingEnabled(bool enabled)
-        {
-            if (enabled) Start(_intervalMs);
-            else Stop();
         }
 
         private void InitializeStaticInfo()
         {
             try
             {
-                using var searcher = new ManagementObjectSearcher("SELECT Name, CurrentClockSpeed FROM Win32_Processor");
-                foreach (var obj in searcher.Get())
-                {
-                    _cachedCpuName = obj["Name"]?.ToString()?.Trim() ?? "Processor";
-                    if (obj["CurrentClockSpeed"] is uint mhz) _reportedCpuSpeedGhz = mhz / 1000d;
-                    break;
-                }
+                using var processor = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+                _cachedCpuName = (processor?.GetValue("ProcessorNameString") as string)?.Trim() ?? "Processor";
+                if (processor?.GetValue("~MHz") is int mhz && mhz > 0) _reportedCpuSpeedGhz = mhz / 1000d;
             }
             catch
             {
@@ -236,6 +202,13 @@ namespace Veloce.Hardware
 
             try
             {
+                if (!_isInitialized)
+                {
+                    InitializeStaticInfo();
+                    InitializeCounters();
+                    _isInitialized = true;
+                }
+
                 var data = new HardwareTelemetryData
                 {
                     Timestamp = DateTime.Now,
@@ -276,7 +249,7 @@ namespace Veloce.Hardware
                 if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
 
-                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : 5);
+                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : _previousGpuSamples.Count == 0 ? 6 : 10);
                 if (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval)
                 {
                     _gpuLastRead = Stopwatch.GetTimestamp();
@@ -310,7 +283,7 @@ namespace Veloce.Hardware
 
         public void Dispose()
         {
-            Stop();
+            SetSamplingEnabled(false);
             _timer?.Dispose();
             _cpuCounter?.Dispose();
         }

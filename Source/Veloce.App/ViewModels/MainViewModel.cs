@@ -1,5 +1,4 @@
 using Veloce.Core.Metadata;
-using Veloce.App.Preload;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -150,7 +149,6 @@ namespace Veloce.App.ViewModels
         private readonly object _snapshotsLock = new();
         private readonly object _logsLock = new();
         private readonly object _optimizersLock = new();
-        private readonly object _debloatLock = new();
         private readonly object _servicesLock = new();
         private readonly object _securityLock = new();
         private readonly object _startupLock = new();
@@ -269,7 +267,8 @@ namespace Veloce.App.ViewModels
                 if (SetProperty(ref _currentView, value)) 
                 {
                     if (value != "Snapshots") SetSessionDetails(null);
-                    if (value == "Performance") _ = LoadGraphicsAdaptersAsync();
+                    UpdateTelemetryDemand();
+                    _ = LoadPageDataAsync(value);
                     OnPropertyChanged(nameof(CurrentViewTitle)); 
                 } 
             } 
@@ -347,7 +346,10 @@ namespace Veloce.App.ViewModels
         private void RefreshDashboardState()
         {
             if (_hardwareEngine != null)
+            {
                 _hardwareEngine.ForegroundGameActive = DetectedGame != null;
+                RunOnUI(UpdateTelemetryDemand);
+            }
             OnPropertyChanged(nameof(IsGameDetectionEnabled));
             OnPropertyChanged(nameof(IsAutoBoostEnabled));
             OnPropertyChanged(nameof(DetectedGame));
@@ -407,15 +409,13 @@ namespace Veloce.App.ViewModels
 
         public AppConfig Config => ConfigurationManager.Current;
 
-        public BackgroundPreloadManager Preload => BackgroundPreloadManager.Instance;
-
         public string DebloatLastUpdated { get => DebloatVM.DebloatLastUpdated; set => DebloatVM.DebloatLastUpdated = value; }
-        public string ServicesLastUpdated => Preload.ServiceCache.LastUpdatedDisplay;
-        public string StartupLastUpdated => Preload.StartupCache.LastUpdatedDisplay;
-        public string SecurityLastUpdated => Preload.SecurityCache.LastUpdatedDisplay;
+        private readonly HashSet<string> _loadedPages = new(StringComparer.Ordinal);
+        private bool _pageDataReady;
+        public string ServicesLastUpdated { get; private set; } = "--:--:--";
+        public string StartupLastUpdated { get; private set; } = "--:--:--";
+        public string SecurityLastUpdated { get; private set; } = "--:--:--";
         public string CleanerLastUpdated { get => CleanerVM.CleanerLastUpdated; set => CleanerVM.CleanerLastUpdated = value; }
-        public string SnapshotsLastUpdated => Preload.SnapshotCache.LastUpdatedDisplay;
-        public string LogsLastUpdated => Preload.LogCache.LastUpdatedDisplay;
 
 
         // Navigation & General Commands
@@ -604,7 +604,7 @@ _serviceManager = container.ServiceManager;
                 _startupManager = container.StartupManager;
 
                 _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
-                UpdateTelemetryDemand();
+                RunOnUI(UpdateTelemetryDemand);
                 _stateMachine.StateChanged += OnStateChanged;
 
                 if (!App.IsSafeMode && _gameDetectionEngine != null)
@@ -650,26 +650,10 @@ _serviceManager = container.ServiceManager;
                 UpdateStatusDisplay();
                 await QueryActivePowerPlanAsync();
 
-                // Wire and trigger background preload of all read-only subsystems
-                Preload.PreloadProgressChanged += (mod, current, total) => RunOnUI(() =>
+                RunOnUI(() =>
                 {
-                    OnPreloadModuleCompleted(mod);
-                });
-
-                Preload.PreloadCompleted += () => RunOnUI(() =>
-                {
-                    OnPropertyChanged(nameof(DebloatLastUpdated));
-                    OnPropertyChanged(nameof(ServicesLastUpdated));
-                    OnPropertyChanged(nameof(StartupLastUpdated));
-                    OnPropertyChanged(nameof(SecurityLastUpdated));
-                    OnPropertyChanged(nameof(CleanerLastUpdated));
-                    OnPropertyChanged(nameof(SnapshotsLastUpdated));
-                    OnPropertyChanged(nameof(LogsLastUpdated));
-                });
-
-                _ = Task.Run(async () =>
-                {
-                    await Preload.StartPreloadAsync(container);
+                    _pageDataReady = true;
+                    _ = LoadPageDataAsync(CurrentView);
                 });
             }
             catch (Exception ex)
@@ -687,7 +671,7 @@ _serviceManager = container.ServiceManager;
                         data.IsCpuSupported ? data.CpuUsagePercent : null, data.IsGpuSupported ? data.GpuUsagePercent : null,
                         data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null,
                         data.CommitUsedGb, data.CommitLimitGb, data.OnBattery));
-                if (!_telemetryVisible) return;
+                if (!_telemetryVisible || CurrentView != "Dashboard") return;
                 DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
                 if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;
                 CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
@@ -1080,96 +1064,33 @@ _serviceManager = container.ServiceManager;
             });
         }
 
-        private void OnPreloadModuleCompleted(string moduleName)
+        private async Task LoadPageDataAsync(string page)
         {
-            switch (moduleName)
+            if (page == "Performance")
             {
-                case "Debloat":
-                    if (Preload.DebloatCache.Data != null)
-                    {
-                        lock (_debloatLock)
-                        {
-                            DebloatPackages.Clear();
-                            foreach (var p in Preload.DebloatCache.Data) DebloatPackages.Add(p);
-}
-                        OnPropertyChanged(nameof(DebloatLastUpdated));
-                    }
-                    break;
+                await LoadGraphicsAdaptersAsync();
+                return;
+            }
+            if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat") ||
+                !_loadedPages.Add(page)) return;
 
-                case "Services":
-                    if (Preload.ServiceCache.Data != null)
-                    {
-                        lock (_servicesLock)
-                        {
-                            Services.Clear();
-                            foreach (var s in Preload.ServiceCache.Data) Services.Add(s);
-                        ApplyServicesFilters();
-                        }
-                        OnPropertyChanged(nameof(ServicesLastUpdated));
-                    }
-                    break;
-
-                case "Startup":
-                    if (Preload.StartupCache.Data != null)
-                    {
-                        lock (_startupLock)
-                        {
-                            StartupItems.Clear();
-                            foreach (var i in Preload.StartupCache.Data) StartupItems.Add(i);
-                        ApplyStartupFilters();
-                        }
-                        OnPropertyChanged(nameof(StartupLastUpdated));
-                    }
-                    break;
-
-                case "Security":
-                    if (Preload.SecurityCache.Data != null)
-                    {
-                        lock (_securityLock)
-                        {
-                            SecurityModules.Clear();
-                            foreach (var m in Preload.SecurityCache.Data) SecurityModules.Add(m);
-                        }
-                        OnPropertyChanged(nameof(SecurityLastUpdated));
-                    }
-                    break;
-
-                case "Cleaner":
-                    if (Preload.CleanerCache.Data != null)
-                    {
-                        lock (_cleanerLock)
-                        {
-                            CleanerResults.Clear();
-                            foreach (var r in Preload.CleanerCache.Data) CleanerResults.Add(r);
-                        }
-                        _cleanableBytes = CleanerResults.Sum(r => r.BytesTotal);
-OnPropertyChanged(nameof(CleanerLastUpdated));
-                    }
-                    break;
-
-                case "Snapshots":
-                    ReloadSnapshots();
-                    OnPropertyChanged(nameof(SnapshotsLastUpdated));
-                    break;
-
-                case "Logs":
-                    RefreshLogs();
-                    OnPropertyChanged(nameof(LogsLastUpdated));
-                    break;
-
-                case "GameDiscovery":
-                    ReloadGameProfiles();
-                    break;
+            try
+            {
+                switch (page)
+                {
+                    case "Games": await ScanGamesAsync(); break;
+                    case "Services": await RefreshServicesAsync(); break;
+                    case "Startup": await RefreshStartupAsync(); break;
+                    case "Security": await RefreshSecurityAsync(); break;
+                    case "Debloat": await DebloatVM.RefreshDebloatAsync(); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _loadedPages.Remove(page);
+                Logger.Warning($"Could not load {page}: {ex.Message}", "MainViewModel");
             }
         }
-
-        
-
-        
-
-        
-
-        
 
         public async Task RefreshServicesAsync()
         {
@@ -1185,6 +1106,9 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                         Services.Clear();
                         foreach (var s in list) Services.Add(s);
                     }
+                    ApplyServicesFilters();
+                    ServicesLastUpdated = DateTime.Now.ToString("HH:mm:ss");
+                    OnPropertyChanged(nameof(ServicesLastUpdated));
                 });
             }
             finally { IsBusy = false; }
@@ -1238,6 +1162,8 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                         SecurityModules.Clear();
                         foreach (var m in mods) SecurityModules.Add(m);
                     }
+                    SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss");
+                    OnPropertyChanged(nameof(SecurityLastUpdated));
                 });
             }
             finally { IsBusy = false; }
@@ -1270,6 +1196,9 @@ OnPropertyChanged(nameof(CleanerLastUpdated));
                         StartupItems.Clear();
                         foreach (var i in items) StartupItems.Add(i);
                     }
+                    ApplyStartupFilters();
+                    StartupLastUpdated = DateTime.Now.ToString("HH:mm:ss");
+                    OnPropertyChanged(nameof(StartupLastUpdated));
                 });
             }
             finally { IsBusy = false; }
