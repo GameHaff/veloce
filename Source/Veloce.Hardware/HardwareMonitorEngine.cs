@@ -15,8 +15,7 @@ namespace Veloce.Hardware
         private readonly object _timerGate = new();
 
         private PerformanceCounter? _cpuCounter;
-        private PerformanceCounterCategory? _gpuCategory;
-        private Dictionary<string, CounterSample> _previousGpuSamples = new(StringComparer.OrdinalIgnoreCase);
+        private GpuEngineCounters? _gpuCounters;
         private long _prevIdleTime;
         private long _prevKernelTime;
         private long _prevUserTime;
@@ -26,6 +25,7 @@ namespace Veloce.Hardware
         private volatile bool _isRunning;
         private int _sampling;
         private long _gpuLastRead;
+        private int _gpuReads;
         private IReadOnlyDictionary<string, double> _gpuUsageByAdapter = new Dictionary<string, double>();
         private volatile bool _foregroundGameActive;
         private int _intervalMs = 1000;
@@ -117,30 +117,7 @@ namespace Veloce.Hardware
                 }
             }
 
-            _gpuCategory = new PerformanceCounterCategory("GPU Engine");
-        }
-
-        private IReadOnlyDictionary<string, double> ReadGpuUsage()
-        {
-            const string counterName = "Utilization Percentage";
-            if (_gpuCategory?.ReadCategory()[counterName] is not { } counters)
-                return new Dictionary<string, double>();
-
-            var next = new Dictionary<string, CounterSample>(StringComparer.OrdinalIgnoreCase);
-            var samples = new List<(string Instance, double Usage)>();
-            foreach (InstanceData instance in counters.Values)
-            {
-                next[instance.InstanceName] = instance.Sample;
-                if (_previousGpuSamples.TryGetValue(instance.InstanceName, out var previous) &&
-                    previous.CounterType == instance.Sample.CounterType &&
-                    instance.Sample.RawValue >= previous.RawValue)
-                {
-                    samples.Add((instance.InstanceName, CounterSample.Calculate(previous, instance.Sample)));
-                }
-            }
-
-            _previousGpuSamples = next;
-            return AggregateGpuEngines(samples);
+            _gpuCounters = GpuEngineCounters.Open();
         }
 
         public static IReadOnlyDictionary<string, double> AggregateGpuEngines(
@@ -249,19 +226,12 @@ namespace Veloce.Hardware
                 if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
 
-                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : _previousGpuSamples.Count == 0 ? 6 : 10);
-                if (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval)
+                var gpuInterval = TimeSpan.FromSeconds(ForegroundGameActive ? 1 : _gpuReads < 2 ? 3 : 10);
+                if (_gpuCounters != null && (_gpuLastRead == 0 || Stopwatch.GetElapsedTime(_gpuLastRead) >= gpuInterval))
                 {
                     _gpuLastRead = Stopwatch.GetTimestamp();
-                    try
-                    {
-                        _gpuUsageByAdapter = ReadGpuUsage();
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
-                    {
-                        _previousGpuSamples.Clear();
-                        _gpuUsageByAdapter = new Dictionary<string, double>();
-                    }
+                    _gpuReads++;
+                    _gpuUsageByAdapter = AggregateGpuEngines(_gpuCounters.Read());
                 }
                 data.GpuUsageByAdapter = _gpuUsageByAdapter;
                 data.IsGpuSupported = data.GpuUsageByAdapter.Count > 0;
@@ -286,6 +256,7 @@ namespace Veloce.Hardware
             SetSamplingEnabled(false);
             _timer?.Dispose();
             _cpuCounter?.Dispose();
+            _gpuCounters?.Dispose();
         }
     }
 }

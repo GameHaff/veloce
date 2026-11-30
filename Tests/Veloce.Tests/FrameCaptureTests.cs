@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Performance;
+using Veloce.Hardware;
 using Xunit;
 
 namespace Veloce.Tests;
@@ -25,6 +26,10 @@ public sealed class FrameCaptureTests
         {
             await Task.Delay(1500);
             Assert.False(target.HasExited, $"D3D fixture exited with {(target.HasExited ? target.ExitCode : 0)}");
+            using var monitor = new HardwareMonitorEngine { ForegroundGameActive = true };
+            var measuredGpu = new TaskCompletionSource<HardwareTelemetryData>(TaskCreationOptions.RunContinuationsAsynchronously);
+            monitor.TelemetryUpdated += data => { if (data.IsGpuSupported) measuredGpu.TrySetResult(data); };
+            monitor.SetSamplingEnabled(true);
             await using var rawOutput = File.CreateText(Path.ChangeExtension(destination, ".csv"));
             await using var diagnostics = File.CreateText(Path.ChangeExtension(destination, ".log"));
             var capture = await PresentMonCapture.RunAsync(
@@ -34,6 +39,11 @@ public sealed class FrameCaptureTests
                 JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
             Assert.NotNull(capture.Statistics);
             Assert.True(capture.Frames.Length >= 20);
+            var gpu = await measuredGpu.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.NotEmpty(gpu.GpuUsageByAdapter);
+            Assert.All(gpu.GpuUsageByAdapter.Values, usage => Assert.InRange(usage, 0, 100));
+            await File.WriteAllTextAsync(Path.ChangeExtension(destination, ".gpu.json"),
+                JsonSerializer.Serialize(gpu.GpuUsageByAdapter));
             await rawOutput.FlushAsync();
             using var rawReader = new StreamReader(new FileStream(Path.ChangeExtension(destination, ".csv"),
                 FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
