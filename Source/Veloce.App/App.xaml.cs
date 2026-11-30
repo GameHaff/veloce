@@ -23,8 +23,10 @@ namespace Veloce.App
         }
 
         private SingleInstanceMutex? _singleInstanceMutex;
-        private System.Windows.Forms.NotifyIcon? _trayIcon;
-        private System.Drawing.Icon? _trayImage;
+        private TrayIcon? _trayIcon;
+        private bool _windowStylesLoaded;
+        private Rect? _windowBounds;
+        private bool _windowWasMaximized;
         public static bool IsSafeMode { get; set; } = false;
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -137,9 +139,7 @@ namespace Veloce.App
             LogBoot("Configuration loading");
             try
             {
-                var config = ConfigurationManager.Current;
-            
-                ApplyTheme(config.Theme);
+                _ = ConfigurationManager.Current;
             }
             catch (Exception ex)
             {
@@ -184,7 +184,12 @@ namespace Veloce.App
 
             if (!IsSafeMode)
             {
-                try { InitializeTray(model); }
+                try
+                {
+                    _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, () => Shutdown(),
+                        () => MainWindow?.IsVisible == true);
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
                 catch (Exception ex)
                 {
                     LogBoot($"Could not initialize the tray: {ex.Message}");
@@ -209,7 +214,35 @@ namespace Veloce.App
         {
             try
             {
-                var window = MainWindow ??= new MainWindow(model);
+                if (!_windowStylesLoaded)
+                {
+                    ApplyTheme(ConfigurationManager.Current.Theme);
+                    Resources.MergedDictionaries.Add(new ResourceDictionary
+                    {
+                        Source = new Uri("pack://application:,,,/Themes/Theme.xaml", UriKind.Absolute)
+                    });
+                    _windowStylesLoaded = true;
+                }
+
+                if (MainWindow == null)
+                {
+                    var created = new MainWindow(model);
+                    MainWindow = created;
+                    if (_windowBounds is { } bounds && !bounds.IsEmpty)
+                    {
+                        created.Width = bounds.Width;
+                        created.Height = bounds.Height;
+                        created.Left = bounds.Left;
+                        created.Top = bounds.Top;
+                        created.WindowStartupLocation = WindowStartupLocation.Manual;
+                    }
+                    if (_windowWasMaximized) created.WindowState = WindowState.Maximized;
+                    created.Closed += (_, _) =>
+                    {
+                        if (ReferenceEquals(MainWindow, created) && _trayIcon != null) Shutdown();
+                    };
+                }
+                var window = MainWindow;
                 if (!window.IsVisible)
                 {
                     window.Show();
@@ -228,26 +261,13 @@ namespace Veloce.App
             }
         }
 
-        private void InitializeTray(MainViewModel model)
+        private void HideMainWindow()
         {
-            using (var stream = GetResourceStream(new Uri("Assets/Veloce.ico", UriKind.Relative)).Stream)
-            using (var icon = new System.Drawing.Icon(stream))
-                _trayImage = (System.Drawing.Icon)icon.Clone();
-            var loc = LocalizationManager.Instance;
-            var menu = new System.Windows.Forms.ContextMenuStrip();
-            var open = menu.Items.Add(loc["Tray_Open"], null, (_, _) => ShowMainWindow(model));
-            var hide = menu.Items.Add(loc["Tray_Hide"], null, (_, _) => MainWindow?.Hide());
-            var exit = menu.Items.Add(loc["Tray_Exit"], null, (_, _) => Shutdown());
-            menu.Opening += (_, _) =>
-            {
-                open.Text = loc["Tray_Open"];
-                hide.Text = loc["Tray_Hide"];
-                exit.Text = loc["Tray_Exit"];
-                hide.Enabled = MainWindow?.IsVisible == true;
-            };
-            _trayIcon = new System.Windows.Forms.NotifyIcon { Icon = _trayImage, Text = "Veloce", ContextMenuStrip = menu };
-            _trayIcon.DoubleClick += (_, _) => ShowMainWindow(model);
-            _trayIcon.Visible = true;
+            if (MainWindow is not { } window) return;
+            _windowBounds = window.RestoreBounds;
+            _windowWasMaximized = window.WindowState == WindowState.Maximized;
+            MainWindow = null;
+            window.Close();
         }
 
         private void SetupCrashHandlers()
@@ -338,10 +358,8 @@ namespace Veloce.App
         protected override void OnExit(ExitEventArgs e)
         {
             Logger.Info("Veloce Application Shutting Down.", "App");
-            var menu = _trayIcon?.ContextMenuStrip;
             _trayIcon?.Dispose();
-            menu?.Dispose();
-            _trayImage?.Dispose();
+            _trayIcon = null;
             _singleInstanceMutex?.Dispose();
             base.OnExit(e);
         }

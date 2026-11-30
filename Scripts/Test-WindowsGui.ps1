@@ -9,6 +9,23 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class VeloceTrayTest
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct IconIdentifier { public int Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("shell32.dll")]
+    public static extern int Shell_NotifyIconGetRect(ref IconIdentifier icon, out Rect rectangle);
+}
+'@
 
 $exePath = (Resolve-Path $Executable).Path
 $outputPath = [IO.Path]::GetFullPath($OutputDirectory)
@@ -102,6 +119,43 @@ try {
     if ((Test-Path $crashLog) -and (Get-Item $crashLog).LastWriteTime -ge $startedAt) {
         throw 'The app recorded a crash during GUI validation; see app-logs.'
     }
+    if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000)) { throw 'Could not close the safe-mode window.' }
+    $app = Start-Process -FilePath $exePath -ArgumentList '-tray' -WorkingDirectory (Split-Path $exePath) -PassThru
+    $tray = [IntPtr]::Zero
+    $deadline = (Get-Date).AddSeconds(20)
+    do {
+        Start-Sleep -Milliseconds 250
+        if ($app.HasExited) { throw 'Veloce exited while starting in the tray.' }
+        $tray = [VeloceTrayTest]::FindWindow([NullString]::Value, 'Veloce notification icon')
+        if ($tray -ne [IntPtr]::Zero) {
+            $icon = New-Object VeloceTrayTest+IconIdentifier
+            $icon.Size = [Runtime.InteropServices.Marshal]::SizeOf($icon)
+            $icon.Window = $tray
+            $icon.Id = 1
+            $rectangle = New-Object VeloceTrayTest+Rect
+            if ([VeloceTrayTest]::Shell_NotifyIconGetRect([ref]$icon, [ref]$rectangle) -eq 0) { break }
+        }
+    } while ((Get-Date) -lt $deadline)
+    $app.Refresh()
+    if ($tray -eq [IntPtr]::Zero -or [VeloceTrayTest]::Shell_NotifyIconGetRect([ref]$icon, [ref]$rectangle) -ne 0 -or
+        $app.MainWindowHandle -ne [IntPtr]::Zero) { throw 'The tray icon was not registered or Veloce opened a window early.' }
+    # Send the standard version-4 shell keyboard activation notification.
+    if (![VeloceTrayTest]::PostMessage($tray, 0x8001, [IntPtr]::Zero, [IntPtr]0x10401)) {
+        throw 'Could not send the notification icon activation.'
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    do {
+        Start-Sleep -Milliseconds 250
+        $app.Refresh()
+    } while (!$app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+    if ($app.HasExited -or $app.MainWindowTitle -ne 'Veloce - Gaming System Utility') {
+        throw 'Activating the tray icon did not open the main window.'
+    }
+    Save-DesktopScreenshot 'tray-opened.png'
+    if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) {
+        throw 'Closing the main window did not exit the tray application cleanly.'
+    }
+    $report.trayActivation = 'passed'
     $report.status = 'passed'
 } catch {
     $report.error = $_.Exception.Message

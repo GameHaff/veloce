@@ -138,8 +138,10 @@ namespace Veloce.App.ViewModels
         private SnapshotEngine? _snapshotEngine;
         private CrashRecoveryEngine? _recoveryEngine;
         private BoostEngine? _boostEngine;
-        public DebloatViewModel DebloatVM { get; } = new DebloatViewModel();
-        public CleanerViewModel CleanerVM { get; } = new CleanerViewModel();
+        private DebloatViewModel? _debloatViewModel;
+        private CleanerViewModel? _cleanerViewModel;
+        public DebloatViewModel DebloatVM => _debloatViewModel ??= new DebloatViewModel { SetBusyAction = UpdatePageBusy };
+        public CleanerViewModel CleanerVM => _cleanerViewModel ??= new CleanerViewModel { SetBusyAction = UpdatePageBusy };
         private ServiceManager? _serviceManager;
         private SecurityScanner? _securityScanner;
         private StartupManager? _startupManager;
@@ -505,9 +507,6 @@ public ICommand SwitchLanguageCommand { get; }
             BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredStartupItems, _startupLock);
             BindingOperations.EnableCollectionSynchronization(FilteredSecurityModules, _securityLock);
-
-            DebloatVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
-            CleanerVM.SetBusyAction = (isBusy, msg) => RunOnUI(() => { IsBusy = isBusy; BusyMessage = msg; });
 
             _stateMachine = new VeloceStateMachine();
 
@@ -1091,6 +1090,12 @@ _serviceManager = container.ServiceManager;
                 Logger.Warning($"Could not load {page}: {ex.Message}", "MainViewModel");
             }
         }
+
+        private void UpdatePageBusy(bool isBusy, string message) => RunOnUI(() =>
+        {
+            IsBusy = isBusy;
+            BusyMessage = message;
+        });
 
         public async Task RefreshServicesAsync()
         {

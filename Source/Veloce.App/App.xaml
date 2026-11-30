@@ -4,10 +4,6 @@
              xmlns:converters="clr-namespace:Veloce.App.Converters">
     <Application.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Themes/Colors.Dark.xaml" />
-                <ResourceDictionary Source="Themes/Theme.xaml" />
-            </ResourceDictionary.MergedDictionaries>
             <converters:BoolToVisibilityConverter x:Key="BoolToVis" />
             <converters:StringToVisibilityConverter x:Key="StringToVis" />
             <converters:StateToColorConverter x:Key="StateToColor" />
