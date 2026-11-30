@@ -255,7 +255,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <ContentControl Content="{Binding}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl x:Name="PageHost" Content="{Binding}" Focusable="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <ContentControl.Style>
                         <Style TargetType="ContentControl">
                             <Setter Property="ContentTemplate" Value="{StaticResource DashboardPage}" />
