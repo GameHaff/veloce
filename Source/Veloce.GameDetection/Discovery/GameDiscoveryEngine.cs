@@ -31,7 +31,9 @@ namespace Veloce.GameDetection.Discovery
                 new BlizzardScanner(),
                 new EAScanner(),
                 new GogScanner(),
-                new RobloxScanner()
+                new RobloxScanner(),
+                new UbisoftScanner(),
+                new XboxScanner()
             };
         }
 

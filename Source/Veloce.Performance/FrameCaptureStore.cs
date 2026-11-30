@@ -21,6 +21,22 @@ public sealed class FrameCaptureStore(string directory)
         return File.Exists(path) ? JsonSerializer.Deserialize<SessionPerformanceSummary>(File.ReadAllText(path)) : null;
     }
 
+    public Task SaveBaselineAsync(FrameCapture capture)
+    {
+        if (capture.Conditions is not { } conditions || capture.Statistics == null) return Task.CompletedTask;
+        Directory.CreateDirectory(directory);
+        return WriteAsync(PathFor(conditions.ProfileId, "baseline"), capture);
+    }
+
+    public async Task<FrameCapture?> ReadBaselineAsync(string id)
+    {
+        if (!Guid.TryParseExact(id, "N", out _)) return null;
+        var path = PathFor(id, "baseline");
+        if (!File.Exists(path)) return null;
+        await using var input = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<FrameCapture>(input);
+    }
+
     private string PathFor(string id, string suffix)
     {
         if (!Guid.TryParseExact(id, "N", out var session))

@@ -29,6 +29,8 @@ public sealed record FrameStatistics(int Count, double AverageFps, double? OnePe
 public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string? SessionId, int ProcessId,
     string SwapChain, FrameSample[] Frames, FrameStatistics? Statistics)
 {
+    public CaptureConditions? Conditions { get; init; }
+    public CaptureHardwareSample[] Hardware { get; init; } = [];
     public FrameEvidence? Evidence => FrameEvidence.Analyze(Frames, Statistics);
 }
 
@@ -57,10 +59,11 @@ public static class PresentMonCapture
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
         TextWriter? rawOutput = null, TextWriter? diagnostics = null)
     {
+        var origin = Stopwatch.GetTimestamp();
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
         var command = CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
-            "--session_name", traceName, "--v1_metrics", "--output_stdout", "--no_console_stats",
+            "--session_name", traceName, "--v1_metrics", "--qpc_time", "--output_stdout", "--no_console_stats",
             "--no_track_input", "--timed", "30", "--terminate_after_timed",
             "--terminate_on_proc_exit");
         if (diagnostics != null) command.ArgumentList.Add("--track_etw_status");
@@ -70,7 +73,8 @@ public static class PresentMonCapture
         var errors = process.StandardError.ReadToEndAsync();
         try
         {
-            var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token, rawOutput);
+            var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token,
+                rawOutput, origin);
             await process.WaitForExitAsync(deadline.Token);
             var messages = (await errors).Trim();
             if (diagnostics != null) await diagnostics.WriteLineAsync(messages);
@@ -94,13 +98,14 @@ public static class PresentMonCapture
 
     public static async Task<FrameCapture> ReadAsync(TextReader input, DateTimeOffset start, int pid, string game,
         string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null)
+        TextWriter? rawOutput = null, long? qpcOrigin = null)
     {
         var streams = new Dictionary<string, List<FrameSample>>();
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
         var refresh = Stopwatch.StartNew();
         int maximumIndex = -1;
         int gpuColumn = -1;
+        bool usesQpc = false;
         while (await input.ReadLineAsync(cancellationToken) is { } line)
         {
             if (rawOutput != null) await rawOutput.WriteLineAsync(line);
@@ -111,6 +116,11 @@ public static class PresentMonCapture
                 if (pidColumn < 0) continue;
                 chainColumn = HeaderColumn(columns, "SwapChainAddress");
                 timeColumn = HeaderColumn(columns, "TimeInSeconds");
+                if (timeColumn < 0 && qpcOrigin.HasValue)
+                {
+                    timeColumn = HeaderColumn(columns, "TimeInQPC");
+                    usesQpc = timeColumn >= 0;
+                }
                 intervalColumn = HeaderColumn(columns, "MsBetweenDisplayChange");
                 droppedColumn = HeaderColumn(columns, "Dropped");
                 gpuColumn = HeaderColumn(columns, "msGPUActive");
@@ -125,6 +135,8 @@ public static class PresentMonCapture
                 !TryNumber(columns[timeColumn], out var time) || time < 0 ||
                 !TryNumber(columns[intervalColumn], out var interval) || interval <= 0)
                 continue;
+            if (usesQpc) time = (time - qpcOrigin!.Value) / Stopwatch.Frequency;
+            if (time < 0) continue;
             var chain = columns[chainColumn];
             if (!streams.TryGetValue(chain, out var frames))
             {

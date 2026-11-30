@@ -37,7 +37,7 @@ public sealed class GogScanner : IGameScanner
         return games.DistinctBy(game => game.ExecutablePath, StringComparer.OrdinalIgnoreCase).ToList();
     }, ct);
 
-    internal static GameProfile? CreateProfile(string? name, string? root, string? command)
+    internal static GameProfile? CreateProfile(string? name, string? root, string? command, string launcher = "GOG")
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(root) ||
             !Path.IsPathFullyQualified(root) || string.IsNullOrWhiteSpace(command)) return null;
@@ -57,7 +57,7 @@ public sealed class GogScanner : IGameScanner
                 ExecutablePath = executable,
                 ProcessName = Path.GetFileNameWithoutExtension(executable),
                 InstallationDirectory = directory,
-                Launcher = "GOG",
+                Launcher = launcher,
                 DiscoverySource = "AutoDiscovered"
             };
         }

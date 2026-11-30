@@ -6,13 +6,18 @@
             <StackPanel>
                 <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap" />
+                <TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120"
+                         AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" />
                 <WrapPanel Margin="0,16,0,16">
                     <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}"
                             Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8" />
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}"
                             Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8" />
                     <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}"
-                            Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" />
+                            Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,8,8" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}"
+                            Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />
@@ -26,7 +31,7 @@
                 </StackPanel>
                 <TextBlock Text="{Binding CaptureEvidence}" TextWrapping="Wrap" Margin="0,12,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding CaptureComparison}" TextWrapping="Wrap" Margin="0,12,0,0"
+                <TextBlock Text="{Binding CaptureComparisonText}" TextWrapping="Wrap" Margin="0,12,0,0"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
         </Border>

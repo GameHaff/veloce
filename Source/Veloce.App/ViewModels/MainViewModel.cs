@@ -619,7 +619,7 @@ _serviceManager = container.ServiceManager;
                     OnPropertyChanged(nameof(Loc));
                     OnPropertyChanged(nameof(FrameStatisticsDisplay));
                     OnPropertyChanged(nameof(CaptureStatus));
-                    OnPropertyChanged(nameof(CaptureComparison));
+                    OnPropertyChanged(nameof(CaptureComparisonText));
                     OnPropertyChanged(nameof(CaptureEvidence));
                     OnPropertyChanged(nameof(SessionPerformanceDisplay));
                     OnPropertyChanged(nameof(ScheduledTaskRows));
@@ -675,6 +675,10 @@ _serviceManager = container.ServiceManager;
         {
             RunOnUI(() =>
             {
+                if (IsCapturingFrames)
+                    _captureHardware.Add(new(new DateTimeOffset(data.Timestamp),
+                        data.IsCpuSupported ? data.CpuUsagePercent : null, data.IsGpuSupported ? data.GpuUsagePercent : null,
+                        data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null));
                 DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
                 if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;
                 CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;

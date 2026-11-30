@@ -32,6 +32,26 @@ public sealed class FrameCaptureTests
                 rawOutput: rawOutput, diagnostics: diagnostics);
             await File.WriteAllTextAsync(destination,
                 JsonSerializer.Serialize(capture, new JsonSerializerOptions { WriteIndented = true }));
+            if (capture.Statistics == null && !target.HasExited)
+            {
+                var options = new ProcessStartInfo(Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTMON")!)
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                foreach (var argument in new[] { "--process_id", target.Id.ToString(), "--session_name",
+                             $"VeloceDiagnostic-{Guid.NewGuid():N}", "--v1_metrics", "--output_file", Path.ChangeExtension(destination, ".submission.csv"),
+                             "--no_track_gpu", "--no_track_display", "--no_track_input", "--timed", "8", "--terminate_after_timed" })
+                    options.ArgumentList.Add(argument);
+                using var console = Process.Start(options)!;
+                var output = console.StandardOutput.ReadToEndAsync();
+                var error = console.StandardError.ReadToEndAsync();
+                using var deadline = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await console.WaitForExitAsync(deadline.Token); }
+                finally { if (!console.HasExited) console.Kill(); }
+                await File.WriteAllLinesAsync(Path.ChangeExtension(destination, ".submission.log"),
+                    [$"Exit={console.ExitCode}", await output, await error]);
+            }
             Assert.NotNull(capture.Statistics);
             Assert.True(capture.Frames.Length >= 20);
         }
@@ -93,6 +113,42 @@ public sealed class FrameCaptureTests
         var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null);
         Assert.Empty(capture.Frames);
         Assert.Null(capture.Statistics);
+    }
+
+    [Fact]
+    public async Task QpcCaptureAndHardwareSamplesShareAnOrigin()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        long origin = 123456;
+        using var csv = new StringReader($"""
+            Application,ProcessID,SwapChainAddress,Dropped,TimeInQPC,MsBetweenDisplayChange
+            game.exe,42,A,0,{origin + Stopwatch.Frequency},10
+            game.exe,42,A,0,{origin + 22 * Stopwatch.Frequency},20
+            """);
+        var reading = await PresentMonCapture.ReadAsync(csv, start, 42, "Game", null, qpcOrigin: origin);
+        Assert.Equal([1d, 22d], reading.Frames.Select(frame => frame.TimeSeconds));
+        var conditions = new CaptureConditions("profile", "game.exe", 123, start.UtcDateTime, "training scene", []);
+        var first = reading with
+        {
+            Conditions = conditions,
+            Hardware = [new(start, 100, 100, 1, 16), new(start.AddSeconds(2), 40, null, 8, 16)]
+        };
+        var second = reading with
+        {
+            Conditions = conditions with { OptimizationValues = ["Power plan = Balanced"] },
+            Hardware = [new(start.AddSeconds(21), 55, 95, 7, 16), new(start.AddSeconds(23), 100, 100, 1, 16)]
+        };
+        var comparison = CaptureComparison.Compare(first, second);
+        Assert.NotNull(comparison);
+        Assert.True(comparison.MatchingConditions);
+        Assert.True(comparison.ChangedOptimization);
+        Assert.Equal(15, comparison.CpuDelta);
+        Assert.Equal(-1, comparison.RamDeltaGb);
+        Assert.Null(comparison.GpuDelta);
+        Assert.False(CaptureComparison.Compare(first, second with
+        {
+            Conditions = conditions with { Scenario = "different scene" }
+        })!.MatchingConditions);
     }
 
     [Fact]

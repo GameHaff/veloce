@@ -1,0 +1,45 @@
+namespace Veloce.Performance;
+
+public sealed record CaptureConditions(string ProfileId, string ExecutablePath, long ExecutableSize,
+    DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false);
+
+public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
+    double? RamUsedGb, double? RamTotalGb);
+
+public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOptimization, double AverageFpsDelta,
+    double? OnePercentLowDelta, double? PointOnePercentLowDelta, double P95DeltaMs, double P99DeltaMs,
+    double? CpuDelta, double? GpuDelta, double? RamDeltaGb)
+{
+    public static CaptureComparison? Compare(FrameCapture baseline, FrameCapture candidate)
+    {
+        if (baseline.Conditions is not { } first || candidate.Conditions is not { } second ||
+            baseline.Statistics is not { } before || candidate.Statistics is not { } after ||
+            first.ProfileId != second.ProfileId ||
+            !string.Equals(first.ExecutablePath, second.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var matched = first.ExecutableSize == second.ExecutableSize &&
+            first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
+            !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
+            !string.IsNullOrWhiteSpace(first.Scenario) &&
+            string.Equals(first.Scenario, second.Scenario, StringComparison.OrdinalIgnoreCase) &&
+            HasSampleDuration(baseline) && HasSampleDuration(candidate);
+        return new(matched, !first.OptimizationValues.SequenceEqual(second.OptimizationValues, StringComparer.Ordinal),
+            after.AverageFps - before.AverageFps, after.OnePercentLow - before.OnePercentLow,
+            after.PointOnePercentLow - before.PointOnePercentLow, after.P95Ms - before.P95Ms,
+            after.P99Ms - before.P99Ms, Mean(candidate, sample => sample.CpuPercent) - Mean(baseline, sample => sample.CpuPercent),
+            Mean(candidate, sample => sample.GpuPercent) - Mean(baseline, sample => sample.GpuPercent),
+            Mean(candidate, sample => sample.RamUsedGb) - Mean(baseline, sample => sample.RamUsedGb));
+    }
+
+    private static bool HasSampleDuration(FrameCapture capture) =>
+        capture.Frames.Length > 1 && capture.Frames[^1].TimeSeconds - capture.Frames[0].TimeSeconds >= 20;
+
+    private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector)
+    {
+        if (capture.Frames.Length == 0) return null;
+        var start = capture.StartedAt.AddSeconds(capture.Frames[0].TimeSeconds);
+        var end = capture.StartedAt.AddSeconds(capture.Frames[^1].TimeSeconds);
+        var values = capture.Hardware.Where(sample => sample.Time >= start && sample.Time <= end).Select(selector);
+        return values.Average();
+    }
+}

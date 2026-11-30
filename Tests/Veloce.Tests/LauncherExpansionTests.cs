@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Veloce.GameDetection;
 using Veloce.GameDetection.Discovery;
@@ -56,6 +57,53 @@ public sealed class LauncherExpansionTests : IDisposable
         Assert.Equal(newExe, updated.ExecutablePath);
         Assert.False(updated.AutoBoost);
         Assert.False(updated.AutoRestore);
+    }
+
+    [Fact]
+    public void UbisoftRequiresARegisteredGameExecutableInsideTheInstall()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Ubisoft")).FullName;
+        var game = Path.Combine(folder, "ExampleGame.exe");
+        var launcher = Path.Combine(folder, "UbisoftConnect.exe");
+        var outside = Path.Combine(_root, "OtherGame.exe");
+        foreach (var path in new[] { game, launcher, outside }) File.WriteAllText(path, "");
+
+        Assert.Equal(game, UbisoftScanner.ReadInstalledGame("Example", folder, $"\"{game}\",0")?.ExecutablePath);
+        Assert.Null(UbisoftScanner.ReadInstalledGame("Example", folder, launcher));
+        Assert.Null(UbisoftScanner.ReadInstalledGame("Example", folder, outside));
+        Assert.Null(UbisoftScanner.ReadInstalledGame("Example", folder, Path.Combine(folder, "icon.ico")));
+    }
+
+    [Fact]
+    public void XboxReadsAccessibleGameManifestsWithoutEscapingTheLibrary()
+    {
+        static byte[] Marker(string path) => [.. "RGBX"u8, 1, 0, 0, 0, .. Encoding.Unicode.GetBytes(path + "\0")];
+        var library = Path.Combine(_root, "XboxGames");
+        Assert.Equal(library, XboxScanner.ReadLibrary(_root, Marker(@"\XboxGames")));
+        Assert.Null(XboxScanner.ReadLibrary(_root, Marker(@"..\Other")));
+        Assert.Null(XboxScanner.ReadLibrary(_root, Marker(@"\\server\Games")));
+        var installed = Path.Combine(library, "Example");
+        var content = Directory.CreateDirectory(Path.Combine(installed, "Content")).FullName;
+        var binary = Path.Combine(content, "ExampleGame.exe");
+        File.WriteAllText(binary, "");
+        var manifest = Path.Combine(content, "MicrosoftGame.config");
+        File.WriteAllText(manifest, """
+            <Game>
+                <ExecutableList>
+                    <Executable Name="Development.exe" IsDevOnly="true"/>
+                    <Executable Name="ExampleGame.exe"/>
+                </ExecutableList>
+                <ShellVisuals DefaultDisplayName="Example Game"/>
+            </Game>
+            """);
+        var game = XboxScanner.ReadInstalledGame(installed);
+        Assert.NotNull(game);
+        Assert.Equal("Example Game", game.Name);
+        Assert.Equal(binary, game.ExecutablePath);
+        File.Delete(binary);
+        Assert.Null(XboxScanner.ReadInstalledGame(installed));
+        File.WriteAllText(manifest, "<!DOCTYPE Game [<!ENTITY x SYSTEM 'file:///private'>]><Game>&x;</Game>");
+        Assert.Null(XboxScanner.ReadInstalledGame(installed));
     }
 
     public void Dispose()

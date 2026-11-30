@@ -48,7 +48,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int)
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
     DWORD started = GetTickCount();
     unsigned submitted = 0, occluded = 0, other = 0;
-    for (unsigned i = 0; GetTickCount() - started < 45000; ++i)
+    for (unsigned i = 0; GetTickCount() - started < 60000; ++i)
     {
         MSG message;
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))

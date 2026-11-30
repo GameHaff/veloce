@@ -16,11 +16,12 @@ public partial class MainViewModel
 {
     private CancellationTokenSource? _captureCancellation;
     private FrameCapture? _latestCapture;
-    private FrameCapture? _previousCapture;
+    private CaptureComparison? _comparison;
+    private readonly List<CaptureHardwareSample> _captureHardware = [];
     private string? _presentMonPath;
     private string? _captureMessage;
     private string? _captureError;
-    private string? _latestCapturePath;
+    private string _captureScenario = string.Empty;
     private FrameStatistics? _frameStatistics;
     private SessionPerformanceSummary? _selectedSessionPerformance;
     private readonly FrameCaptureStore _frameCaptureStore = new(Path.Combine(
@@ -31,6 +32,7 @@ public partial class MainViewModel
         : string.Empty;
     public string CaptureEvidence => _latestCapture?.Statistics != null
         ? DescribeEvidence(_latestCapture.Evidence) : string.Empty;
+    public string CaptureScenario { get => _captureScenario; set => SetProperty(ref _captureScenario, value); }
 
     private string DescribeEvidence(FrameEvidence? evidence) =>
         evidence is { GpuWorkIsCandidate: true }
@@ -88,18 +90,33 @@ public partial class MainViewModel
 
     public string CaptureStatus => Loc[_captureMessage ?? "Perf_Idle"] +
         (_captureError == null ? "" : Environment.NewLine + _captureError);
-    public string CaptureComparison => CanCompareCaptures()
-        ? string.Format(Loc["Perf_Comparison"], _latestCapture!.Statistics!.AverageFps - _previousCapture!.Statistics!.AverageFps)
-        : string.Empty;
+    public string CaptureComparisonText
+    {
+        get
+        {
+            if (_comparison is not { } result) return string.Empty;
+            var quality = Loc[!result.MatchingConditions ? "Perf_CompareReference" : result.ChangedOptimization
+                ? "Perf_CompareScenario" : "Perf_CompareSameBoost"];
+            return quality + Environment.NewLine + string.Format(Loc["Perf_CompareMetrics"],
+                FormatDelta(result.AverageFpsDelta), FormatDelta(result.OnePercentLowDelta),
+                FormatDelta(result.PointOnePercentLowDelta), FormatDelta(result.P95DeltaMs), FormatDelta(result.P99DeltaMs),
+                FormatDelta(result.CpuDelta), FormatDelta(result.GpuDelta), FormatDelta(result.RamDeltaGb));
+        }
+    }
 
     public RelayCommand StartFrameCaptureCommand => new(async _ => await StartFrameCaptureAsync());
     public RelayCommand StopFrameCaptureCommand => new(_ => _captureCancellation?.Cancel());
     public RelayCommand ExportFrameCaptureCommand => new(async _ => await ExportFrameCaptureAsync());
+    public RelayCommand SaveCaptureBaselineCommand => new(async _ => await SaveCaptureBaselineAsync());
 
     private string FormatLow(double? fps) => fps?.ToString("F1") ?? Loc["Session_Unknown"];
+    private string FormatDelta(double? value) => value?.ToString("+0.0;-0.0;0.0") ?? Loc["Session_Unknown"];
 
-    private bool CanCompareCaptures() => _previousCapture?.Statistics != null && _latestCapture?.Statistics != null &&
-        _previousCapture.Game == _latestCapture.Game;
+    private string[] ReadAppliedOptimization() => _gameSessions.Values.Select(active => active.Snapshot)
+        .OfType<Veloce.Core.Models.SnapshotRecord>().Where(snapshot => snapshot.IsActive)
+        .SelectMany(snapshot => snapshot.ChangedItems).Where(item => item.AfterActualValue != null)
+        .Select(item => $"{item.Category} / {item.TargetName} = {item.AfterActualValue}")
+        .Order(StringComparer.Ordinal).ToArray();
 
     private void ShowCaptureStatus(string key, string? error = null)
     {
@@ -134,6 +151,7 @@ public partial class MainViewModel
 
         using var cancellation = new CancellationTokenSource();
         _captureCancellation = cancellation;
+        _captureHardware.Clear();
         OnPropertyChanged(nameof(IsCapturingFrames));
         FrameStatistics = null;
         ShowCaptureStatus("Perf_InProgress");
@@ -145,18 +163,30 @@ public partial class MainViewModel
                 ShowCaptureStatus("Perf_NoGame");
                 return;
             }
-            var capture = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
+            var binary = new FileInfo(profile.ExecutablePath);
+            var conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc,
+                CaptureScenario.Trim(), ReadAppliedOptimization());
+            var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
                 new Progress<FrameStatistics?>(statistics => { if (IsCapturingFrames) FrameStatistics = statistics; }), cancellation.Token);
-            _previousCapture = string.Equals(_latestCapturePath, profile.ExecutablePath, StringComparison.OrdinalIgnoreCase)
-                ? _latestCapture : null;
+            var capture = captured with
+            {
+                Conditions = conditions with { ChangedDuringCapture = !conditions.OptimizationValues.SequenceEqual(
+                    ReadAppliedOptimization(), StringComparer.Ordinal) },
+                Hardware = _captureHardware.Where(sample => sample.Time >= captured.StartedAt).ToArray()
+            };
             _latestCapture = capture;
-            _latestCapturePath = profile.ExecutablePath;
+            _comparison = null;
             FrameStatistics = capture.Statistics;
-            OnPropertyChanged(nameof(CaptureComparison));
+            OnPropertyChanged(nameof(CaptureComparisonText));
             OnPropertyChanged(nameof(FrameTimePoints));
             OnPropertyChanged(nameof(HasFrameCapture));
             OnPropertyChanged(nameof(CaptureEvidence));
             await _frameCaptureStore.SaveAsync(capture);
+            if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline)
+            {
+                _comparison = Veloce.Performance.CaptureComparison.Compare(baseline, capture);
+                OnPropertyChanged(nameof(CaptureComparisonText));
+            }
             if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
             ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" : "Perf_Complete");
         }
@@ -172,6 +202,22 @@ public partial class MainViewModel
         {
             _captureCancellation = null;
             OnPropertyChanged(nameof(IsCapturingFrames));
+        }
+    }
+
+    private async Task SaveCaptureBaselineAsync()
+    {
+        if (IsCapturingFrames || _latestCapture is not { Statistics: not null, Conditions: not null } capture) return;
+        try
+        {
+            await _frameCaptureStore.SaveBaselineAsync(capture);
+            _comparison = null;
+            OnPropertyChanged(nameof(CaptureComparisonText));
+            ShowCaptureStatus("Perf_BaselineSaved");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ShowCaptureStatus("Perf_Error", ex.Message);
         }
     }
 
