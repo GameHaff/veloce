@@ -128,6 +128,8 @@ try {
         if ($game.MainWindowTitle -like '*OpenTTD*') { $game.MainWindowTitle }
     }
     $beforeEnd = Wait-For 'verified snapshot in game' {
+        $settings = Read-Settings
+        if ($settings.gameMode -ne 1 -or $settings.powerPlan -eq $report.phases.before.powerPlan) { return }
         Read-Session | Where-Object {
             $_.IsActive -and ($_.Items | Where-Object { $_.Category -eq 'GameMode' -and $_.IsMutated })
         } | Select-Object -First 1

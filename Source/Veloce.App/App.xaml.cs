@@ -25,6 +25,8 @@ namespace Veloce.App
         private SingleInstanceMutex? _singleInstanceMutex;
         private TrayIcon? _trayIcon;
         private bool _windowStylesLoaded;
+        private bool _hidingMainWindow;
+        private bool _exiting;
         private Rect? _windowBounds;
         private bool _windowWasMaximized;
         public static bool IsSafeMode { get; set; } = false;
@@ -186,7 +188,7 @@ namespace Veloce.App
             {
                 try
                 {
-                    _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, () => Shutdown(),
+                    _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray,
                         () => MainWindow?.IsVisible == true);
                     ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 }
@@ -237,10 +239,7 @@ namespace Veloce.App
                         created.WindowStartupLocation = WindowStartupLocation.Manual;
                     }
                     if (_windowWasMaximized) created.WindowState = WindowState.Maximized;
-                    created.Closed += (_, _) =>
-                    {
-                        if (ReferenceEquals(MainWindow, created) && _trayIcon != null) Shutdown();
-                    };
+                    created.Closed += (_, _) => { if (!_hidingMainWindow && _trayIcon != null) ExitFromTray(); };
                 }
                 var window = MainWindow;
                 if (!window.IsVisible)
@@ -266,8 +265,20 @@ namespace Veloce.App
             if (MainWindow is not { } window) return;
             _windowBounds = window.RestoreBounds;
             _windowWasMaximized = window.WindowState == WindowState.Maximized;
-            MainWindow = null;
-            window.Close();
+            _hidingMainWindow = true;
+            try
+            {
+                MainWindow = null;
+                window.Close();
+            }
+            finally { _hidingMainWindow = false; }
+        }
+
+        private void ExitFromTray()
+        {
+            if (_exiting) return;
+            _exiting = true;
+            Shutdown();
         }
 
         private void SetupCrashHandlers()
