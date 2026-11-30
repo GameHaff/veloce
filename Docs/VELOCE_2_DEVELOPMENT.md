@@ -38,6 +38,16 @@ Windows CI 수동 실행에서 `portable`, `host_integration`, `compare_performa
 
 ## Windows 포터블 검증 기록
 
+### 트레이 상주 경량화
+
+트레이 프로세스는 등록된 게임의 시작과 종료를 추적한다. 자동 부스트·복원 설정에 따라 시스템 변경을 적용하고, 세션과 결과를 저장한다. 시작 시 미완료 스냅샷을 검사해 다음에 창을 열 때 복구가 필요한지를 보여준다. 트레이에서 일반적인 대시보드 계측은 일시 정지한다. 사용자가 시작한 성능 캡처는 해당 세션 동안 계속 진행한다.
+
+Windows 셸 알림 아이콘은 일반 Win32 메시지 창을 사용한다. WPF 테마와 화면은 첫 창 열기까지 로드하지 않으며, 트레이 메뉴에서 숨기면 창을 닫고 게임 감지를 이어간다. 실제 Windows GUI에서 아이콘 등록, 창 열기, 메뉴에서 숨기기, 다시 열기 및 정상 종료를 검증했다. [Windows GUI](https://github.com/GameHaff/veloce/actions/runs/46440081371/artifacts/15388654053)
+
+동일 Windows Server 2025 러너에서 `1ae3a6a`와 `0afe5d4`를 비교했다. 트레이로 바로 시작한 경우 120초 평균 Working Set은 74.3 → 56.0 MiB, Private Bytes는 18.8 → 14.9 MiB, CPU는 0.3629 → 0.1620%였다. 열린 창의 60초 평균 Working Set은 157.4 → 142.3 MiB, Private Bytes는 70.3 → 64.9 MiB, CPU는 0.2725 → 0.4543%였다. 창을 연 뒤 숨긴 상태의 RAM은 별도로 측정해야 한다. [원본 측정값](https://github.com/GameHaff/veloce/actions/runs/46440081371/artifacts/15390785086)
+
+`0afe5d4`의 포터블 실행 파일은 134.4 MiB이며 SHA-256은 `50e629b54ca5c74803b9f063e8f8537a934e6c3f3629f2f6a94da0183cbe18ac`이다. Windows 빌드, 설치, 기본 테스트 122개와 GUI 검증이 통과했다. 바로 전 후보 `0c7d79b`에서 OpenTTD 강제 종료 후 복원을 포함한 호스트 통합 실행도 통과했다. [포터블 다운로드](https://github.com/GameHaff/veloce/actions/runs/46440081371/artifacts/15387553455) · [호스트 통합 실행](https://github.com/GameHaff/veloce/actions/runs/46437888396)
+
 ### 유휴 자원 사용량 개선
 
 `1ae3a6a`에서 관리 항목과 새 게임 설치 검색을 페이지 첫 방문으로 옮겼다. 등록된 게임 감지와 복구는 시작 시 활성화된다. 창 최소화와 트레이 상주 중 대시보드 계측을 중단하며, 진행 중인 성능 캡처는 그 자체의 계측을 계속한다.
