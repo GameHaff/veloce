@@ -1,6 +1,7 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
 using Veloce.Core.Localization;
+using Veloce.Core.Logging;
 
 namespace Veloce.App;
 
@@ -10,7 +11,10 @@ internal sealed class TrayIcon : IDisposable
     private const uint IconId = 1;
     private const uint AddIcon = 0, DeleteIcon = 2, SetVersion = 4;
     private const uint OpenCommand = 1, HideCommand = 2, ExitCommand = 3;
-    private readonly HwndSource _window;
+    private const string TrayWindowClass = "Veloce.TrayIcon";
+    private readonly IntPtr _module = GetModuleHandle(null);
+    private readonly WindowProcedure _windowProcedure;
+    private IntPtr _window;
     private readonly int _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private readonly Action _open;
     private readonly Action _hide;
@@ -24,23 +28,27 @@ internal sealed class TrayIcon : IDisposable
         _hide = hide;
         _exit = exit;
         _isVisible = isVisible;
-        _window = new HwndSource(new HwndSourceParameters("Veloce notification icon")
+        _windowProcedure = HandleMessage;
+        var windowClass = new WindowClass
         {
-            WindowStyle = unchecked((int)0x80000000), // hidden top-level WS_POPUP receives Explorer broadcasts
-            ExtendedWindowStyle = 0x80 // WS_EX_TOOLWINDOW
-        });
+            Name = TrayWindowClass, Instance = _module, Procedure = _windowProcedure
+        };
+        if (RegisterClass(ref windowClass) == 0) throw new Win32Exception();
         try
         {
+            // Hidden top-level windows receive Explorer broadcasts, unlike a message-only window.
+            _window = CreateWindowEx(0x80, TrayWindowClass, "Veloce notification icon", 0x80000000,
+                0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, _module, IntPtr.Zero);
+            if (_window == IntPtr.Zero) throw new Win32Exception();
             if (ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out var icon, 1) != 1 || icon == IntPtr.Zero)
                 throw new InvalidOperationException("Could not load the Veloce executable icon.");
             _data = new IconData
             {
-                Size = (uint)Marshal.SizeOf<IconData>(), Window = _window.Handle, Id = IconId,
+                Size = (uint)Marshal.SizeOf<IconData>(), Window = _window, Id = IconId,
                 Flags = 0x87, // NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
                 Callback = CallbackMessage, Icon = icon, Tooltip = "Veloce", Version = 4,
                 Info = string.Empty, InfoTitle = string.Empty
             };
-            _window.AddHook(HandleMessage);
             if (!RegisterIcon()) throw new InvalidOperationException("Windows could not add the Veloce notification icon.");
         }
         catch
@@ -56,20 +64,25 @@ internal sealed class TrayIcon : IDisposable
         return ShellNotifyIcon(SetVersion, ref _data);
     }
 
-    private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam)
     {
         if (message == _taskbarCreated && message != 0)
         {
-            RegisterIcon();
+            if (_data.Icon != IntPtr.Zero) RegisterIcon();
+            return IntPtr.Zero;
         }
         else if (message == CallbackMessage && (uint)(lParam.ToInt64() & 0xFFFF0000) >> 16 == IconId)
         {
             int notification = (int)(lParam.ToInt64() & 0xFFFF);
-            if (notification is 0x400 or 0x401 or 0x203) _open(); // NIN_SELECT, NIN_KEYSELECT, WM_LBUTTONDBLCLK
-            else if (notification == 0x7B) ShowMenu((short)wParam.ToInt64(), (short)(wParam.ToInt64() >> 16));
-            handled = true;
+            try
+            {
+                if (notification is 0x400 or 0x401 or 0x203) _open(); // NIN_SELECT, NIN_KEYSELECT, WM_LBUTTONDBLCLK
+                else if (notification == 0x7B) ShowMenu((short)wParam.ToInt64(), (short)(wParam.ToInt64() >> 16));
+            }
+            catch (Exception ex) { Logger.Error(ex.Message, "TrayIcon"); }
+            return IntPtr.Zero;
         }
-        return IntPtr.Zero;
+        return DefWindowProc(hwnd, message, wParam, lParam);
     }
 
     private void ShowMenu(int x, int y)
@@ -83,9 +96,9 @@ internal sealed class TrayIcon : IDisposable
             AppendMenu(menu, 0, OpenCommand, loc["Tray_Open"]);
             AppendMenu(menu, _isVisible() ? 0u : 1u, HideCommand, loc["Tray_Hide"]);
             AppendMenu(menu, 0, ExitCommand, loc["Tray_Exit"]);
-            SetForegroundWindow(_window.Handle);
-            selected = TrackPopupMenuEx(menu, 0x102, x, y, _window.Handle, IntPtr.Zero); // TPM_RETURNCMD | TPM_RIGHTBUTTON
-            PostMessage(_window.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            SetForegroundWindow(_window);
+            selected = TrackPopupMenuEx(menu, 0x102, x, y, _window, IntPtr.Zero); // TPM_RETURNCMD | TPM_RIGHTBUTTON
+            PostMessage(_window, 0, IntPtr.Zero, IntPtr.Zero);
         }
         finally { DestroyMenu(menu); }
 
@@ -105,7 +118,27 @@ internal sealed class TrayIcon : IDisposable
             DestroyIcon(_data.Icon);
             _data.Icon = IntPtr.Zero;
         }
-        _window.Dispose();
+        if (_window != IntPtr.Zero)
+        {
+            DestroyWindow(_window);
+            _window = IntPtr.Zero;
+        }
+        UnregisterClass(TrayWindowClass, _module);
+        GC.KeepAlive(_windowProcedure);
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate IntPtr WindowProcedure(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WindowClass
+    {
+        public uint Style;
+        public WindowProcedure Procedure;
+        public int ClassExtra, WindowExtra;
+        public IntPtr Instance, Icon, Cursor, Background;
+        public string? MenuName;
+        public string Name;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -155,4 +188,23 @@ internal sealed class TrayIcon : IDisposable
 
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string? module);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern ushort RegisterClass(ref WindowClass windowClass);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWindowEx(uint extendedStyle, string className, string windowName, uint style,
+        int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr DefWindowProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyWindow(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool UnregisterClass(string className, IntPtr instance);
 }
