@@ -313,10 +313,7 @@ namespace Veloce.App.Preload
                     try
                     {
                         var discovered = await discoveryEngine.DiscoverAllGamesAsync(null, quickCts.Token);
-                        foreach (var g in discovered)
-                        {
-                            repo.AddOrUpdateProfile(g);
-                        }
+                        discoveryEngine.MergeDiscoveredIntoRepository(discovered, repo);
                     }
                     catch (OperationCanceledException) { }
                 }

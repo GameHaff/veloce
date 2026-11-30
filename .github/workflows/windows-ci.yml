@@ -25,7 +25,7 @@ permissions:
 
 concurrency:
   group: windows-ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.host_integration || false }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build-and-test:
@@ -67,6 +67,25 @@ jobs:
           } else {
             ./Scripts/Test-WindowsGui.ps1
           }
+
+      - name: Verify portable installation and upgrade
+        if: github.ref == 'refs/heads/main' || inputs.portable
+        shell: powershell
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP ('Veloce Install ' + [guid]::NewGuid().ToString('N'))
+          New-Item -Type Directory -Path $destination | Out-Null
+          try {
+            $marker = Join-Path $destination 'preserve.txt'
+            Set-Content $marker 'user file'
+            $settings = @{ InstallDir = $destination; CreateDesktopShortcut = $false; CreateStartMenuShortcut = $false; LaunchAfterInstall = $false }
+            ./Installer/Install-Veloce.ps1 @settings
+            ./Installer/Install-Veloce.ps1 @settings
+            if ((Get-Content $marker) -ne 'user file') { throw 'Installation modified an unrelated file.' }
+            $sourceHash = (Get-FileHash Build/Standalone/Veloce.exe -Algorithm SHA256).Hash
+            if ((Get-FileHash (Join-Path $destination Veloce.exe) -Algorithm SHA256).Hash -ne $sourceHash) {
+              throw 'Installed portable executable hash does not match the built package.'
+            }
+          } finally { Remove-Item -LiteralPath $destination -Recurse -Force }
 
       - name: Upload GUI screenshots and diagnostics
         if: ${{ always() }}

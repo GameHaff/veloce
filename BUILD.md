@@ -47,4 +47,10 @@ dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-
 - `Build/Release/Veloce.exe` (Lightweight framework-dependent launcher)
 - `Build/Standalone/Veloce.exe` (100% self-contained portable executable)
 
+On Windows, `Installer/Install-Veloce.ps1` installs the portable executable into
+the current user's Programs directory by default. The installer verifies the
+staged executable before replacing an older copy. The portable CI job also
+installs and upgrades in a temporary directory and checks that an existing
+unrelated file survives.
+
 For the opt-in Windows checks and measurement method, see [Veloce 2.0 development](Docs/VELOCE_2_DEVELOPMENT.md).
