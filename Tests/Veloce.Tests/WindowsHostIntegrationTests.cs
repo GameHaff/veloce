@@ -96,6 +96,19 @@ public class WindowsHostIntegrationTests
         Assert.Equal(ServiceControllerStatus.Running, controller.Status);
         Assert.Equal("Running", item.Status);
 
+        using var dependent = new ServiceController(RequiredVariable("VELOCE_TEST_DEPENDENT_SERVICE"));
+        dependent.Start();
+        dependent.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(5));
+        var rejected = await manager.StopServiceAsync(item);
+        Assert.False(rejected.Success);
+        Assert.Contains(dependent.DisplayName, rejected.Message);
+        controller.Refresh();
+        dependent.Refresh();
+        Assert.Equal(ServiceControllerStatus.Running, controller.Status);
+        Assert.Equal(ServiceControllerStatus.Running, dependent.Status);
+        dependent.Stop();
+        dependent.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
+
         var stop = await manager.StopServiceAsync(item);
         Assert.True(stop.Success, stop.Message);
         controller.Refresh();

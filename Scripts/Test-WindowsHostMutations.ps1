@@ -10,6 +10,8 @@ $env:VELOCE_CLEANER_SANDBOX = Join-Path $root.FullName 'cleaner'
 $temp = Join-Path $env:VELOCE_CLEANER_SANDBOX 'temp'
 New-Item -ItemType Directory -Force $temp | Out-Null
 $serviceCreated = $false
+$dependentCreated = $false
+$env:VELOCE_TEST_DEPENDENT_SERVICE = $env:VELOCE_TEST_SERVICE + 'Dependent'
 $taskCreated = $false
 $taskName = 'VeloceIntegrationTest' + [guid]::NewGuid().ToString('N')
 $env:VELOCE_TEST_TASK_PATH = "\$taskName"
@@ -21,16 +23,19 @@ using System.ServiceProcess;
 
 public sealed class DisposableService : ServiceBase
 {
-    public DisposableService() { ServiceName = "$env:VELOCE_TEST_SERVICE"; CanStop = true; }
-    public static void Main() { Run(new DisposableService()); }
+    public DisposableService(string name) { ServiceName = name; CanStop = true; }
+    public static void Main(string[] args) { Run(new DisposableService(args[0])); }
 }
 "@ | Set-Content $source -Encoding ASCII
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     & $compiler /nologo /target:exe /reference:System.ServiceProcess.dll "/out:$exe" $source
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the disposable service.' }
     $binaryPath = '"' + $exe + '"'
-    New-Service -Name $env:VELOCE_TEST_SERVICE -BinaryPathName $binaryPath -StartupType Manual | Out-Null
+    New-Service -Name $env:VELOCE_TEST_SERVICE -BinaryPathName "$binaryPath $env:VELOCE_TEST_SERVICE" -StartupType Manual | Out-Null
     $serviceCreated = $true
+    New-Service -Name $env:VELOCE_TEST_DEPENDENT_SERVICE -BinaryPathName "$binaryPath $env:VELOCE_TEST_DEPENDENT_SERVICE" `
+        -DependsOn $env:VELOCE_TEST_SERVICE -StartupType Manual | Out-Null
+    $dependentCreated = $true
     $action = New-ScheduledTaskAction -Execute "$env:WINDIR/System32/cmd.exe" -Argument '/c exit 0'
     Register-ScheduledTask -TaskName $taskName -Action $action -Force | Out-Null
     $taskCreated = $true
@@ -46,6 +51,11 @@ public sealed class DisposableService : ServiceBase
 }
 finally {
     if ($taskCreated) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
+    if ($dependentCreated) {
+        Stop-Service -Name $env:VELOCE_TEST_DEPENDENT_SERVICE -ErrorAction SilentlyContinue
+        sc.exe delete $env:VELOCE_TEST_DEPENDENT_SERVICE
+        if ($LASTEXITCODE -ne 0) { throw 'Could not remove the dependent test service.' }
+    }
     if ($serviceCreated) {
         Stop-Service -Name $env:VELOCE_TEST_SERVICE -ErrorAction SilentlyContinue
         sc.exe delete $env:VELOCE_TEST_SERVICE

@@ -59,8 +59,9 @@ namespace Veloce.Management
                 try
                 {
                     var services = ServiceController.GetServices();
-                    foreach (var s in services)
+                    foreach (var service in services)
                     {
+                        using var s = service;
                         try
                         {
                             string svcName = s.ServiceName ?? "Unknown";
@@ -109,7 +110,8 @@ namespace Veloce.Management
         public async Task<(bool Success, string Message)> StopServiceAsync(WindowsServiceItem item)
         {
             bool isKr = LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
-            if (item.IsProtected)
+            if (item.IsProtected || ProtectedCoreServices.Contains(item.ServiceName) ||
+                ExplanationMetadataRepository.GetServiceExplanation(item.ServiceName).IsProtected)
             {
                 Logger.Warning($"Attempted to stop protected service '{item.ServiceName}'. Operation blocked.", "ServiceManager");
                 return (false, isKr ? "Windows 핵심 보호 서비스는 중지할 수 없습니다." : "Cannot modify protected core Windows service");
@@ -131,8 +133,24 @@ namespace Veloce.Management
                         return (false, isKr ? $"정책상 서비스 {item.ServiceName}을(를) 중지할 수 없습니다." : $"Service {item.ServiceName} cannot be stopped by policy");
                     }
 
+                    var activeDependents = new List<string>();
+                    foreach (var dependent in controller.DependentServices)
+                    {
+                        using (dependent)
+                        {
+                            if (dependent.Status != ServiceControllerStatus.Stopped)
+                                activeDependents.Add(dependent.DisplayName);
+                        }
+                    }
+                    if (activeDependents.Count != 0)
+                    {
+                        var services = string.Join(", ", activeDependents);
+                        return (false, isKr ? $"이 서비스에 의존하는 실행 중인 서비스가 있습니다. {services}" :
+                            $"These running services depend on the selected service. {services}");
+                    }
+
                     Logger.Info($"Stopping service: {item.ServiceName}", "ServiceManager");
-                    controller.Stop();
+                    controller.Stop(stopDependentServices: false);
                     controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
 
                     controller.Refresh();
