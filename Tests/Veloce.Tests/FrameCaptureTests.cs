@@ -15,12 +15,16 @@ public sealed class FrameCaptureTests
     public async Task CaptureReadsRealEtwFrames()
     {
         var executable = Environment.GetEnvironmentVariable("VELOCE_TEST_PRESENTER")!;
-        using var target = Process.Start(executable)!;
+        var destination = Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!;
+        using var target = Process.Start(new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true
+        })!;
+        var rendererMessages = target.StandardOutput.ReadToEndAsync();
         try
         {
             await Task.Delay(1500);
             Assert.False(target.HasExited, $"D3D fixture exited with {(target.HasExited ? target.ExitCode : 0)}");
-            var destination = Environment.GetEnvironmentVariable("VELOCE_TEST_FRAME_RESULT")!;
             await using var rawOutput = File.CreateText(Path.ChangeExtension(destination, ".csv"));
             await using var diagnostics = File.CreateText(Path.ChangeExtension(destination, ".log"));
             var capture = await PresentMonCapture.RunAsync(
@@ -35,6 +39,7 @@ public sealed class FrameCaptureTests
         {
             if (!target.HasExited) target.Kill();
             await target.WaitForExitAsync();
+            await File.WriteAllTextAsync(Path.ChangeExtension(destination, ".renderer.log"), await rendererMessages);
         }
     }
 

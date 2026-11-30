@@ -59,10 +59,12 @@ public static class PresentMonCapture
     {
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
-        using var process = Process.Start(CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
+        var command = CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
             "--session_name", traceName, "--v1_metrics", "--output_stdout", "--no_console_stats",
             "--no_track_input", "--timed", "30", "--terminate_after_timed",
-            "--terminate_on_proc_exit")) ?? throw new InvalidOperationException("PresentMon did not start.");
+            "--terminate_on_proc_exit");
+        if (diagnostics != null) command.ArgumentList.Add("--track_etw_status");
+        using var process = Process.Start(command) ?? throw new InvalidOperationException("PresentMon did not start.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
         var errors = process.StandardError.ReadToEndAsync();
