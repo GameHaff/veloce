@@ -86,13 +86,14 @@ public static class PresentMonCapture
 {
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null, TextWriter? diagnostics = null)
+        TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null)
     {
         using var target = Process.GetProcessById(pid);
         var started = target.StartTime;
         var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress,
             cancellationToken, rawOutput, diagnostics);
         if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
+        startingSubmissionCapture?.Invoke();
         return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, null,
             cancellationToken, rawOutput, diagnostics);
     }

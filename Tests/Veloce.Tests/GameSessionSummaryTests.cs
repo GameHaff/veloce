@@ -148,6 +148,36 @@ public class GameSessionSummaryTests
     }
 
     [Fact]
+    public async Task ProcessOnlyBoostLeavesSharedOptimizersUntouched()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var snapshots = new SnapshotEngine(directory);
+        var shared = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
+        var priority = new FakeMutableResourceOptimizer { Id = "ProcessPriority" };
+        var engine = new BoostEngine(snapshots, [shared, priority]);
+        bool enabled = Veloce.Core.Configuration.ConfigurationManager.Current.EnableProcessPriorityOptimization;
+        try
+        {
+            Veloce.Core.Configuration.ConfigurationManager.Current.EnableProcessPriorityOptimization = true;
+            var first = await engine.BoostAsync("First game", "first", PerformanceProfileType.Gaming, processOnly: true);
+            Assert.Equal("A", shared.CurrentValue);
+            Assert.Equal("B", priority.CurrentValue);
+            Assert.Equal("ProcessPriority", Assert.Single(first.Snapshot!.ChangedItems).Category);
+
+            Veloce.Core.Configuration.ConfigurationManager.Current.EnableProcessPriorityOptimization = false;
+            priority.CurrentValue = "A";
+            var second = await engine.BoostAsync("Second game", "second", PerformanceProfileType.Aggressive, processOnly: true);
+            Assert.Empty(second.Snapshot!.ChangedItems);
+            Assert.Equal("A", priority.CurrentValue);
+        }
+        finally
+        {
+            Veloce.Core.Configuration.ConfigurationManager.Current.EnableProcessPriorityOptimization = enabled;
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SharedSettingsRestoreOnlyAfterTheLastGameExits()
     {
         Task test = Task.CompletedTask;

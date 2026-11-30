@@ -227,7 +227,8 @@ public partial class MainViewModel
             var conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc,
                 CaptureScenario.Trim(), ReadAppliedOptimization());
             var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
-                new Progress<FrameStatistics?>(statistics => { if (IsCapturingFrames) FrameStatistics = statistics; }), cancellation.Token);
+                new Progress<FrameStatistics?>(statistics => { if (_collectCaptureHardware) FrameStatistics = statistics; }), cancellation.Token,
+                startingSubmissionCapture: () => ShowCaptureStatus("Perf_InProgressSubmitted"));
             _collectCaptureHardware = false;
             var capture = captured with
             {

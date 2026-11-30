@@ -159,7 +159,7 @@ namespace Veloce.Optimization.Optimizers
                 {
                     try
                     {
-                        var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
+                        using var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
                         if (targetProc.HasExited)
                         {
                             return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true, Message = "Process has already exited naturally.", Duration = sw.Elapsed });
@@ -184,11 +184,15 @@ namespace Veloce.Optimization.Optimizers
                         }
 
                         uint originalPriority = StringToPriority(item.BeforeValue);
+                        if (originalPriority == 0)
+                            throw new InvalidOperationException("The snapshot does not contain a supported original priority.");
                         IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
                         if (hProc != IntPtr.Zero)
                         {
                             try
                             {
+                                if (!IsSameProcess(hProc, item.TargetStartTime.Value))
+                                    throw new InvalidOperationException("The opened process no longer matches the snapshot.");
                                 uint current = NativeMethods.GetPriorityClass(hProc);
                                 if (current == originalPriority)
                                     return Task.FromResult(new OptimizationResult { OptimizerName = Name,
