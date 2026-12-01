@@ -3,11 +3,13 @@ using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using Veloce.Core.Models;
 using Veloce.Performance;
 
 namespace Veloce.App.ViewModels;
@@ -17,6 +19,8 @@ public partial class MainViewModel
     private CancellationTokenSource? _captureCancellation;
     private FrameCapture? _latestCapture;
     private CaptureComparison? _comparison;
+    private BoostBenchmark _boostBenchmark = new();
+    private string? _boostBenchmarkIssue;
     private readonly List<CaptureHardwareSample> _captureHardware = [];
     private bool _collectCaptureHardware;
     private volatile bool _telemetryVisible;
@@ -172,6 +176,61 @@ public partial class MainViewModel
     public RelayCommand StopFrameCaptureCommand => new(_ => _captureCancellation?.Cancel());
     public RelayCommand ExportFrameCaptureCommand => new(async _ => await ExportFrameCaptureAsync());
     public RelayCommand SaveCaptureBaselineCommand => new(async _ => await SaveCaptureBaselineAsync());
+    public RelayCommand CaptureBenchmarkTrialCommand => new(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
+        _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete);
+    public RelayCommand ResetBoostBenchmarkCommand => new(_ =>
+    {
+        _boostBenchmark = new();
+        UpdateBoostBenchmark();
+    }, _ => !IsCapturingFrames && (_boostBenchmark.BaselineCount > 0 || _boostBenchmarkIssue != null));
+
+    public string BoostBenchmarkStatus
+    {
+        get
+        {
+            var progress = string.Format(Loc["Bench_Progress"], _boostBenchmark.BaselineCount,
+                _boostBenchmark.BoostedCount, BoostBenchmark.CapturesPerPhase);
+            var step = Loc[_boostBenchmark.Phase switch
+            {
+                BoostBenchmarkPhase.Baseline => "Bench_OffStep",
+                BoostBenchmarkPhase.Boosted => "Bench_OnStep",
+                _ => "Bench_Complete"
+            }];
+            return $"{progress}{Environment.NewLine}{step}" + (_boostBenchmarkIssue == null
+                ? string.Empty : Environment.NewLine + Loc[_boostBenchmarkIssue]);
+        }
+    }
+
+    public string BoostBenchmarkResultDisplay
+    {
+        get
+        {
+            if (_boostBenchmark.GetResult() is not { } result) return string.Empty;
+            var metric = Loc[result.Metric == FrameMetric.Submitted ? "Bench_Submission" : "Bench_Display"];
+            var average = FormatBenchmarkMetric(Loc["Bench_Average"], result.AverageFps);
+            var low = result.OnePercentLow is { } value
+                ? FormatBenchmarkMetric("1% Low", value) : Loc["Bench_MissingLow"];
+            return string.Join(Environment.NewLine, metric, average, low, Loc["Bench_Limits"]);
+        }
+    }
+
+    private string FormatBenchmarkMetric(string label, BoostBenchmarkMetric metric) =>
+        string.Format(Loc["Bench_Metric"], label, metric.Baseline.Mean, metric.Baseline.Minimum, metric.Baseline.Maximum,
+            metric.Boosted.Mean, metric.Boosted.Minimum, metric.Boosted.Maximum, FormatDelta(metric.Delta),
+            Loc[metric.Direction switch
+            {
+                BoostBenchmarkDirection.Higher => "Bench_Higher",
+                BoostBenchmarkDirection.Lower => "Bench_Lower",
+                _ => "Bench_Unclear"
+            }]);
+
+    private void UpdateBoostBenchmark(string? issue = null)
+    {
+        _boostBenchmarkIssue = issue;
+        OnPropertyChanged(nameof(BoostBenchmarkStatus));
+        OnPropertyChanged(nameof(BoostBenchmarkResultDisplay));
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     private string FormatLow(double? fps) => fps?.ToString("F1") ?? Loc["Session_Unknown"];
     private string FormatDelta(double? value) => value?.ToString("+0.0;-0.0;0.0") ?? Loc["Session_Unknown"];
@@ -182,6 +241,26 @@ public partial class MainViewModel
         .Select(item => $"{item.Category} / {item.TargetName} = {item.AfterActualValue}")
         .Order(StringComparer.Ordinal).ToArray();
 
+    private string[]? ReadBenchmarkOptimization(GameProfile profile, ActiveGameSession active, BoostBenchmarkPhase phase)
+    {
+        if (_optimizationGate.CurrentCount == 0 || HasUnfinishedSessions || _gameSessions.Count != 1 || active.Ended ||
+            _stateMachine.CurrentState is OptimizationState.Error or OptimizationState.RecoveryRequired ||
+            !_gameSessions.ContainsKey(active.Session.Id) || _gameDetectionEngine?.ActiveSessionId != active.Session.Id)
+            return null;
+        var snapshots = ReadSnapshots().ToArray();
+        if (snapshots.Any(snapshot => snapshot.RecoveryRequired || (snapshot.IsActive && !snapshot.IsPersisted))) return null;
+        var activeSnapshots = snapshots.Where(snapshot => snapshot.IsActive && snapshot.Items.Any(item => item.NeedsRestore)).ToArray();
+        if (phase == BoostBenchmarkPhase.Baseline)
+            return (!Config.EnableAutoBoost || !profile.AutoBoost) && activeSnapshots.Length == 0 ? [] : null;
+        if (activeSnapshots.Length != 1 || activeSnapshots[0] is not { ApplyFailed: false, RecoveryRequired: false, IsPersisted: true } snapshot ||
+            snapshot.GameSession?.Id != active.Session.Id)
+            return null;
+        var changes = snapshot.Items.Where(item => item.NeedsRestore).ToArray();
+        if (changes.Any(item => item.Status != OptimizerStatus.Success || item.AfterActualValue == null)) return null;
+        return changes.Select(item => $"{item.Category} / {item.TargetName}: {item.BeforeValue} → {item.AfterActualValue}")
+            .Order(StringComparer.Ordinal).ToArray();
+    }
+
     private void ShowCaptureStatus(string key, string? error = null)
     {
         _captureMessage = key;
@@ -189,17 +268,27 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(CaptureStatus));
     }
 
-    private async Task StartFrameCaptureAsync()
+    private async Task StartFrameCaptureAsync(bool benchmarkTrial = false)
     {
         if (_captureCancellation != null) return;
-        var sessionId = _gameDetectionEngine?.ActiveSessionId;
-        var active = sessionId == null ? null : _gameSessions.GetValueOrDefault(sessionId);
-        var target = _gameDetectionEngine?.ActiveGameProcess;
-        var profile = _gameDetectionEngine?.ActiveGameProfile;
-        if (active == null || profile == null || target == null || App.IsSafeMode)
+        if (App.IsSafeMode || _gameDetectionEngine?.GetActiveTarget() is not { } detected ||
+            !_gameSessions.TryGetValue(detected.SessionId, out var active))
         {
             ShowCaptureStatus("Perf_NoGame");
             return;
+        }
+        var (profile, target, _) = detected;
+
+        var trialPhase = _boostBenchmark.Phase;
+        if (benchmarkTrial)
+        {
+            if (trialPhase == BoostBenchmarkPhase.Complete) return;
+            if (string.IsNullOrWhiteSpace(CaptureScenario))
+            {
+                UpdateBoostBenchmark("Bench_MissingScenario");
+                return;
+            }
+            UpdateBoostBenchmark();
         }
 
         if (_presentMonPath == null || !File.Exists(_presentMonPath))
@@ -219,6 +308,7 @@ public partial class MainViewModel
         _collectCaptureHardware = true;
         UpdateTelemetryDemand();
         OnPropertyChanged(nameof(IsCapturingFrames));
+        CommandManager.InvalidateRequerySuggested();
         FrameStatistics = null;
         ShowCaptureStatus("Perf_InProgress");
         try
@@ -230,18 +320,42 @@ public partial class MainViewModel
                 return;
             }
             var binary = new FileInfo(profile.ExecutablePath);
+            long optimizationVersion = Interlocked.Read(ref _optimizationOperationVersion);
+            var optimization = benchmarkTrial ? ReadBenchmarkOptimization(profile, active, trialPhase) : ReadAppliedOptimization();
+            if (optimization == null)
+            {
+                UpdateBoostBenchmark(trialPhase == BoostBenchmarkPhase.Baseline ? "Bench_OffRequired" : "Bench_OnRequired");
+                ShowCaptureStatus("Perf_Idle");
+                return;
+            }
+            var collector = new FileInfo(_presentMonPath);
             var conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc,
-                CaptureScenario.Trim(), ReadAppliedOptimization());
+                CaptureScenario.Trim(), optimization, CollectorIdentity: $"{collector.FullName}\n{collector.Length}\n{collector.LastWriteTimeUtc.Ticks}");
             var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
                 new Progress<FrameStatistics?>(statistics => { if (_collectCaptureHardware) FrameStatistics = statistics; }), cancellation.Token,
                 startingSubmissionCapture: () => ShowCaptureStatus("Perf_InProgressSubmitted"));
             _collectCaptureHardware = false;
+            var currentOptimization = benchmarkTrial
+                ? ReadBenchmarkOptimization(profile, active, trialPhase) : ReadAppliedOptimization();
+            bool unstable = currentOptimization == null || !optimization.SequenceEqual(currentOptimization, StringComparer.Ordinal);
+            if (benchmarkTrial)
+            {
+                binary.Refresh();
+                collector.Refresh();
+                unstable |= Interlocked.Read(ref _optimizationOperationVersion) != optimizationVersion || live.HasExited ||
+                    !binary.Exists || binary.Length != conditions.ExecutableSize || binary.LastWriteTimeUtc != conditions.ExecutableModifiedUtc ||
+                    !collector.Exists || conditions.CollectorIdentity != $"{collector.FullName}\n{collector.Length}\n{collector.LastWriteTimeUtc.Ticks}";
+            }
             var capture = captured with
             {
-                Conditions = conditions with { ChangedDuringCapture = !conditions.OptimizationValues.SequenceEqual(
-                    ReadAppliedOptimization(), StringComparer.Ordinal) },
+                Conditions = conditions with { ChangedDuringCapture = unstable },
                 Hardware = _captureHardware.Where(sample => sample.Time >= captured.StartedAt).ToArray()
             };
+            if (benchmarkTrial)
+            {
+                var outcome = _boostBenchmark.Accept(capture);
+                UpdateBoostBenchmark(outcome == BoostBenchmarkAcceptance.Accepted ? null : $"Bench_{outcome}");
+            }
             _latestCapture = capture;
             _comparison = null;
             FrameStatistics = capture.Statistics;
@@ -250,6 +364,7 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(HasFrameCapture));
             OnPropertyChanged(nameof(CaptureEvidence));
             await _frameCaptureStore.SaveAsync(capture);
+            RefreshSessionHistory();
             if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline)
             {
                 _comparison = Veloce.Performance.CaptureComparison.Compare(baseline, capture);
@@ -273,6 +388,7 @@ public partial class MainViewModel
             _collectCaptureHardware = false;
             UpdateTelemetryDemand();
             OnPropertyChanged(nameof(IsCapturingFrames));
+            CommandManager.InvalidateRequerySuggested();
             OnPropertyChanged(nameof(LiveFrameDisplay));
         }
     }

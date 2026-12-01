@@ -98,9 +98,21 @@
                                             CommandParameter="{Binding}" Height="26" Padding="10,0" />
                                 </StackPanel>
 
-                                <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="✕" 
-                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DeleteGameCommand}" 
-                                        CommandParameter="{Binding}" Width="28" Height="28" Padding="0" VerticalAlignment="Center" />
+                                <WrapPanel Grid.Column="3" VerticalAlignment="Center" MaxWidth="235">
+                                    <Button Style="{StaticResource SecondaryButton}" Height="28" Padding="8,0" Margin="0,0,6,0"
+                                            AutomationProperties.AutomationId="GameProfile.Edit"
+                                            Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileEdit], Mode=OneWay}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.EditGameProfileCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource SecondaryButton}" Height="28" Padding="8,0" Margin="0,0,6,0"
+                                            AutomationProperties.AutomationId="Monitoring.LaunchGame"
+                                            Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.MonitoringText[LaunchGame], Mode=OneWay}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchMonitoredGameCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource DangerButton}" Content="✕" Padding="0"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DeleteGameCommand}"
+                                            CommandParameter="{Binding}" Width="28" Height="28" />
+                                </WrapPanel>
                             </Grid>
                         </Border>
                     </DataTemplate>

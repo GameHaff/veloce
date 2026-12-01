@@ -153,7 +153,7 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "CoreParking");
-            if (item == null || !uint.TryParse(item.BeforeValue, out uint origVal))
+            if (item == null || !uint.TryParse(item.BeforeValue, out uint origVal) || origVal > 100)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No core parking snapshot", Duration = sw.Elapsed });
             }
@@ -209,6 +209,8 @@ namespace Veloce.Optimization.Optimizers
                 {
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readBeforeRes}", Duration = sw.Elapsed });
                 }
+                if (currentVal > 100)
+                    throw new InvalidOperationException("Could not verify a valid core parking percentage.");
 
                 if (currentVal == origVal)
                 {
@@ -222,8 +224,12 @@ namespace Veloce.Optimization.Optimizers
                     });
                 }
 
-                if (!item.MatchesAppliedValue(currentVal.ToString()))
-                    throw new InvalidOperationException("Core parking changed outside Veloce. No setting was overwritten.");
+                if (RestoreValueGuard.Check(this, item, currentVal.ToString()) is { } guarded)
+                {
+                    // Legacy snapshots use the active plan as a fallback and cannot authorize overwriting a conflict.
+                    if (item.TargetName == "MinCores") guarded.RestoreConflictValue = null;
+                    return Task.FromResult(guarded);
+                }
 
                 // Apply
                 uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);

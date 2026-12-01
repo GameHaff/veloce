@@ -8,6 +8,8 @@ using Veloce.Core.Models;
 
 namespace Veloce.GameDetection
 {
+    public enum GameProfileUpdateResult { Updated, NotFound, ChangedSinceReview, StorageFailed }
+
     public class GameProfileRepository
     {
         private static readonly string DefaultStorageDir = Path.Combine(
@@ -81,6 +83,36 @@ namespace Veloce.GameDetection
             lock (_lock)
             {
                 _profiles.RemoveAll(p => p.Id == id);
+                SaveProfiles();
+            }
+        }
+
+        public GameProfileUpdateResult TryUpdateSettings(string id, GameProfileSettings expected, GameProfileSettings updated)
+        {
+            lock (_lock)
+            {
+                int index = _profiles.FindIndex(profile => profile.Id == id);
+                if (index < 0) return GameProfileUpdateResult.NotFound;
+                var current = _profiles[index];
+                if (GameProfileSettings.From(current) != expected) return GameProfileUpdateResult.ChangedSinceReview;
+
+                var proposed = _profiles.ToArray();
+                proposed[index] = current.Copy();
+                updated.ApplyTo(proposed[index]);
+                if (!SaveProfiles(proposed)) return GameProfileUpdateResult.StorageFailed;
+
+                updated.ApplyTo(current);
+                return GameProfileUpdateResult.Updated;
+            }
+        }
+
+        public void RecordPlayed(string profileId, DateTime when)
+        {
+            lock (_lock)
+            {
+                var profile = _profiles.Find(profile => profile.Id == profileId);
+                if (profile == null) return;
+                profile.LastPlayed = when;
                 SaveProfiles();
             }
         }
@@ -168,8 +200,9 @@ namespace Veloce.GameDetection
             }
         }
 
-        private void SaveProfiles()
+        private bool SaveProfiles(IReadOnlyCollection<GameProfile>? profiles = null)
         {
+            string temporary = _storagePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 if (!Directory.Exists(_storageDirectory))
@@ -178,13 +211,25 @@ namespace Veloce.GameDetection
                 }
 
                 var options = new JsonSerializerOptions { WriteIndented = true };
-                string json = JsonSerializer.Serialize(_profiles, options);
-                File.WriteAllText(_storagePath, json);
-                Logger.Info($"Saved {_profiles.Count} game profiles to disk", "GameDetection");
+                using (var stream = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, profiles ?? _profiles, options);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, _storagePath, overwrite: true);
+                Logger.Info($"Saved {(profiles ?? _profiles).Count} game profiles to disk", "GameDetection");
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.Error($"Failed to save game profiles: {ex.Message}", "GameDetection");
+                return false;
+            }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
     }

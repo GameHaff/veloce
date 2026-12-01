@@ -269,6 +269,7 @@ namespace Veloce.App.ViewModels
                 if (SetProperty(ref _currentView, value)) 
                 {
                     if (value != "Snapshots") SetSessionDetails(null);
+                    else RefreshSessionHistory();
                     UpdateTelemetryDemand();
                     _ = LoadPageDataAsync(value);
                     OnPropertyChanged(nameof(CurrentViewTitle)); 
@@ -610,6 +611,7 @@ _serviceManager = container.ServiceManager;
                 {
                     _gameDetectionEngine.GameStarted += (prof, proc, session) => RunOnUI(() => { RefreshDashboardState(); _ = OnGameStartedAsync(prof, proc, session); });
                     _gameDetectionEngine.GameExited += (prof, session) => RunOnUI(() => { RefreshDashboardState(); _ = OnGameExitedAsync(prof, session); });
+                    _gameDetectionEngine.MonitoringChanged += () => RunOnUI(RefreshDashboardState);
                 }
 
                 RefreshDashboardState();
@@ -622,6 +624,9 @@ _serviceManager = container.ServiceManager;
                     OnPropertyChanged(nameof(LiveFrameDisplay));
                     OnPropertyChanged(nameof(CaptureStatus));
                     OnPropertyChanged(nameof(CaptureComparisonText));
+                    OnPropertyChanged(nameof(BoostBenchmarkStatus));
+                    OnPropertyChanged(nameof(BoostBenchmarkResultDisplay));
+                    OnPropertyChanged(nameof(MonitoringText));
                     OnPropertyChanged(nameof(CaptureEvidence));
                     OnPropertyChanged(nameof(SessionPerformanceDisplay));
                     OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
@@ -642,7 +647,7 @@ _serviceManager = container.ServiceManager;
                     HasUnfinishedSessions = true;
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
-                if (!App.IsSafeMode) _gameDetectionEngine?.Start();
+                if (!App.IsSafeMode) RunOnUI(ApplyMonitoringSettings);
                 RefreshDashboardState();
 
                 HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
@@ -720,7 +725,7 @@ _serviceManager = container.ServiceManager;
 
         public async Task ExecuteOneClickBoostAsync()
         {
-            var target = Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault();
+            var target = DetectedGame ?? Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault();
             if (target != null)
             {
                 await ExecuteBoostForProfileAsync(target);
@@ -745,9 +750,15 @@ _serviceManager = container.ServiceManager;
         public Task ExecuteBoostForProfileAsync(GameProfile? profile) =>
             profile == null ? Task.CompletedTask : RunOptimizationAsync(async () =>
             {
-                var active = _activeGameSession;
-                if (active?.Session.ProfileId == profile.Id && active.Snapshot == null)
-                    active.Snapshot = await ApplyBoostAsync(profile, session: active.Session);
+                var detection = _gameDetectionEngine?.GetActiveTarget();
+                if (detection is { } game && game.Profile.Id == profile.Id &&
+                    _gameSessions.GetValueOrDefault(game.SessionId) is { Ended: false } active)
+                {
+                    if (active.Snapshot?.IsActive == true) return;
+                    using var target = OpenDetectedProcess(game.Process);
+                    if (target is not { HasExited: false }) return;
+                    active.Snapshot = await ApplyBoostAsync(profile, target, active.Session);
+                }
                 else
                     await ApplyBoostAsync(profile);
                 RefreshDashboardState();
@@ -1377,7 +1388,9 @@ _serviceManager = container.ServiceManager;
 
         public void SaveSettings()
         {
+            if (!TryPrepareMonitoringSettings()) return;
             ConfigurationManager.Save(Config);
+            if (!App.IsSafeMode) ApplyMonitoringSettings();
             RefreshDashboardState();
             SettingsSavedNoticeVisible = true;
             Task.Run(async () =>

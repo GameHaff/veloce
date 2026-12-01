@@ -18,7 +18,10 @@ public sealed class FrameCaptureStore(string directory)
     {
         if (!Guid.TryParseExact(id, "N", out _)) return null;
         string path = PathFor(id, "summary");
-        return File.Exists(path) ? JsonSerializer.Deserialize<SessionPerformanceSummary>(File.ReadAllText(path)) : null;
+        if (!File.Exists(path)) return null;
+        // History may read while a new capture atomically replaces this summary.
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return JsonSerializer.Deserialize<SessionPerformanceSummary>(input);
     }
 
     public Task SaveBaselineAsync(FrameCapture capture)

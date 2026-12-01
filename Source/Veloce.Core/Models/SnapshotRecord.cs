@@ -7,6 +7,8 @@ using Veloce.Core.Localization;
 
 namespace Veloce.Core.Models
 {
+    public sealed record SnapshotConflictDecision(string ExpectedCurrentValue, bool KeepCurrentValue, DateTime RequestedAt);
+
     public sealed class GameSessionRecord
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -31,6 +33,11 @@ namespace Veloce.Core.Models
         public bool IsMutated { get; set; } = false;
         public OptimizerStatus? RestoreStatus { get; set; }
         public string? RestoreError { get; set; }
+        public string? RestoreConflictValue { get; set; }
+        public bool ExternalValueKept { get; set; }
+        public SnapshotConflictDecision? LastConflictDecision { get; set; }
+        [JsonIgnore]
+        public bool AuthorizeConflictDecision { get; set; }
 
         public bool MatchesAppliedValue(string current) =>
             string.Equals(current, AfterActualValue ?? TargetValue, StringComparison.OrdinalIgnoreCase);
@@ -43,12 +50,16 @@ namespace Veloce.Core.Models
         }
         [JsonIgnore]
         public string RestoreDisplay => LocalizationManager.Instance[!IsRestorable ? "Session_NotRestorable" :
+            ExternalValueKept ? "Conflict_Kept" :
+            HasRestoreConflict ? "Conflict_Title" :
             RestoreStatus == OptimizerStatus.Success ? "Session_ItemRestored" :
             RestoreStatus == OptimizerStatus.Failed ? "Session_ItemFailed" : "Session_Unknown"];
         [JsonIgnore]
         public string AppliedValueDisplay => AfterActualValue ?? LocalizationManager.Instance["Session_Unknown"];
         [JsonIgnore]
-        public bool NeedsRestore => IsMutated && IsRestorable && RestoreStatus != OptimizerStatus.Success;
+        public bool NeedsRestore => IsMutated && IsRestorable && !ExternalValueKept && RestoreStatus != OptimizerStatus.Success;
+        [JsonIgnore]
+        public bool HasRestoreConflict => NeedsRestore && RestoreConflictValue != null;
     }
 
     public class SnapshotRecord
@@ -85,6 +96,8 @@ namespace Veloce.Core.Models
         [JsonIgnore]
         public int ChangedCount => ConfirmedChanges.Count();
         [JsonIgnore]
+        public bool HasRestoreConflict => Items.Any(item => item.HasRestoreConflict);
+        [JsonIgnore]
         public IEnumerable<SnapshotItem> ChangedItems => Items.Where(item => item.IsMutated &&
             (item.AfterActualValue == null || item.AfterActualValue != item.BeforeValue));
         private IEnumerable<SnapshotItem> ConfirmedChanges => Items.Where(item => item.IsMutated &&
@@ -96,6 +109,7 @@ namespace Veloce.Core.Models
             {
                 var loc = LocalizationManager.Instance;
                 var key = RecoveryRequired ? "Session_Recovery" :
+                    Items.Any(item => item.ExternalValueKept) && !Items.Any(item => item.NeedsRestore) ? "Conflict_Resolved" :
                     BoostBlocked ? "Session_Blocked" :
                     ApplyFailed && IsRestored && ChangedItems.Any() ? "Session_RolledBack" :
                     ApplyFailed ? "Session_ApplyFailed" :

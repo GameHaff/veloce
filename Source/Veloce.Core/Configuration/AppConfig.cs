@@ -13,6 +13,9 @@ namespace Veloce.Core.Configuration
         public bool EnableAutoBoost { get; set; } = true;
         public bool EnableAutoRestore { get; set; } = true;
         public bool EnableNotifications { get; set; } = true;
+        public GameMonitoringMode MonitoringMode { get; set; } = GameMonitoringMode.Always;
+        public TimeOnly MonitoringStart { get; set; } = new(18, 0);
+        public TimeOnly MonitoringEnd { get; set; } = new(23, 0);
         public int HardwareMonitoringIntervalMs { get; set; } = 1000;
         public PerformanceProfileType DefaultPerformanceProfile { get; set; } = PerformanceProfileType.Gaming;
         public ProcessPriorityLevel DefaultProcessPriority { get; set; } = ProcessPriorityLevel.High;

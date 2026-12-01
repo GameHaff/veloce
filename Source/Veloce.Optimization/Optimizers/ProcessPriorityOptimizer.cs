@@ -24,6 +24,14 @@ namespace Veloce.Optimization.Optimizers
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var sw = Stopwatch.StartNew();
+            if (snapshot.RequestedProfile?.Priority == ProcessPriorityLevel.Unchanged)
+            {
+                return Task.FromResult(new OptimizationResult
+                {
+                    OptimizerName = Name, Status = OptimizerStatus.Skipped,
+                    Message = LocalizationManager.Instance["Games_ProfileKeepCurrent"]
+                });
+            }
             if (gameProcess == null || gameProcess.HasExited)
             {
                 return Task.FromResult(new OptimizationResult
@@ -198,8 +206,11 @@ namespace Veloce.Optimization.Optimizers
                                     return Task.FromResult(new OptimizationResult { OptimizerName = Name,
                                         Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
                                         Message = "Original process priority is already active." });
-                                if (!item.MatchesAppliedValue(PriorityToString(current)))
-                                    throw new InvalidOperationException("Process priority changed outside Veloce. No setting was overwritten.");
+                                string observed = PriorityToString(current);
+                                if (observed == "Unknown")
+                                    throw new InvalidOperationException("Could not verify a supported current process priority.");
+                                if (RestoreValueGuard.Check(this, item, observed) is { } guarded)
+                                    return Task.FromResult(guarded);
                                 bool success = NativeMethods.SetPriorityClass(hProc, originalPriority);
                                 if (!success)
                                 {

@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
+using Veloce.Optimization;
 using Veloce.Optimization.Optimizers;
 using Xunit;
 
@@ -42,14 +43,17 @@ public class ProcessPriorityIntegrationTests
             var journal = store.GetSnapshot(snapshot.Id)!;
             Assert.Equal("Normal", Assert.Single(journal.Items).BeforeValue);
             target.PriorityClass = ProcessPriorityClass.BelowNormal;
-            var conflict = await optimizer.RestoreAsync(journal);
-            Assert.Equal(OptimizerStatus.Failed, conflict.Status);
+            var engine = new BoostEngine(store, [optimizer]);
+            var conflict = await engine.RestoreWithResultAsync(journal);
+            Assert.False(conflict.SettingsRestored);
+            Assert.Equal("Below Normal", Assert.Single(journal.Items).RestoreConflictValue);
             target.Refresh();
             Assert.Equal(ProcessPriorityClass.BelowNormal, target.PriorityClass);
 
-            target.PriorityClass = ProcessPriorityClass.AboveNormal;
-            var restored = await optimizer.RestoreAsync(journal);
-            Assert.Equal(OptimizerStatus.Success, restored.Status);
+            var restored = await engine.ResolveRestoreConflictAsync(journal, 0, "Below Normal", keepCurrentValue: false);
+            Assert.NotNull(restored);
+            Assert.True(restored.SettingsRestored);
+            Assert.True(restored.Saved);
             target.Refresh();
             Assert.Equal(baseline, target.PriorityClass);
         }

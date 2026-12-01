@@ -44,7 +44,8 @@ namespace Veloce.Core.Models
     {
         Normal,
         AboveNormal,
-        High
+        High,
+        Unchanged
     }
 
     public enum PackageRecommendation

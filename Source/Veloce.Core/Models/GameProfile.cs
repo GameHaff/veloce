@@ -6,6 +6,8 @@ namespace Veloce.Core.Models
 {
     public class GameProfile
     {
+        public const string KeepCurrentPowerPlan = "unchanged";
+
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = string.Empty;
         public string ExecutablePath { get; set; } = string.Empty;
@@ -17,7 +19,9 @@ namespace Veloce.Core.Models
         public bool AutoRestore { get; set; } = true;
         public bool IsEnabled { get; set; } = true;
         public ProcessPriorityLevel Priority { get; set; } = ProcessPriorityLevel.High;
-        public string PriorityDisplay => LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
+        public string PriorityDisplay => Priority == ProcessPriorityLevel.Unchanged
+            ? LocalizationManager.Instance["Games_ProfileKeepCurrent"]
+            : LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
             ? (Priority switch
             {
                 ProcessPriorityLevel.High => "높음",
@@ -33,6 +37,8 @@ namespace Veloce.Core.Models
         public DateTime LastDiscoveredAt { get; set; } = DateTime.Now;
         public bool IsCustom { get; set; } = false;
 
+        public GameProfile Copy() => (GameProfile)MemberwiseClone();
+
         public bool IsExecutableFound =>
             !string.IsNullOrEmpty(ExecutablePath) && File.Exists(ExecutablePath);
 
@@ -42,5 +48,19 @@ namespace Veloce.Core.Models
                     ? $"자동 검색됨 · {Launcher.ToUpperInvariant()}"
                     : $"AUTO DISCOVERED · {Launcher.ToUpperInvariant()}")
                 : (LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? "직접 추가" : "MANUAL");
+    }
+
+    public sealed record GameProfileSettings(bool AutoBoost, bool AutoRestore, ProcessPriorityLevel Priority, string PowerPlanGuid)
+    {
+        public static GameProfileSettings From(GameProfile profile) =>
+            new(profile.AutoBoost, profile.AutoRestore, profile.Priority, profile.PowerPlanGuid);
+
+        public void ApplyTo(GameProfile profile)
+        {
+            profile.AutoBoost = AutoBoost;
+            profile.AutoRestore = AutoRestore;
+            profile.Priority = Priority;
+            profile.PowerPlanGuid = PowerPlanGuid;
+        }
     }
 }

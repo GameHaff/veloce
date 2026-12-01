@@ -20,6 +20,7 @@ public partial class MainViewModel
     }
 
     private readonly SemaphoreSlim _optimizationGate = new(1);
+    private long _optimizationOperationVersion;
     private readonly Dictionary<string, SnapshotRecord> _unsavedSnapshots = new();
     private readonly Dictionary<string, ActiveGameSession> _gameSessions = new();
     private readonly HashSet<string> _deferredRestores = new();
@@ -34,7 +35,8 @@ public partial class MainViewModel
     public bool IsShowingSnapshotList => !IsShowingSession;
     public bool HasLastGameSession => LastGameSession != null;
     public string LastGameSessionText => DescribeSession(LastGameSession);
-    public string SessionDetailsText => DescribeSession(SessionDetails);
+    public string SessionDetailsText => SessionDetails is { GameSession: null } snapshot
+        ? $"{snapshot.GameName} · {snapshot.ResultDisplay}" : DescribeSession(SessionDetails);
     public ICommand OpenLastSessionCommand { get; }
     public ICommand CloseSessionDetailsCommand { get; }
 
@@ -65,6 +67,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SessionDetailsText));
         OnPropertyChanged(nameof(IsShowingSession));
         OnPropertyChanged(nameof(IsShowingSnapshotList));
+        OnPropertyChanged(nameof(RestoreConflicts));
+        RefreshSessionHistory();
     }
 
     private IEnumerable<SnapshotRecord> ReadSnapshots() => _unsavedSnapshots.Values.Concat(
@@ -80,6 +84,7 @@ public partial class MainViewModel
     private async Task RunOptimizationAsync(Func<Task> operation)
     {
         await _optimizationGate.WaitAsync();
+        Interlocked.Increment(ref _optimizationOperationVersion);
         try
         {
             await operation();

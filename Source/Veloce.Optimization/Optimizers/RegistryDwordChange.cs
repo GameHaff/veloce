@@ -43,8 +43,7 @@ internal static class RegistryDwordChange
             satisfied.RestoreAlreadySatisfied = true;
             return satisfied;
         }
-        if (!item.MatchesAppliedValue(current))
-            return Result(optimizer, OptimizerStatus.Failed, "The registry value changed outside Veloce. The current setting was preserved.");
+        if (RestoreValueGuard.Check(optimizer, item, current) is { } guarded) return guarded;
 
         using (var key = root.OpenSubKey(path, writable: true) ?? throw new InvalidOperationException("Registry key is unavailable."))
         {

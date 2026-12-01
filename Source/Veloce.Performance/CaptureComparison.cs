@@ -1,7 +1,8 @@
 namespace Veloce.Performance;
 
 public sealed record CaptureConditions(string ProfileId, string ExecutablePath, long ExecutableSize,
-    DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false);
+    DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false,
+    string? CollectorIdentity = null);
 
 public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
     double? RamUsedGb, double? RamTotalGb, double? CommitUsedGb = null, double? CommitLimitGb = null, bool? OnBattery = null);
@@ -31,7 +32,7 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
             Mean(candidate, sample => sample.RamUsedGb) - Mean(baseline, sample => sample.RamUsedGb));
     }
 
-    private static bool HasSampleDuration(FrameCapture capture) =>
+    internal static bool HasSampleDuration(FrameCapture capture) =>
         capture.Frames.Length > 1 && capture.Frames[^1].TimeSeconds - capture.Frames[0].TimeSeconds >= 20;
 
     private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) =>

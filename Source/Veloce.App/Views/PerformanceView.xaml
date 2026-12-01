@@ -21,6 +21,22 @@
                             AutomationProperties.AutomationId="Performance.SaveBaseline" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Margin="0,0,0,14"
+                          AutomationProperties.AutomationId="Performance.BoostBenchmark">
+                    <StackPanel Margin="8,10,0,0">
+                        <TextBlock Text="{Binding Loc[Bench_Description], Mode=OneWay}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding BoostBenchmarkStatus}" TextWrapping="Wrap" Margin="0,8,0,6" />
+                        <WrapPanel>
+                            <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Bench_Capture], Mode=OneWay}"
+                                    Command="{Binding CaptureBenchmarkTrialCommand}" Margin="0,0,8,8"
+                                    AutomationProperties.AutomationId="Performance.CaptureBenchmarkTrial" />
+                            <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Bench_Reset], Mode=OneWay}"
+                                    Command="{Binding ResetBoostBenchmarkCommand}" Margin="0,0,0,8" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding BoostBenchmarkResultDisplay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Expander>
                 <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />
                 <StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
                     <TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />

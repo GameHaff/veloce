@@ -225,6 +225,31 @@ namespace Veloce.Optimization
             return result.SettingsRestored && result.Saved;
         }
 
+        public async Task<SnapshotRestoreResult?> ResolveRestoreConflictAsync(SnapshotRecord snapshot, int itemIndex,
+            string expectedCurrentValue, bool keepCurrentValue)
+        {
+            if (snapshot.IsRestored || itemIndex < 0 || itemIndex >= snapshot.Items.Count) return null;
+            var item = snapshot.Items[itemIndex];
+            if (!item.HasRestoreConflict ||
+                !string.Equals(item.RestoreConflictValue, expectedCurrentValue, StringComparison.OrdinalIgnoreCase) ||
+                snapshot.Items.Count(candidate => candidate.Category == item.Category) != 1 ||
+                _optimizers.FirstOrDefault(candidate => candidate.Id == item.Category) is not { } optimizer)
+                return null;
+
+            var previousDecision = item.LastConflictDecision;
+            item.LastConflictDecision = new(expectedCurrentValue, keepCurrentValue, DateTime.UtcNow);
+            // Preserve intent before a potential system write. Authorization only lives for this call.
+            if (!_snapshotEngine.SaveSnapshot(snapshot))
+            {
+                item.LastConflictDecision = previousDecision;
+                return new SnapshotRestoreResult(false, false);
+            }
+
+            item.AuthorizeConflictDecision = true;
+            try { return await RestoreWithResultAsync(snapshot, optimizer); }
+            finally { item.AuthorizeConflictDecision = false; }
+        }
+
         public async Task<SnapshotRestoreResult> RestoreWithResultAsync(SnapshotRecord snapshot, IOptimizer? only = null)
         {
             if (!snapshot.IsRestored)
@@ -244,7 +269,17 @@ namespace Veloce.Optimization
                         if (items.Length == 1)
                         {
                             items[0].RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
-                            items[0].RestoreError = items[0].RestoreStatus == OptimizerStatus.Success ? null : result.Message;
+                            items[0].ExternalValueKept = result.RestoreExternalValueKept;
+                            if (items[0].RestoreStatus == OptimizerStatus.Success || result.RestoreExternalValueKept)
+                            {
+                                items[0].RestoreError = null;
+                                items[0].RestoreConflictValue = null;
+                            }
+                            else
+                            {
+                                items[0].RestoreError = result.Message;
+                                items[0].RestoreConflictValue = result.RestoreConflictValue ?? items[0].RestoreConflictValue;
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -259,8 +294,8 @@ namespace Veloce.Optimization
                 }
 
                 bool failed = snapshot.Items.Any(item => item.NeedsRestore);
-                snapshot.IsRestored = !failed;
-                snapshot.RestoredAt = failed ? null : DateTime.UtcNow;
+                snapshot.IsRestored = !failed && !snapshot.Items.Any(item => item.ExternalValueKept);
+                snapshot.RestoredAt = snapshot.IsRestored ? DateTime.UtcNow : null;
                 snapshot.IsActive = failed;
                 snapshot.RecoveryRequired = failed && (only == null ||
                     snapshot.Items.Any(item => item.NeedsRestore &&
@@ -269,8 +304,8 @@ namespace Veloce.Optimization
 
             bool saved = _snapshotEngine.SaveSnapshot(snapshot);
             if (!saved) snapshot.IsPersisted = false;
-            return new SnapshotRestoreResult(snapshot.IsRestored || (only != null &&
-                !snapshot.Items.Any(item => item.Category == only.Id && item.NeedsRestore)), saved);
+            return new SnapshotRestoreResult(!snapshot.Items.Any(item => (only == null || item.Category == only.Id) &&
+                item.NeedsRestore), saved);
         }
     }
 }

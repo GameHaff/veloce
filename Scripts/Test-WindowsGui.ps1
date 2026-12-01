@@ -159,8 +159,59 @@ try {
         $baseline.Current.BoundingRectangle.Width -le 0) {
         throw 'The performance page did not expose the disabled baseline button before a capture.'
     }
+    $benchmark = Find-Element 'Performance.BoostBenchmark'
+    if ($null -eq $benchmark) { throw 'The boost benchmark panel is unavailable.' }
+    $benchmark.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 400
+    if ($null -eq (Find-Element 'Performance.CaptureBenchmarkTrial')) { throw 'The boost benchmark controls did not open.' }
     Save-DesktopScreenshot 'performance.png'
     $report.performanceNavigation = 'passed'
+
+    Open-Page 'Navigation.Snapshots'
+    $history = Find-Element 'Snapshots.SessionHistory'
+    if ($null -eq $history) { throw 'Game session history navigation is unavailable.' }
+    $history.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 400
+    if ($null -eq (Find-Element 'Snapshots.SessionHistoryList')) { throw 'Game session history did not open.' }
+    $report.sessionHistoryNavigation = 'passed'
+
+    Open-Page 'Navigation.Settings'
+    $monitoring = Find-Element 'Monitoring.Mode'
+    if ($null -eq $monitoring -or $monitoring.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox) {
+        throw 'The monitoring mode selector is unavailable.'
+    }
+    $report.monitoringSettingsNavigation = 'passed'
+
+    Open-Page 'Navigation.Games'
+    $editProfile = Find-Element 'GameProfile.Edit'
+    if ($null -eq $editProfile) { throw 'A seeded game is missing its profile editor action.' }
+    $editProfile.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $profileCondition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'GameProfile.Editor')
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        Start-Sleep -Milliseconds 250
+        $profileEditor = [Windows.Automation.AutomationElement]::RootElement.FindFirst(
+            [Windows.Automation.TreeScope]::Children, $profileCondition)
+        if ($null -eq $profileEditor) {
+            $profileEditor = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $profileCondition)
+        }
+    } while ($null -eq $profileEditor -and (Get-Date) -lt $deadline)
+    if ($null -eq $profileEditor) { throw 'The game profile editor did not open.' }
+    $autoRestoreCondition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'GameProfile.AutoRestore')
+    $autoRestore = $profileEditor.FindFirst([Windows.Automation.TreeScope]::Descendants, $autoRestoreCondition)
+    if ($null -eq $autoRestore) { throw 'The game profile auto-restore toggle is unavailable.' }
+    $autoRestore.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 250
+    $previewCondition = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'GameProfile.Preview')
+    $preview = $profileEditor.FindFirst([Windows.Automation.TreeScope]::Descendants, $previewCondition)
+    if ($null -eq $preview -or !$preview.Current.Name.Contains([string][char]0x2192)) {
+        throw 'The game profile preview did not show the changed value.'
+    }
+    $profileEditor.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+    $report.profilePreview = 'passed'
 
     $startupLog = Join-Path $logPath 'startup.log'
     if (-not (Test-Path $startupLog)) { throw 'The app did not create its startup log.' }

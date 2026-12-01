@@ -72,7 +72,8 @@
                         </StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Games}"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Games">
+                                 Command="{Binding NavigateCommand}" CommandParameter="Games"
+                                 AutomationProperties.AutomationId="Navigation.Games" AutomationProperties.Name="{Binding Loc[Ui_GameLibrary], Mode=OneWay}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" Width="24" Margin="0,0,8,0" />
                             <TextBlock Text="{Binding Loc[Ui_GameLibrary], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
@@ -86,7 +87,8 @@
                         </StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Snapshots}"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Snapshots">
+                                 Command="{Binding NavigateCommand}" CommandParameter="Snapshots"
+                                 AutomationProperties.AutomationId="Navigation.Snapshots" AutomationProperties.Name="{Binding Loc[Nav_Snapshots], Mode=OneWay}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource LineIcon}" Text="&#xE81C;" Width="24" Margin="0,0,8,0" />
                             <TextBlock Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
@@ -156,7 +158,8 @@
                         </StackPanel>
                     </RadioButton>
                     <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Settings}"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Settings">
+                                 Command="{Binding NavigateCommand}" CommandParameter="Settings"
+                                 AutomationProperties.AutomationId="Navigation.Settings" AutomationProperties.Name="{Binding Loc[Nav_Settings], Mode=OneWay}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource LineIcon}" Text="&#xE713;" Width="24" Margin="0,0,8,0" />
                             <TextBlock Text="{Binding Loc[Nav_Settings], Mode=OneWay}" TextTrimming="CharacterEllipsis" />

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
@@ -33,6 +32,14 @@ namespace Veloce.Optimization.Optimizers
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var sw = Stopwatch.StartNew();
+            if (snapshot.RequestedProfile?.PowerPlanGuid == GameProfile.KeepCurrentPowerPlan)
+            {
+                return Task.FromResult(new OptimizationResult
+                {
+                    OptimizerName = Name, Status = OptimizerStatus.Skipped,
+                    Message = LocalizationManager.Instance["Games_ProfileKeepCurrent"]
+                });
+            }
             try
             {
                 // 1. Query BEFORE
@@ -50,12 +57,13 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
-                Guid targetScheme = GetBestHighPerformanceScheme();
+                var schemes = EnumerateAllSchemes();
+                Guid targetScheme = SelectHighPerformanceScheme(schemes);
                 if (snapshot.RequestedProfile is { } requested)
                 {
                     if (!Guid.TryParse(requested.PowerPlanGuid, out var preferred))
                         throw new InvalidOperationException("The game profile has an invalid power plan GUID.");
-                    if (EnumerateAllSchemes().Any(plan => plan.Guid == preferred))
+                    if (schemes.Any(plan => plan.Guid == preferred))
                         targetScheme = preferred;
                     else if (preferred != NativeMethods.GUID_MIN_POWER_SAVINGS)
                         throw new InvalidOperationException("The selected game power plan is unavailable.");
@@ -145,7 +153,7 @@ namespace Veloce.Optimization.Optimizers
         {
             var sw = Stopwatch.StartNew();
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "PowerPlan");
-            if (item == null || !Guid.TryParse(item.BeforeValue, out Guid originalGuid))
+            if (item == null || !Guid.TryParse(item.BeforeValue, out Guid originalGuid) || originalGuid == Guid.Empty)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No power plan snapshot", Duration = sw.Elapsed });
             }
@@ -166,6 +174,8 @@ namespace Veloce.Optimization.Optimizers
             {
                 // 1. Query BEFORE
                 Guid currentSchemeGuid = GetActiveSchemeGuid();
+                if (currentSchemeGuid == Guid.Empty)
+                    throw new InvalidOperationException("Could not verify the active Windows power plan.");
                 string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
                 
                 if (currentSchemeGuid == originalGuid)
@@ -183,8 +193,8 @@ namespace Veloce.Optimization.Optimizers
                     });
                 }
 
-                if (!item.MatchesAppliedValue(currentSchemeGuid.ToString()))
-                    throw new InvalidOperationException("The active power plan changed outside Veloce. No setting was overwritten.");
+                if (RestoreValueGuard.Check(this, item, currentSchemeGuid.ToString()) is { } guarded)
+                    return Task.FromResult(guarded);
 
                 // 2. Apply
                 uint res = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref originalGuid);
@@ -223,69 +233,52 @@ namespace Veloce.Optimization.Optimizers
 
         public static Guid GetBestHighPerformanceScheme()
         {
-            try
-            {
-                var schemes = EnumerateAllSchemes();
-                
-                // 1. Look for known OEM or Standard High Performance schemes
-                foreach (var (guid, name) in schemes)
-                {
-                    if (guid == NativeMethods.GUID_MIN_POWER_SAVINGS ||
-                        guid == GUID_OEM_HIGH_PERFORMANCE_1 ||
-                        guid == GUID_OEM_HIGH_PERFORMANCE_2)
-                    {
-                        return guid;
-                    }
-                }
+            try { return SelectHighPerformanceScheme(EnumerateAllSchemes()); }
+            catch { return Guid.Empty; }
+        }
 
-                // If only Balanced and non-balanced schemes exist, take the non-balanced one
-                var nonBalanced = schemes.FirstOrDefault(s => s.Guid != NativeMethods.GUID_TYPICAL_POWER_SAVINGS && s.Guid != NativeMethods.GUID_MAX_POWER_SAVINGS);
-                if (nonBalanced.Guid != Guid.Empty) return nonBalanced.Guid;
-            }
-            catch { }
-
-            return Guid.Empty;
+        private static Guid SelectHighPerformanceScheme(IReadOnlyList<(Guid Guid, string Name)> schemes)
+        {
+            var high = schemes.FirstOrDefault(scheme => scheme.Guid == NativeMethods.GUID_MIN_POWER_SAVINGS ||
+                scheme.Guid == GUID_OEM_HIGH_PERFORMANCE_1 || scheme.Guid == GUID_OEM_HIGH_PERFORMANCE_2).Guid;
+            return high != Guid.Empty ? high : schemes.FirstOrDefault(scheme =>
+                scheme.Guid != NativeMethods.GUID_TYPICAL_POWER_SAVINGS && scheme.Guid != NativeMethods.GUID_MAX_POWER_SAVINGS).Guid;
         }
 
         public static List<(Guid Guid, string Name)> EnumerateAllSchemes()
         {
             var list = new List<(Guid Guid, string Name)>();
+            const uint accessScheme = 16;
+            const int guidSize = 16;
+            IntPtr buffer = Marshal.AllocHGlobal(guidSize);
             try
             {
-                var psi = new ProcessStartInfo("powercfg", "/list")
+                for (uint index = 0; ; index++)
                 {
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var p = Process.Start(psi);
-                if (p != null)
-                {
-                    string output = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit();
-
-                    foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        if (line.Contains("GUID:"))
-                        {
-                            var match = Regex.Match(line, @"([0-9a-fA-F\-]{36})");
-                            if (match.Success && Guid.TryParse(match.Groups[1].Value, out Guid g))
-                            {
-                                list.Add((g, g.ToString()));
-                            }
-                        }
-                    }
+                    uint size = guidSize;
+                    if (NativeMethods.PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, accessScheme,
+                        index, buffer, ref size) != 0 || size != guidSize) break;
+                    var guid = Marshal.PtrToStructure<Guid>(buffer);
+                    if (guid != Guid.Empty) list.Add((guid, ReadSchemeName(guid) ?? GetPlanFriendlyName(guid)));
                 }
             }
-            catch { }
-
-            if (list.Count == 0)
-            {
-                list.Add((NativeMethods.GUID_TYPICAL_POWER_SAVINGS, "Balanced"));
-                list.Add((GUID_OEM_HIGH_PERFORMANCE_1, "High Performance (OEM)"));
-            }
+            finally { Marshal.FreeHGlobal(buffer); }
 
             return list;
+        }
+
+        private static string? ReadSchemeName(Guid guid)
+        {
+            uint bytes = 0;
+            NativeMethods.PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ref bytes);
+            if (bytes < 2 || bytes > 64 * 1024) return null;
+            IntPtr buffer = Marshal.AllocHGlobal((int)bytes);
+            try
+            {
+                return NativeMethods.PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, buffer, ref bytes) == 0
+                    ? Marshal.PtrToStringUni(buffer) : null;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
         }
 
         public static Guid GetActiveSchemeGuid()

@@ -58,6 +58,39 @@
                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                 <StackPanel>
+                    <StackPanel Margin="0,0,0,16">
+                        <Label x:Name="MonitoringModeLabel" Target="{Binding ElementName=MonitoringModeSelector}"
+                               Content="{Binding MonitoringText[Title], Mode=OneWay}" Padding="0,0,0,5" />
+                        <ComboBox x:Name="MonitoringModeSelector" SelectedIndex="{Binding MonitoringModeIndex, Mode=TwoWay}"
+                                  HorizontalAlignment="Left" MinWidth="220" AutomationProperties.AutomationId="Monitoring.Mode"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=MonitoringModeLabel}">
+                            <ComboBoxItem Content="{Binding MonitoringText[Always], Mode=OneWay}" />
+                            <ComboBoxItem Content="{Binding MonitoringText[Scheduled], Mode=OneWay}" />
+                            <ComboBoxItem Content="{Binding MonitoringText[LaunchOnly], Mode=OneWay}" />
+                        </ComboBox>
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding MonitoringUsesSchedule, Converter={StaticResource BoolToVis}}">
+                            <WrapPanel>
+                                <StackPanel Margin="0,0,14,0">
+                                    <Label x:Name="MonitoringStartLabel" Content="{Binding MonitoringText[Start], Mode=OneWay}"
+                                           Target="{Binding ElementName=MonitoringStartBox}" Padding="0,0,0,4" />
+                                    <TextBox x:Name="MonitoringStartBox" Width="84" MaxLength="5"
+                                             Text="{Binding MonitoringStartText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.AutomationId="Monitoring.Start" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringStartLabel}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Label x:Name="MonitoringEndLabel" Content="{Binding MonitoringText[End], Mode=OneWay}"
+                                           Target="{Binding ElementName=MonitoringEndBox}" Padding="0,0,0,4" />
+                                    <TextBox x:Name="MonitoringEndBox" Width="84" MaxLength="5"
+                                             Text="{Binding MonitoringEndText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.AutomationId="Monitoring.End" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringEndLabel}" />
+                                </StackPanel>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding MonitoringText[TimeHelp], Mode=OneWay}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" />
+                            <TextBlock Text="{Binding MonitoringText[ScheduleHelp], Mode=OneWay}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </StackPanel>
                     <Grid Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="{Binding Loc[Settings_AutoBoost], Mode=OneWay, FallbackValue='Automatic Game Detection &amp; Boost'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />

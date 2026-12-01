@@ -1,0 +1,37 @@
+<UserControl x:Class="Veloce.App.Controls.RestoreConflictsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Veloce.App.Controls">
+    <ItemsControl ItemsSource="{Binding RestoreConflicts}">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate>
+                <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,10" Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_Title], Mode=OneWay}"
+                                   Foreground="{DynamicResource AccentVioletBrush}" FontWeight="Bold" />
+                        <TextBlock Text="{Binding Target}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,6" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+                            <Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Session_Before], Mode=OneWay}" /> · <Run Text="{Binding Original, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+                            <Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Session_Applied], Mode=OneWay}" /> · <Run Text="{Binding Applied, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+                            <Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_LastObserved], Mode=OneWay}" /> · <Run Text="{Binding Observed, Mode=OneWay}" />
+                        </TextBlock>
+                        <WrapPanel Margin="0,8,0,0">
+                            <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Margin="0,0,8,4"
+                                Content="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_Keep], Mode=OneWay}"
+                                Prompt="{Binding KeepPrompt}" CommandParameter="{Binding}"
+                                Command="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.KeepRestoreConflictValueCommand}" />
+                            <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Margin="0,0,0,4"
+                                Content="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_Restore], Mode=OneWay}"
+                                Prompt="{Binding RestorePrompt}" CommandParameter="{Binding}"
+                                Command="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.RestoreConflictOriginalValueCommand}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>
