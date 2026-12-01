@@ -118,8 +118,10 @@ internal sealed class GameProfileEditorWindow : Window
             save.IsEnabled = changes.Count != 0;
         }
 
-        boost.Click += (_, _) => UpdatePreview();
-        restore.Click += (_, _) => UpdatePreview();
+        boost.Checked += (_, _) => UpdatePreview();
+        boost.Unchecked += (_, _) => UpdatePreview();
+        restore.Checked += (_, _) => UpdatePreview();
+        restore.Unchecked += (_, _) => UpdatePreview();
         priority.SelectionChanged += (_, _) => UpdatePreview();
         power.SelectionChanged += (_, _) => UpdatePreview();
         save.Click += (_, _) =>
