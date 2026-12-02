@@ -93,7 +93,10 @@ public sealed class FrameCaptureTests
             game.exe,42,B,0,0.1,200
             game.exe,42,A,0,0.12,30
             """);
-        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", "session");
+        var firstFrames = new System.Collections.Generic.List<FrameMetric>();
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", "session",
+            firstFrame: firstFrames.Add);
+        Assert.Equal(FrameMetric.Displayed, Assert.Single(firstFrames));
         Assert.Equal("A", capture.SwapChain);
         Assert.Equal("session", capture.SessionId);
         Assert.Equal(3, capture.Frames.Length);
@@ -106,7 +109,8 @@ public sealed class FrameCaptureTests
     public async Task NoTraceReturnsNoMeasurement()
     {
         using var csv = new StringReader(string.Empty);
-        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null);
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null,
+            firstFrame: _ => throw new InvalidOperationException("No frame should have been reported."));
         Assert.Empty(capture.Frames);
         Assert.Null(capture.Statistics);
     }

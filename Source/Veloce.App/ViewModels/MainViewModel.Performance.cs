@@ -32,6 +32,29 @@ public partial class MainViewModel
     private SessionPerformanceSummary? _selectedSessionPerformance;
     private IReadOnlyList<Veloce.Native.DxgiAdapterInfo> _graphicsAdapters = [];
     private bool _graphicsLoaded;
+    private string? _selectedCaptureSessionId;
+    public sealed record CaptureTarget(string SessionId, string Label);
+    public IReadOnlyList<CaptureTarget> CaptureTargets { get; private set; } = [];
+    public string? SelectedCaptureSessionId
+    {
+        get => _selectedCaptureSessionId;
+        set => SetProperty(ref _selectedCaptureSessionId, value);
+    }
+
+    private void RefreshCaptureTargets()
+    {
+        if (IsCapturingFrames) return;
+        var targets = _gameDetectionEngine?.GetActiveSessions()
+            .Select(game => new CaptureTarget(game.SessionId,
+                $"{game.Profile.Name} · {(string.IsNullOrEmpty(game.Profile.ExecutablePath)
+                    ? game.Profile.ProcessName : Path.GetFileName(game.Profile.ExecutablePath))}")).ToArray() ?? [];
+        if (CaptureTargets.SequenceEqual(targets)) return;
+        var chosen = targets.FirstOrDefault(target => target.SessionId == SelectedCaptureSessionId) ?? targets.FirstOrDefault();
+        CaptureTargets = targets;
+        OnPropertyChanged(nameof(CaptureTargets));
+        _selectedCaptureSessionId = chosen?.SessionId;
+        OnPropertyChanged(nameof(SelectedCaptureSessionId));
+    }
     private readonly FrameCaptureStore _frameCaptureStore = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Performance"));
 
@@ -284,7 +307,8 @@ public partial class MainViewModel
     private async Task StartFrameCaptureAsync(bool benchmarkTrial = false)
     {
         if (_captureCancellation != null) return;
-        if (App.IsSafeMode || _gameDetectionEngine?.GetActiveTarget() is not { } detected ||
+        if (App.IsSafeMode || SelectedCaptureSessionId is not { } selected ||
+            _gameDetectionEngine?.GetActiveTarget(selected) is not { } detected ||
             !_gameSessions.TryGetValue(detected.SessionId, out var active))
         {
             ShowCaptureStatus("Perf_NoGame");
@@ -323,7 +347,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsCapturingFrames));
         CommandManager.InvalidateRequerySuggested();
         FrameStatistics = null;
-        ShowCaptureStatus("Perf_InProgress");
+        ShowCaptureStatus("Perf_WaitingForFrames");
         try
         {
             using var live = OpenDetectedProcess(target);
@@ -344,9 +368,20 @@ public partial class MainViewModel
             var collector = new FileInfo(_presentMonPath);
             var conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc,
                 CaptureScenario.Trim(), optimization, CollectorIdentity: $"{collector.FullName}\n{collector.Length}\n{collector.LastWriteTimeUtc.Ticks}");
+            IProgress<string> phase = new Progress<string>(key =>
+            {
+                if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation))
+                    ShowCaptureStatus(key);
+            });
             var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
-                new Progress<FrameStatistics?>(statistics => { if (_collectCaptureHardware) FrameStatistics = statistics; }), cancellation.Token,
-                startingSubmissionCapture: () => ShowCaptureStatus("Perf_InProgressSubmitted"));
+                new Progress<FrameStatistics?>(statistics =>
+                {
+                    if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation))
+                        FrameStatistics = statistics;
+                }), cancellation.Token,
+                startingSubmissionCapture: () => phase.Report("Perf_InProgressSubmitted"),
+                firstFrame: metric => phase.Report(
+                    metric == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"));
             _collectCaptureHardware = false;
             var currentOptimization = benchmarkTrial
                 ? ReadBenchmarkOptimization(profile, active, trialPhase) : ReadAppliedOptimization();
@@ -399,6 +434,7 @@ public partial class MainViewModel
         {
             _captureCancellation = null;
             _collectCaptureHardware = false;
+            RefreshCaptureTargets();
             UpdateTelemetryDemand();
             OnPropertyChanged(nameof(IsCapturingFrames));
             CommandManager.InvalidateRequerySuggested();

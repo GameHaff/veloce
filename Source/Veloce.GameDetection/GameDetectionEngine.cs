@@ -32,8 +32,12 @@ namespace Veloce.GameDetection
         public bool IsGameRunning => _activeGames.Length > 0;
         public bool IsMonitoring => _isRunning;
 
-        public (GameProfile Profile, Process Process, string SessionId)? GetActiveTarget() =>
-            _activeGames.FirstOrDefault() is { } active ? (active.Profile, active.Process, active.Session.Id) : null;
+        public (GameProfile Profile, Process Process, string SessionId)? GetActiveTarget(string? sessionId = null) =>
+            _activeGames.FirstOrDefault(game => sessionId == null || game.Session.Id == sessionId) is { } active
+                ? (active.Profile, active.Process, active.Session.Id) : null;
+
+        public (GameProfile Profile, string SessionId)[] GetActiveSessions() =>
+            _activeGames.Select(game => (game.Profile, game.Session.Id)).ToArray();
 
         public event Action<GameProfile, Process, GameSessionRecord>? GameStarted;
         public event Action<GameProfile, GameSessionRecord>? GameExited;

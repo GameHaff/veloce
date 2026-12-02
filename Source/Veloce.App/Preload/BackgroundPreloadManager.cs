@@ -168,132 +168,49 @@ namespace Veloce.App.Preload
             }
         }
 
-        public async Task PreloadDebloatAsync(DebloatManager? debloatManager, CancellationToken token)
+        private static async Task PopulateAsync<T>(PreloadModuleCache<List<T>> cache, Func<Task<List<T>>>? load)
         {
-            if (debloatManager == null) return;
-            DebloatCache.Status = PreloadStatus.Scanning;
+            if (load == null) return;
+            cache.Status = PreloadStatus.Scanning;
             try
             {
-                var results = await debloatManager.ScanPackagesAsync();
-                DebloatCache.Data = results.Packages.ToList();
-                DebloatCache.LastUpdated = DateTime.Now;
-                DebloatCache.Status = PreloadStatus.Ready;
+                cache.Data = await load();
+                cache.LastUpdated = DateTime.Now;
+                cache.Status = PreloadStatus.Ready;
             }
             catch (Exception ex)
             {
-                DebloatCache.ErrorMessage = ex.Message;
-                DebloatCache.Status = PreloadStatus.Failed;
+                cache.ErrorMessage = ex.Message;
+                cache.Status = PreloadStatus.Failed;
             }
         }
 
-        public async Task PreloadServicesAsync(ServiceManager? serviceManager, CancellationToken token)
-        {
-            if (serviceManager == null) return;
-            ServiceCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var services = await serviceManager.GetAllServicesAsync();
-                ServiceCache.Data = services.ToList();
-                ServiceCache.LastUpdated = DateTime.Now;
-                ServiceCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                ServiceCache.ErrorMessage = ex.Message;
-                ServiceCache.Status = PreloadStatus.Failed;
-            }
-        }
+        public Task PreloadDebloatAsync(DebloatManager? debloatManager, CancellationToken token) =>
+            PopulateAsync(DebloatCache, debloatManager == null ? null :
+                async () => (await debloatManager.ScanPackagesAsync()).Packages.ToList());
 
-        public async Task PreloadStartupAsync(StartupManager? startupManager, CancellationToken token)
-        {
-            if (startupManager == null) return;
-            StartupCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var items = await startupManager.GetStartupItemsAsync();
-                StartupCache.Data = items.ToList();
-                StartupCache.LastUpdated = DateTime.Now;
-                StartupCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                StartupCache.ErrorMessage = ex.Message;
-                StartupCache.Status = PreloadStatus.Failed;
-            }
-        }
+        public Task PreloadServicesAsync(ServiceManager? serviceManager, CancellationToken token) =>
+            PopulateAsync(ServiceCache, serviceManager == null ? null :
+                async () => (await serviceManager.GetAllServicesAsync()).ToList());
 
-        public async Task PreloadSecurityAsync(SecurityScanner? securityScanner, CancellationToken token)
-        {
-            if (securityScanner == null) return;
-            SecurityCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var mods = await securityScanner.ScanModulesAsync();
-                SecurityCache.Data = mods.ToList();
-                SecurityCache.LastUpdated = DateTime.Now;
-                SecurityCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                SecurityCache.ErrorMessage = ex.Message;
-                SecurityCache.Status = PreloadStatus.Failed;
-            }
-        }
+        public Task PreloadStartupAsync(StartupManager? startupManager, CancellationToken token) =>
+            PopulateAsync(StartupCache, startupManager == null ? null :
+                async () => (await startupManager.GetStartupItemsAsync()).ToList());
 
-        public async Task PreloadCleanerAsync(CleanerEngine? cleanerEngine, CancellationToken token)
-        {
-            if (cleanerEngine == null) return;
-            CleanerCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var results = await cleanerEngine.ScanAllAsync();
-                CleanerCache.Data = results.ToList();
-                CleanerCache.LastUpdated = DateTime.Now;
-                CleanerCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                CleanerCache.ErrorMessage = ex.Message;
-                CleanerCache.Status = PreloadStatus.Failed;
-            }
-        }
+        public Task PreloadSecurityAsync(SecurityScanner? securityScanner, CancellationToken token) =>
+            PopulateAsync(SecurityCache, securityScanner == null ? null :
+                async () => (await securityScanner.ScanModulesAsync()).ToList());
 
-        public Task PreloadSnapshotsAsync(SnapshotEngine? snapshotEngine, CancellationToken token)
-        {
-            if (snapshotEngine == null) return Task.CompletedTask;
-            SnapshotCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var snaps = snapshotEngine.GetAllSnapshots();
-                SnapshotCache.Data = snaps.ToList();
-                SnapshotCache.LastUpdated = DateTime.Now;
-                SnapshotCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                SnapshotCache.ErrorMessage = ex.Message;
-                SnapshotCache.Status = PreloadStatus.Failed;
-            }
-            return Task.CompletedTask;
-        }
+        public Task PreloadCleanerAsync(CleanerEngine? cleanerEngine, CancellationToken token) =>
+            PopulateAsync(CleanerCache, cleanerEngine == null ? null :
+                async () => (await cleanerEngine.ScanAllAsync()).ToList());
 
-        public Task PreloadLogsAsync(CancellationToken token)
-        {
-            LogCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var logs = Logger.RecentLogs.Select(l => l.ToString()).ToList();
-                LogCache.Data = logs.ToList();
-                LogCache.LastUpdated = DateTime.Now;
-                LogCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                LogCache.ErrorMessage = ex.Message;
-                LogCache.Status = PreloadStatus.Failed;
-            }
-            return Task.CompletedTask;
-        }
+        public Task PreloadSnapshotsAsync(SnapshotEngine? snapshotEngine, CancellationToken token) =>
+            PopulateAsync(SnapshotCache, snapshotEngine == null ? null :
+                () => Task.FromResult(snapshotEngine.GetAllSnapshots().ToList()));
+
+        public Task PreloadLogsAsync(CancellationToken token) =>
+            PopulateAsync(LogCache, () => Task.FromResult(Logger.RecentLogs.Select(log => log.ToString()).ToList()));
 
         public async Task PreloadGamesAsync(GameDiscoveryEngine? discoveryEngine, GameProfileRepository? repo, CancellationToken token)
         {

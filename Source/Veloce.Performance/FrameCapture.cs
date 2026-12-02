@@ -86,16 +86,17 @@ public static class PresentMonCapture
 {
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null)
+        TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null,
+        Action<FrameMetric>? firstFrame = null)
     {
         using var target = Process.GetProcessById(pid);
         var started = target.StartTime;
         var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress,
-            cancellationToken, rawOutput, diagnostics);
+            cancellationToken, rawOutput, diagnostics, firstFrame);
         if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
         startingSubmissionCapture?.Invoke();
         return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, null,
-            cancellationToken, rawOutput, diagnostics);
+            cancellationToken, rawOutput, diagnostics, firstFrame);
     }
 
     private static bool IsRunning(int pid, DateTime started)
@@ -110,7 +111,7 @@ public static class PresentMonCapture
 
     private static async Task<FrameCapture> RunCaptureAsync(string executable, int pid, string game, string? sessionId,
         FrameMetric metric, IProgress<FrameStatistics?>? progress, CancellationToken cancellationToken,
-        TextWriter? rawOutput, TextWriter? diagnostics)
+        TextWriter? rawOutput, TextWriter? diagnostics, Action<FrameMetric>? firstFrame)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var origin = Stopwatch.GetTimestamp();
@@ -133,7 +134,7 @@ public static class PresentMonCapture
         try
         {
             var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token,
-                rawOutput, origin, metric).ConfigureAwait(false);
+                rawOutput, origin, metric, firstFrame).ConfigureAwait(false);
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             var messages = (await errors.ConfigureAwait(false)).Trim();
             if (diagnostics != null) await diagnostics.WriteLineAsync(messages).ConfigureAwait(false);
@@ -157,7 +158,8 @@ public static class PresentMonCapture
 
     public static async Task<FrameCapture> ReadAsync(TextReader input, DateTimeOffset start, int pid, string game,
         string? sessionId, IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
-        TextWriter? rawOutput = null, long? qpcOrigin = null, FrameMetric metric = FrameMetric.Displayed)
+        TextWriter? rawOutput = null, long? qpcOrigin = null, FrameMetric metric = FrameMetric.Displayed,
+        Action<FrameMetric>? firstFrame = null)
     {
         var streams = new Dictionary<string, List<FrameSample>>();
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
@@ -197,6 +199,7 @@ public static class PresentMonCapture
             if (usesQpc) time = (time - qpcOrigin!.Value) / Stopwatch.Frequency;
             if (time < 0) continue;
             var chain = columns[chainColumn];
+            if (streams.Count == 0) firstFrame?.Invoke(metric);
             if (!streams.TryGetValue(chain, out var frames))
             {
                 frames = [];

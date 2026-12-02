@@ -1,3 +1,4 @@
+using Veloce.Core.Localization;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -102,58 +103,25 @@ namespace Veloce.Optimization
                 if (processOnly && optimizer.Id != "ProcessPriority") continue;
                 try
                 {
-                    // Evaluate Config and Policy
-                    bool shouldSkip = false;
-                    string skipReason = "";
-
-                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization)
+                    bool enabled = optimizer.Id switch
                     {
-                        shouldSkip = true;
-                        skipReason = "Core parking optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Timer resolution optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "Memory" && !config.EnableWorkingSetOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Working set trimming is disabled by default for gaming stability";
-                    }
-                    else if (optimizer.Id == "GameMode" && !config.EnableGameModeOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Game Mode optimizer is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "ProcessPriority" && !config.EnableProcessPriorityOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Process priority adjustment is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "Registry" && !config.EnableRegistryOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Registry optimization is disabled in Settings";
-                    }
-
-                    if (shouldSkip)
-                    {
-                        var skippedResult = new OptimizationResult
+                        "CoreParking" => config.EnableCoreParkingOptimization,
+                        "TimerResolution" => config.EnableTimerResolutionOptimization,
+                        "Memory" => config.EnableWorkingSetOptimization,
+                        "GameMode" => config.EnableGameModeOptimization,
+                        "ProcessPriority" => config.EnableProcessPriorityOptimization,
+                        "Registry" => config.EnableRegistryOptimization,
+                        _ => true
+                    };
+                    var result = enabled ? await optimizer.ApplyAsync(snapshot, profile, gameProcess) :
+                        new OptimizationResult
                         {
                             OptimizerName = optimizer.Name,
                             RiskLevel = optimizer.RiskLevel,
                             Status = OptimizerStatus.Skipped,
-                            Message = skipReason,
-                            Duration = TimeSpan.Zero
+                            MessageKey = "Opt_DisabledInSettings",
+                            Message = LocalizationManager.Instance["Opt_DisabledInSettings"]
                         };
-                        summary.Results.Add(skippedResult);
-                        summary.SkippedCount++;
-                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
-                        continue;
-                    }
-
-                    var result = await optimizer.ApplyAsync(snapshot, profile, gameProcess);
                     summary.Results.Add(result);
 
                     if (result.Status == OptimizerStatus.Success)
@@ -173,6 +141,7 @@ namespace Veloce.Optimization
                     else if (result.Status == OptimizerStatus.Skipped || result.Status == OptimizerStatus.Unsupported)
                     {
                         summary.SkippedCount++;
+                        snapshot.SkippedOptimizations.Add(new(optimizer.Name, result.Message, result.MessageKey));
                         Logger.Info($"[○ SKIPPED] {optimizer.Name}: {result.Message}", "BoostEngine");
                     }
                     else if (result.Status == OptimizerStatus.Failed)

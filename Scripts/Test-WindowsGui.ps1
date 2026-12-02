@@ -161,6 +161,10 @@ try {
     Save-DesktopScreenshot
 
     Open-Page 'Navigation.Performance'
+    $target = Find-Element 'Performance.CaptureTarget'
+    if ($null -eq $target -or $target.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox) {
+        throw 'The frame capture target selector is unavailable.'
+    }
     $baseline = Find-Element 'Performance.SaveBaseline'
     if ($null -eq $baseline -or $baseline.Current.IsOffscreen -or $baseline.Current.IsEnabled -or
         $baseline.Current.BoundingRectangle.Width -le 0) {

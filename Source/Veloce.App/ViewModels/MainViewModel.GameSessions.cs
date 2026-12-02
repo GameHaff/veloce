@@ -35,6 +35,8 @@ public partial class MainViewModel
     public bool IsShowingSnapshotList => !IsShowingSession;
     public bool HasLastGameSession => LastGameSession != null;
     public string LastGameSessionText => DescribeSession(LastGameSession);
+    public string LastSessionSkippedText => LastGameSession?.SkippedOptimizations.Count is > 0 and int count
+        ? string.Format(Loc["Session_SkippedCount"], count) : string.Empty;
     public string SessionDetailsText => SessionDetails is { GameSession: null } snapshot
         ? $"{snapshot.GameName} · {snapshot.ResultDisplay}" : DescribeSession(SessionDetails);
     public ICommand OpenLastSessionCommand { get; }
@@ -62,6 +64,7 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(LastGameSession));
         OnPropertyChanged(nameof(LastGameSessionText));
+        OnPropertyChanged(nameof(LastSessionSkippedText));
         OnPropertyChanged(nameof(HasLastGameSession));
         OnPropertyChanged(nameof(SessionDetails));
         OnPropertyChanged(nameof(SessionDetailsText));

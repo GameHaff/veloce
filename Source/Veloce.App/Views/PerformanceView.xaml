@@ -14,6 +14,11 @@
                 <TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap" />
                 <TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120"
                          AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" />
+                <TextBlock x:Name="TargetLabel" Text="{Binding Loc[Perf_Target], Mode=OneWay}" Margin="0,12,0,4" />
+                <ComboBox ItemsSource="{Binding CaptureTargets}" DisplayMemberPath="Label" SelectedValuePath="SessionId"
+                          SelectedValue="{Binding SelectedCaptureSessionId}" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InverseBool}}"
+                          AutomationProperties.LabeledBy="{Binding ElementName=TargetLabel}"
+                          AutomationProperties.AutomationId="Performance.CaptureTarget" />
                 <WrapPanel Margin="0,16,0,16">
                     <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}"
                             Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8" />

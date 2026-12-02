@@ -95,7 +95,7 @@
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource ThemedListItem}"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
@@ -120,7 +120,8 @@
                        Foreground="{DynamicResource TextSecondaryBrush}" Visibility="{Binding IsSessionHistoryEmpty, Converter={StaticResource BoolToVis}}" />
         </Grid>
         <ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsShowingSession, Converter={StaticResource BoolToVis}}">
+                      Visibility="{Binding IsShowingSession, Converter={StaticResource BoolToVis}}"
+                      IsVisibleChanged="OnSessionVisibilityChanged">
             <StackPanel>
                 <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12"
                         Content="{Binding SessionDetailsBackLabel}" Command="{Binding CloseSessionDetailsCommand}" />
@@ -135,6 +136,25 @@
                         <TextBlock Text="{Binding SessionPerformanceDisplay}" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                         <controls:RestoreConflictsView />
+                        <Expander Header="{Binding Loc[Session_SkippedTitle], Mode=OneWay}" Margin="0,10,0,0">
+                            <Expander.Style>
+                                <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SessionDetails.SkippedOptimizations.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Expander.Style>
+                            <ItemsControl ItemsSource="{Binding SessionDetails.SkippedOptimizations}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Display, Mode=OneWay}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander>
                         <ItemsControl ItemsSource="{Binding SessionDetails.ChangedItems}" Margin="0,10,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

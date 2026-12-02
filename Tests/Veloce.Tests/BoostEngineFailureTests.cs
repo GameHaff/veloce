@@ -113,13 +113,17 @@ namespace Veloce.Tests
             try
             {
                 var optimizer = new FakeMutableResourceOptimizer { Id = "Registry" };
-                var engine = new BoostEngine(new FailingSnapshotEngine(), new[] { optimizer });
+                var snapshotEngine = new FailingSnapshotEngine();
+                var engine = new BoostEngine(snapshotEngine, new[] { optimizer });
                 var result = await engine.BoostAsync("Test game", "test", PerformanceProfileType.Gaming);
                 TrackSnapshot(result.Snapshot!);
 
                 Assert.Equal("A", optimizer.CurrentValue);
                 Assert.Empty(result.Snapshot!.Items);
                 Assert.Equal(OptimizerStatus.Skipped, Assert.Single(result.Results).Status);
+                var saved = Assert.IsType<SnapshotRecord>(snapshotEngine.GetSnapshot(result.Snapshot.Id));
+                Assert.Equal("Opt_DisabledInSettings", Assert.Single(saved.SkippedOptimizations).ReasonKey);
+                Assert.Equal(0, saved.ChangedCount);
             }
             finally { config.EnableRegistryOptimization = previous; }
         }

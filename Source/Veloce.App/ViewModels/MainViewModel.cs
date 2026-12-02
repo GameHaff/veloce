@@ -183,9 +183,6 @@ namespace Veloce.App.ViewModels
         private string _currentGameFilter = "All";
         private string _gameSearchQuery = "";
 
-        private CleanerStage _cleanerStage = CleanerStage.ReadyToScan;
-        private string _cleanableBytesFormatted = "0 MB";
-        private string _freedBytesFormatted = "0 MB";
         private long _cleanableBytes;
 
         private bool _hasErrorMessage;
@@ -212,8 +209,6 @@ namespace Veloce.App.ViewModels
         private ItemExplanation? _selectedDrawerItem;
         private bool _isDrawerOpen;
 
-        private string _debloatSearchQuery = "";
-        private string _debloatFilter = "All";
         private string _servicesSearchQuery = "";
         private string _servicesFilter = "All";
         private string _startupSearchQuery = "";
@@ -356,6 +351,7 @@ namespace Veloce.App.ViewModels
             OnPropertyChanged(nameof(IsGameDetectionEnabled));
             OnPropertyChanged(nameof(IsAutoBoostEnabled));
             OnPropertyChanged(nameof(DetectedGame));
+            RefreshCaptureTargets();
             OnPropertyChanged(nameof(DashboardGames));
             OnPropertyChanged(nameof(DashboardFlow));
         }

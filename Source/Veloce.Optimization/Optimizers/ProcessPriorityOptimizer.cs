@@ -133,6 +133,7 @@ namespace Veloce.Optimization.Optimizers
                         OptimizerName = Name,
                         RiskLevel = RiskLevel,
                         Status = error == 5 ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
+                        MessageKey = error == 5 ? "Opt_PriorityAccessDenied" : null,
                         Message = error == 5 ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] :
                             "Could not open process with required permissions",
                         Duration = sw.Elapsed
@@ -147,6 +148,7 @@ namespace Veloce.Optimization.Optimizers
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
                     Status = accessDeniedBeforeWrite ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
+                    MessageKey = accessDeniedBeforeWrite ? "Opt_PriorityAccessDenied" : null,
                     Message = accessDeniedBeforeWrite ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] : ex.Message,
                     Duration = sw.Elapsed
                 });

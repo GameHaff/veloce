@@ -70,6 +70,9 @@ public sealed class GameMonitoringTests
             var session = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal(testProcess.Id, session.Pid);
             Assert.Equal(session.Id, detector.GetActiveTarget()?.SessionId);
+            Assert.Equal(session.Id, Assert.Single(detector.GetActiveSessions()).SessionId);
+            Assert.Equal(testProcess.Id, detector.GetActiveTarget(session.Id)?.Process.Id);
+            Assert.Null(detector.GetActiveTarget("missing-session"));
 
             testProcess.Kill();
             var exit = await ended.Task.WaitAsync(TimeSpan.FromSeconds(10));

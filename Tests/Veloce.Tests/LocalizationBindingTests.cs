@@ -191,6 +191,14 @@ namespace Veloce.Tests
                                 element is UserControl && element.GetType().Namespace == typeof(DashboardView).Namespace));
                             Assert.Equal(view + "View", page.GetType().Name);
                             Assert.Contains(page, Descendants(host));
+                            if (view == "Performance")
+                            {
+                                var foreground = Assert.IsType<SolidColorBrush>(colors["TextPrimaryBrush"]).Color;
+                                var combo = Assert.Single(Descendants(page).OfType<ComboBox>());
+                                var expander = Assert.Single(Descendants(page).OfType<Expander>());
+                                Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(combo.Foreground).Color);
+                                Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(expander.Foreground).Color);
+                            }
                         }
                     }
                 }

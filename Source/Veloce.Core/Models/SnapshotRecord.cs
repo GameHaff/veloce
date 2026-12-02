@@ -8,6 +8,11 @@ using Veloce.Core.Localization;
 namespace Veloce.Core.Models
 {
     public sealed record SnapshotConflictDecision(string ExpectedCurrentValue, bool KeepCurrentValue, DateTime RequestedAt);
+    public sealed record SkippedOptimization(string Name, string Reason, string? ReasonKey)
+    {
+        [JsonIgnore]
+        public string Display => $"{Name} · {(ReasonKey == null ? Reason : LocalizationManager.Instance[ReasonKey])}";
+    }
 
     public sealed class GameSessionRecord
     {
@@ -70,6 +75,7 @@ namespace Veloce.Core.Models
         public string ProcessName { get; set; } = string.Empty;
         public PerformanceProfileType ProfileType { get; set; } = PerformanceProfileType.Gaming;
         public List<SnapshotItem> Items { get; set; } = new();
+        public List<SkippedOptimization> SkippedOptimizations { get; set; } = new();
         public bool IsRestored { get; set; } = false;
         public DateTime? RestoredAt { get; set; }
         public bool IsActive { get; set; } = true;
