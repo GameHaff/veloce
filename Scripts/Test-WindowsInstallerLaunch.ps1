@@ -8,7 +8,26 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class VeloceTokenCheck {
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    private delegate bool EnumCallback(IntPtr window, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumCallback callback, IntPtr context);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    public static bool ClickNext(IntPtr parent) {
+        bool clicked = false;
+        EnumChildWindows(parent, (window, context) => {
+            var label = new System.Text.StringBuilder(256);
+            GetWindowText(window, label, label.Capacity);
+            var text = label.ToString().Replace("&", "").Trim();
+            if (!clicked && IsWindowVisible(window) && IsWindowEnabled(window) &&
+                (text.StartsWith("Next", StringComparison.OrdinalIgnoreCase) || text.Equals("Install", StringComparison.OrdinalIgnoreCase) || text.Equals("Finish", StringComparison.OrdinalIgnoreCase))) {
+                clicked = PostMessage(window, 0xF5, IntPtr.Zero, IntPtr.Zero);
+            }
+            return !clicked;
+        }, IntPtr.Zero);
+        return clicked;
+    }
     [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError=true)] static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int returned);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -43,10 +62,7 @@ try {
             }
             if ($window.Current.Name -notmatch 'Veloce') { continue }
             if ($window.Current.ClassName -notlike '*WizardForm*') { continue }
-            if (![VeloceTokenCheck]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)) {
-                throw 'Could not activate the installer wizard.'
-            }
-            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            if ([VeloceTokenCheck]::ClickNext([IntPtr]$window.Current.NativeWindowHandle)) { Write-Host 'Advanced installer wizard.' }
         }
     }
     if (!$startedFromSetup) { throw 'Veloce did not start from the installer finish page.' }

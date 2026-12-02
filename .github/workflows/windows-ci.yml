@@ -175,15 +175,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Hash and upload verified installer
-        if: github.ref == 'refs/heads/main' || inputs.portable
+      - name: Hash installer build
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.portable) }}
         shell: pwsh
         run: |
           $hash = (Get-FileHash Build/Installer/Veloce-Setup-win-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  Veloce-Setup-win-x64.exe" | Set-Content -Encoding ascii Build/Installer/Veloce-Setup-win-x64.exe.sha256
 
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' || inputs.portable
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.portable) }}
         with:
           name: veloce-installer-win-x64
           path: Build/Installer/
