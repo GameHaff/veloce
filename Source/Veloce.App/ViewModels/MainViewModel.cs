@@ -154,7 +154,6 @@ namespace Veloce.App.ViewModels
         private readonly object _servicesLock = new();
         private readonly object _securityLock = new();
         private readonly object _startupLock = new();
-        private readonly object _cleanerLock = new();
         private readonly object _boostResultsLock = new();
 
         private CancellationTokenSource? _discoveryCts;
@@ -182,8 +181,6 @@ namespace Veloce.App.ViewModels
         private string _discoveryStatusText = "";
         private string _currentGameFilter = "All";
         private string _gameSearchQuery = "";
-
-        private long _cleanableBytes;
 
         private bool _hasErrorMessage;
         private string _errorTitle = "";
@@ -1003,72 +1000,44 @@ _serviceManager = container.ServiceManager;
 
         
 
-        public void RecalculateSelectedCleanerBytes()
-        {
-            lock (_cleanerLock)
-            {
-                _cleanableBytes = CleanerResults.Where(r => r.IsSelected).Sum(r => r.BytesTotal);
-}
-        }
-
-        
-        
-        
-
-
-        
-
-        private void ApplyServicesFilters()
-        {
-            RunOnUI(() =>
-            {
-                lock (_servicesLock)
+        private void ApplyServicesFilters() =>
+            ApplyFilters(_servicesLock, Services, FilteredServices, ServicesSearchQuery,
+                (service, query) => MatchesQuery(query, service.DisplayName, service.ServiceName, service.RoleDescription),
+                service => ServicesFilter switch
                 {
-                    FilteredServices.Clear();
-                    var q = ServicesSearchQuery.Trim();
-                    var list = Services.AsEnumerable();
+                    "Running" => service.IsRunning,
+                    "Stopped" => !service.IsRunning,
+                    "Protected" => service.IsProtected,
+                    "Optimizable" => service.IsOptimizable,
+                    _ => true
+                });
 
-                    if (!string.IsNullOrEmpty(q))
-                    {
-                        list = list.Where(s => s.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                               s.ServiceName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                               s.RoleDescription.Contains(q, StringComparison.OrdinalIgnoreCase));
-                    }
-
-                    if (ServicesFilter == "Running") list = list.Where(s => s.IsRunning);
-                    else if (ServicesFilter == "Stopped") list = list.Where(s => !s.IsRunning);
-                    else if (ServicesFilter == "Protected") list = list.Where(s => s.IsProtected);
-                    else if (ServicesFilter == "Optimizable") list = list.Where(s => s.IsOptimizable);
-
-                    foreach (var item in list) FilteredServices.Add(item);
-                }
-            });
-        }
-
-        private void ApplyStartupFilters()
-        {
-            RunOnUI(() =>
-            {
-                lock (_startupLock)
+        private void ApplyStartupFilters() =>
+            ApplyFilters(_startupLock, StartupItems, FilteredStartupItems, StartupSearchQuery,
+                (item, query) => MatchesQuery(query, item.Name, item.Command, item.Publisher),
+                item => StartupFilter switch
                 {
-                    FilteredStartupItems.Clear();
-                    var q = StartupSearchQuery.Trim();
-                    var list = StartupItems.AsEnumerable();
+                    "Enabled" => item.IsEnabled,
+                    "Disabled" => !item.IsEnabled,
+                    _ => true
+                });
 
-                    if (!string.IsNullOrEmpty(q))
-                    {
-                        list = list.Where(i => i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                               i.Command.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                               i.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase));
-                    }
+        private static bool MatchesQuery(string query, string? first, string? second, string? third) =>
+            first?.Contains(query, StringComparison.OrdinalIgnoreCase) == true ||
+            second?.Contains(query, StringComparison.OrdinalIgnoreCase) == true ||
+            third?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
 
-                    if (StartupFilter == "Enabled") list = list.Where(i => i.IsEnabled);
-                    else if (StartupFilter == "Disabled") list = list.Where(i => !i.IsEnabled);
-
-                    foreach (var item in list) FilteredStartupItems.Add(item);
-                }
-            });
-        }
+        private void ApplyFilters<T>(object gate, IEnumerable<T> source, ObservableCollection<T> destination,
+            string query, Func<T, string, bool> matches, Func<T, bool> isIncluded) => RunOnUI(() =>
+        {
+            lock (gate)
+            {
+                var trimmed = query.Trim();
+                destination.Clear();
+                foreach (var item in source)
+                    if ((trimmed.Length == 0 || matches(item, trimmed)) && isIncluded(item)) destination.Add(item);
+            }
+        });
 
         private async Task LoadPageDataAsync(string page)
         {
