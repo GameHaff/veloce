@@ -1,6 +1,8 @@
 using Veloce.Core.Localization;
 using System;
 using System.Diagnostics;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Logging;
@@ -44,6 +46,7 @@ namespace Veloce.Optimization.Optimizers
                 });
             }
 
+            int originalItemCount = snapshot.Items.Count;
             try
             {
                 uint beforePriorityClass = NativeMethods.NORMAL_PRIORITY_CLASS;
@@ -124,28 +127,34 @@ namespace Veloce.Optimization.Optimizers
                 }
                 else
                 {
+                    int error = Marshal.GetLastWin32Error();
                     return Task.FromResult(new OptimizationResult
                     {
                         OptimizerName = Name,
                         RiskLevel = RiskLevel,
-                        Status = OptimizerStatus.Failed,
-                        Message = "Could not open process with required permissions",
+                        Status = error == 5 ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
+                        Message = error == 5 ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] :
+                            "Could not open process with required permissions",
                         Duration = sw.Elapsed
                     });
                 }
             }
             catch (Exception ex)
             {
+                bool accessDeniedBeforeWrite = IsAccessDeniedBeforeWrite(ex, snapshot.Items.Count != originalItemCount);
                 return Task.FromResult(new OptimizationResult
                 {
                     OptimizerName = Name,
                     RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
+                    Status = accessDeniedBeforeWrite ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
+                    Message = accessDeniedBeforeWrite ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] : ex.Message,
                     Duration = sw.Elapsed
                 });
             }
         }
+
+        internal static bool IsAccessDeniedBeforeWrite(Exception exception, bool journaled) =>
+            !journaled && (exception is Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException);
 
         public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
         {

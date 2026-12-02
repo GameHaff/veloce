@@ -82,6 +82,19 @@ public partial class MainViewModel
         catch (System.ComponentModel.Win32Exception ex) { AddLog(ex.Message); }
     });
 
+    public RelayCommand OpenPresentMonDownloadCommand => new(_ =>
+    {
+        try
+        {
+            using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ShowCaptureStatus("Perf_Error", ex.Message);
+        }
+    });
+
     internal void SetTelemetryVisibility(bool visible)
     {
         _telemetryVisible = visible;

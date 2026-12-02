@@ -6,6 +6,11 @@
             <StackPanel>
                 <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding Loc[Perf_PresentMonHelp], Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,4"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_DownloadPresentMon], Mode=OneWay}"
+                        Command="{Binding OpenPresentMonDownloadCommand}" HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="Performance.DownloadPresentMon" />
                 <TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap" />
                 <TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120"
                          AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" />

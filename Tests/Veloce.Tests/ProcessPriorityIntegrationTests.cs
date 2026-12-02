@@ -12,6 +12,15 @@ namespace Veloce.Tests;
 
 public class ProcessPriorityIntegrationTests
 {
+    [Fact]
+    public void AccessDeniedIsSkippableOnlyBeforeTheChangeWasJournaled()
+    {
+        var denied = new System.ComponentModel.Win32Exception(5);
+        Assert.True(ProcessPriorityOptimizer.IsAccessDeniedBeforeWrite(denied, journaled: false));
+        Assert.False(ProcessPriorityOptimizer.IsAccessDeniedBeforeWrite(denied, journaled: true));
+        Assert.False(ProcessPriorityOptimizer.IsAccessDeniedBeforeWrite(new System.ComponentModel.Win32Exception(6), journaled: false));
+    }
+
     [WindowsHostIntegrationFact("mutations")]
     public async Task ProcessPriority_ElevateAndRestore_VerifiesActualPriorityClass()
     {

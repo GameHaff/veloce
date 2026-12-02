@@ -16,6 +16,7 @@ namespace Veloce.Hardware
         private bool _primeSampling;
 
         private PerformanceCounter? _cpuCounter;
+        private PerformanceCounter? _cpuPerformanceCounter;
         private GpuEngineCounters? _gpuCounters;
         private long _prevIdleTime;
         private long _prevKernelTime;
@@ -98,6 +99,16 @@ namespace Veloce.Hardware
 
         private void InitializeCounters()
         {
+            try
+            {
+                _cpuPerformanceCounter = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total");
+                _cpuPerformanceCounter.NextValue();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            {
+                _cpuPerformanceCounter?.Dispose();
+                _cpuPerformanceCounter = null;
+            }
             // GetSystemTimes covers one processor group. Keep the system-wide counter on larger hosts.
             _useNativeCpu = NativeMethods.GetActiveProcessorGroupCount() == 1;
             if (_useNativeCpu)
@@ -205,7 +216,7 @@ namespace Veloce.Hardware
                 {
                     Timestamp = DateTime.Now,
                     CpuName = string.IsNullOrEmpty(_cachedCpuName) ? "Processor" : _cachedCpuName,
-                    CpuSpeedGhz = _reportedCpuSpeedGhz,
+                    CpuSpeedGhz = ReadEffectiveCpuClock(),
                     IsGpuSupported = false,
                     GpuName = string.IsNullOrEmpty(_cachedGpuName) ? "GPU Adapter" : _cachedGpuName,
                     GpuVramTotalGb = _cachedVramTotalGb
@@ -271,7 +282,22 @@ namespace Veloce.Hardware
             SetSamplingEnabled(false);
             _timer?.Dispose();
             _cpuCounter?.Dispose();
+            _cpuPerformanceCounter?.Dispose();
             _gpuCounters?.Dispose();
+        }
+
+        private double ReadEffectiveCpuClock()
+        {
+            if (_cpuPerformanceCounter == null || _reportedCpuSpeedGhz <= 0) return 0;
+            try
+            {
+                var percent = _cpuPerformanceCounter.NextValue();
+                return float.IsFinite(percent) && percent > 0 ? _reportedCpuSpeedGhz * percent / 100d : 0;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            {
+                return 0;
+            }
         }
     }
 }
