@@ -25,7 +25,7 @@ namespace Veloce.GameDetection.Discovery
                 {
                     var standardRiotGames = new[]
                     {
-                        (Name: "VALORANT", ExePath: Path.Combine(_riotRoot, "VALORANT", "live", "VALORANT.exe")),
+                        (Name: "VALORANT", ExePath: Path.Combine(_riotRoot, "VALORANT", "live", "ShooterGame", "Binaries", "Win64", "VALORANT-Win64-Shipping.exe")),
                         // League and TFT use this same executable; its path cannot identify the game mode.
                         (Name: "League of Legends", ExePath: Path.Combine(_riotRoot, "League of Legends", "Game", "League of Legends.exe"))
                     };

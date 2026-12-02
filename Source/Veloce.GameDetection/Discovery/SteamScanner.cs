@@ -128,7 +128,7 @@ namespace Veloce.GameDetection.Discovery
             return (mName.Success ? mName.Groups[1].Value : "", mDir.Success ? mDir.Groups[1].Value : "");
         }
 
-        private static string? FindPrimaryExecutable(string folder)
+        internal static string? FindPrimaryExecutable(string folder)
         {
             try
             {
@@ -174,9 +174,7 @@ namespace Veloce.GameDetection.Discovery
         private static bool IsExcludedExe(string path)
         {
             string name = Path.GetFileName(path).ToLowerInvariant();
-            return name.Contains("crash") || name.Contains("unitycrash") || name.Contains("unins") ||
-                   name.Contains("redist") || name.Contains("setup") || name.Contains("dxwebsetup") ||
-                   name.Contains("vcredist") || name.Contains("install");
+            return ExecutableCandidate.IsAuxiliary(name);
         }
     }
 }

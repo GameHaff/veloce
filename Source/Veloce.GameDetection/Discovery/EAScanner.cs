@@ -31,7 +31,7 @@ namespace Veloce.GameDetection.Discovery
                             if (ct.IsCancellationRequested) break;
                             string gameName = Path.GetFileName(sub);
                             var exes = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly)
-                                .Where(e => !Path.GetFileName(e).ToLowerInvariant().Contains("unins"))
+                                .Where(e => !ExecutableCandidate.IsAuxiliary(e))
                                 .OrderByDescending(e => new FileInfo(e).Length)
                                 .ToList();
 

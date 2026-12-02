@@ -175,7 +175,7 @@ namespace Veloce.GameDetection
                 {
                     Name = "VALORANT",
                     ProcessName = "VALORANT-Win64-Shipping",
-                    ExecutablePath = @"C:\Riot Games\VALORANT\live\VALORANT.exe",
+                    ExecutablePath = @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe",
                     Launcher = "Riot",
                     DiscoverySource = "AutoDiscovered",
                     Priority = ProcessPriorityLevel.High,

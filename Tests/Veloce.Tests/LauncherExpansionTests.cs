@@ -14,6 +14,48 @@ public sealed class LauncherExpansionTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "veloce-launchers-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public async Task ValorantDiscoveryTargetsGameAndRepairsLegacyProfileWithoutLosingSettings()
+    {
+        string live = Directory.CreateDirectory(Path.Combine(_root, "VALORANT", "live")).FullName;
+        string legacyPath = Path.Combine(live, "VALORANT.exe");
+        File.WriteAllText(legacyPath, "launcher");
+        string binaryDir = Directory.CreateDirectory(Path.Combine(live, "ShooterGame", "Binaries", "Win64")).FullName;
+        string binary = Path.Combine(binaryDir, "VALORANT-Win64-Shipping.exe");
+        File.WriteAllText(binary, "game");
+        var old = new Veloce.Core.Models.GameProfile {
+            Id = "valorant-id", Name = "VALORANT", Launcher = "Riot", DiscoverySource = "AutoDiscovered",
+            ExecutablePath = legacyPath, ProcessName = "VALORANT", AutoBoost = false, AutoRestore = false
+        };
+        string profiles = Directory.CreateDirectory(Path.Combine(_root, "profiles")).FullName;
+        File.WriteAllText(Path.Combine(profiles, "games.json"), System.Text.Json.JsonSerializer.Serialize(new[] { old }));
+        var repo = new GameProfileRepository(profiles);
+
+        var game = Assert.Single(await new RiotGamesScanner(_root).ScanAsync());
+        Assert.Equal(binary, game.ExecutablePath);
+        Assert.Equal("VALORANT-Win64-Shipping", game.ProcessName);
+        new GameDiscoveryEngine().MergeDiscoveredIntoRepository(new() { game }, repo);
+        var repaired = Assert.Single(repo.GetAllProfiles().Where(p => p.Id == "valorant-id"));
+        Assert.Equal(binary, repaired.ExecutablePath);
+        Assert.Equal(game.ProcessName, repaired.ProcessName);
+        Assert.False(repaired.AutoBoost);
+        Assert.False(repaired.AutoRestore);
+    }
+
+    [Fact]
+    public void SteamSearchIgnoresLaunchersAndAnticheatHelpersWhenLocatingAGame()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "steam-game")).FullName;
+        File.WriteAllText(Path.Combine(folder, "GameLauncher.exe"), new string('x', 1000));
+        File.WriteAllText(Path.Combine(folder, "EasyAntiCheat_Setup.exe"), new string('x', 2000));
+        var binaries = Directory.CreateDirectory(Path.Combine(folder, "Binaries", "Win64")).FullName;
+        var game = Path.Combine(binaries, "ExampleGame.exe");
+        File.WriteAllText(game, "game");
+        Assert.Equal(game, SteamScanner.FindPrimaryExecutable(folder));
+        File.Delete(game);
+        Assert.Null(SteamScanner.FindPrimaryExecutable(folder));
+    }
+
+    [Fact]
     public async Task RiotDiscoveryUsesTheSharedGameExecutableAndDoesNotMislabelItAsTft()
     {
         string client = Directory.CreateDirectory(Path.Combine(_root, "League of Legends")).FullName;

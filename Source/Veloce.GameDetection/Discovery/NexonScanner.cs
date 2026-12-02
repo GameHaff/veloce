@@ -62,7 +62,7 @@ namespace Veloce.GameDetection.Discovery
                             if (list.Any(g => g.InstallationDirectory.Equals(sub, StringComparison.OrdinalIgnoreCase))) continue;
 
                             var exes = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly);
-                            var mainExe = exes.OrderByDescending(e => new FileInfo(e).Length).FirstOrDefault();
+                            var mainExe = exes.Where(e => !ExecutableCandidate.IsAuxiliary(e)).OrderByDescending(e => new FileInfo(e).Length).FirstOrDefault();
                             if (mainExe != null)
                             {
                                 list.Add(new GameProfile
