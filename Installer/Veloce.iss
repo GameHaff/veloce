@@ -1,0 +1,129 @@
+﻿#ifndef AppVersion
+  #define AppVersion "1.0.9.0"
+#endif
+
+[Setup]
+AppId={{D6C4BB10-30A7-4B8F-B0D8-E0B2DC5C0AA2}
+AppName=Veloce
+AppVersion={#AppVersion}
+AppPublisher=GameHaff
+DefaultDirName={localappdata}\Programs\Veloce
+DefaultGroupName=Veloce
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\Build\Installer
+OutputBaseFilename=Veloce-Setup-win-x64
+SetupIconFile=..\Source\Veloce.App\Assets\Veloce.ico
+UninstallDisplayIcon={app}\Veloce.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+AppMutex=Veloce_Gaming_System_Optimizer_Mutex
+UninstallAppMutex=Veloce_Gaming_System_Optimizer_Mutex
+CloseApplications=no
+RestartApplications=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "..\Build\Standalone\Veloce.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\Veloce"; Filename: "{app}\Veloce.exe"
+Name: "{group}\Uninstall Veloce"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Veloce"; Filename: "{app}\Veloce.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Veloce.exe"; Description: "{cm:LaunchProgram,Veloce}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  RemoveData: Boolean;
+
+function HasPurgeOption: Boolean;
+var I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/PURGEDATA') = 0 then Result := True;
+end;
+
+function InitializeUninstall: Boolean;
+var
+  Form: TSetupForm;
+  Check: TNewCheckBox;
+  LabelText: TNewStaticText;
+  OKButton, CancelButton: TNewButton;
+begin
+  Result := True;
+  RemoveData := False;
+  if UninstallSilent then begin
+    { Silent removal preserves user data unless explicitly requested. }
+    RemoveData := HasPurgeOption;
+    exit;
+  end;
+  Form := CreateCustomForm;
+  try
+    Form.Caption := 'Veloce';
+    Form.ClientWidth := ScaleX(470);
+    Form.ClientHeight := ScaleY(170);
+    Form.Position := poScreenCenter;
+    LabelText := TNewStaticText.Create(Form);
+    LabelText.Parent := Form;
+    LabelText.Left := ScaleX(16);
+    LabelText.Top := ScaleY(16);
+    LabelText.Width := ScaleX(438);
+    LabelText.WordWrap := True;
+    LabelText.AutoSize := False;
+    LabelText.Height := ScaleY(60);
+    if ActiveLanguage = 'korean' then
+      LabelText.Caption := '기본적으로 설정과 게임 기록, 스냅샷 및 로그를 보존합니다. 스냅샷을 삭제하면 이전 시스템 설정을 복구하는 데 필요한 정보가 사라질 수 있습니다.'
+    else
+      LabelText.Caption := 'Settings, game history, snapshots and logs are kept by default. Deleting snapshots may remove information needed to restore system settings.';
+    Check := TNewCheckBox.Create(Form);
+    Check.Parent := Form;
+    Check.Left := ScaleX(16);
+    Check.Top := ScaleY(86);
+    Check.Width := ScaleX(438);
+    Check.Checked := False;
+    if ActiveLanguage = 'korean' then Check.Caption := '사용자 데이터와 캐시도 삭제'
+    else Check.Caption := 'Also delete user data and cache';
+    OKButton := TNewButton.Create(Form);
+    OKButton.Parent := Form;
+    OKButton.Left := ScaleX(280);
+    OKButton.Top := ScaleY(130);
+    OKButton.Width := ScaleX(80);
+    OKButton.Caption := SetupMessage(msgButtonOK);
+    OKButton.ModalResult := mrOk;
+    OKButton.Default := True;
+    CancelButton := TNewButton.Create(Form);
+    CancelButton.Parent := Form;
+    CancelButton.Left := ScaleX(370);
+    CancelButton.Top := ScaleY(130);
+    CancelButton.Width := ScaleX(80);
+    CancelButton.Caption := SetupMessage(msgButtonCancel);
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.Cancel := True;
+    Result := Form.ShowModal = mrOk;
+    if Result then RemoveData := Check.Checked;
+  finally
+    Form.Free;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var DataDir: String;
+begin
+  if (CurUninstallStep = usPostUninstall) and RemoveData then begin
+    DataDir := ExpandConstant('{localappdata}\Veloce');
+    if DirExists(DataDir) and not DelTree(DataDir, True, True, True) then
+      MsgBox('Could not remove user data: ' + DataDir, mbError, MB_OK);
+  end;
+end;
