@@ -8,6 +8,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class VeloceTokenCheck {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError=true)] static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int returned);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -42,7 +43,9 @@ try {
             }
             if ($window.Current.Name -notmatch 'Veloce') { continue }
             if ($window.Current.ClassName -notlike '*WizardForm*') { continue }
-            $window.SetFocus()
+            if (![VeloceTokenCheck]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)) {
+                throw 'Could not activate the installer wizard.'
+            }
             [Windows.Forms.SendKeys]::SendWait('{ENTER}')
         }
     }
