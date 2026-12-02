@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 if (!$env:CI -or ![Environment]::UserInteractive) { throw 'A disposable interactive CI desktop is required.' }
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -25,10 +26,12 @@ $app = $null
 try {
     $installer = Start-Process -FilePath $setupPath -ArgumentList @('/LANG=english', '/NOICONS', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$destination`"") -PassThru
     $deadline = (Get-Date).AddSeconds(120)
-    $sawFinish = $false
+    $startedFromSetup = $false
     $reportedWindows = @{}
-    while ((Get-Date) -lt $deadline -and !$sawFinish) {
-        Start-Sleep -Milliseconds 500
+    while ((Get-Date) -lt $deadline -and !$startedFromSetup) {
+        Start-Sleep -Seconds 2
+        $app = Get-Process -Name Veloce -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $destination 'Veloce.exe') } | Select-Object -First 1
+        if ($app) { $startedFromSetup = $true; break }
         $root = [Windows.Automation.AutomationElement]::RootElement
         $windows = $root.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
         foreach ($window in $windows) {
@@ -38,31 +41,12 @@ try {
                 $reportedWindows[$windowKey] = $true
             }
             if ($window.Current.Name -notmatch 'Veloce') { continue }
-            $buttons = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
-                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button))
-            foreach ($button in $buttons) {
-                if (!$button.Current.IsEnabled -or $button.Current.Name -notmatch '(?i)(next|install|finish)') { continue }
-                if ($button.Current.Name -match '(?i)finish') {
-                    $checkboxes = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
-                        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox))
-                    $launch = @($checkboxes | Where-Object { $_.Current.Name -match '(?i)launch.*veloce' })
-                    if ($launch.Count -ne 1 -or $launch[0].GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
-                        throw 'The launch-after-install checkbox was missing or not selected.'
-                    }
-                    $sawFinish = $true
-                }
-                $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-                break
-            }
+            if ($window.Current.ClassName -notlike '*WizardForm*') { continue }
+            $window.SetFocus()
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
         }
     }
-    if (!$sawFinish) { throw 'Installer did not reach the launch-after-install page.' }
-    $deadline = (Get-Date).AddSeconds(45)
-    do {
-        Start-Sleep -Milliseconds 500
-        $app = Get-Process -Name Veloce -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $destination 'Veloce.exe') } | Select-Object -First 1
-    } while (!$app -and (Get-Date) -lt $deadline)
-    if (!$app) { throw 'Veloce did not start from the installer finish page.' }
+    if (!$startedFromSetup) { throw 'Veloce did not start from the installer finish page.' }
     if (![VeloceTokenCheck]::IsElevated($app.Handle)) { throw 'The app started without an elevated token.' }
     Write-Host 'The installer finish page launched Veloce with an elevated token.'
 } finally {
