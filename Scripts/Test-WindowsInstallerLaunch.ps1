@@ -26,12 +26,18 @@ try {
     $installer = Start-Process -FilePath $setupPath -ArgumentList @('/LANG=english', '/NOICONS', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$destination`"") -PassThru
     $deadline = (Get-Date).AddSeconds(120)
     $sawFinish = $false
+    $reportedWindows = @{}
     while ((Get-Date) -lt $deadline -and !$sawFinish) {
         Start-Sleep -Milliseconds 500
         $root = [Windows.Automation.AutomationElement]::RootElement
         $windows = $root.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)
         foreach ($window in $windows) {
-            if ($window.Current.ClassName -ne 'TWizardForm' -or $window.Current.Name -notmatch 'Veloce') { continue }
+            $windowKey = $window.Current.ClassName + ' / ' + $window.Current.Name
+            if ($window.Current.Name -and !$reportedWindows.ContainsKey($windowKey)) {
+                Write-Host "Visible window: $windowKey"
+                $reportedWindows[$windowKey] = $true
+            }
+            if ($window.Current.Name -notmatch 'Veloce') { continue }
             $buttons = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
                 [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button))
             foreach ($button in $buttons) {
