@@ -25,6 +25,8 @@ public static class VeloceTrayTest
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr window, out Rect rectangle);
@@ -83,14 +85,14 @@ function Open-TrayWindow([IntPtr]$tray) {
     do {
         Start-Sleep -Milliseconds 250
         $app.Refresh()
-    } while (!$app.HasExited -and $app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+    } while (!$app.HasExited -and ($app.MainWindowHandle -eq [IntPtr]::Zero -or [VeloceTrayTest]::IsIconic($app.MainWindowHandle)) -and (Get-Date) -lt $deadline)
     if ($app.HasExited -or $app.MainWindowTitle -ne 'Veloce - Gaming System Utility') {
         throw 'Activating the tray icon did not open the main window.'
     }
     $app.MainWindowHandle
 }
 
-function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow) {
+function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow, [bool]$exit = $false) {
     $menuPosition = [IntPtr](200 -bor (200 -shl 16))
     if (![VeloceTrayTest]::PostMessage($tray, 0x8001, $menuPosition, [IntPtr]0x1007B)) {
         throw 'Could not send the notification icon context-menu message.'
@@ -108,10 +110,15 @@ function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow) {
     } while ((Get-Date) -lt $deadline)
     if ($owner -ne $app.Id -or $rectangle.Bottom -le $rectangle.Top) { throw 'The native tray menu did not appear.' }
 
-    # The middle of the three equally sized native menu items is Hide to tray.
-    $null = [VeloceTrayTest]::SetCursorPos([int](($rectangle.Left + $rectangle.Right) / 2), [int](($rectangle.Top + $rectangle.Bottom) / 2))
+    # The second and third menu items are Hide and Exit respectively.
+    $y = if ($exit) { $rectangle.Top + ($rectangle.Bottom - $rectangle.Top) * 5 / 6 } else { ($rectangle.Top + $rectangle.Bottom) / 2 }
+    $null = [VeloceTrayTest]::SetCursorPos([int](($rectangle.Left + $rectangle.Right) / 2), [int]$y)
     [VeloceTrayTest]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
     [VeloceTrayTest]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    if ($exit) {
+        if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Tray Exit did not close Veloce cleanly.' }
+        return
+    }
     $deadline = (Get-Date).AddSeconds(10)
     while ([VeloceTrayTest]::IsWindow($mainWindow) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
     if ($app.HasExited -or [VeloceTrayTest]::IsWindow($mainWindow)) { throw 'Hide to tray did not unload the window and keep the process running.' }
@@ -246,11 +253,16 @@ try {
     $mainWindow = Open-TrayWindow $tray
     Save-DesktopScreenshot 'tray-opened.png'
     Hide-TrayWindow $tray $mainWindow
-    $null = Open-TrayWindow $tray
+    $mainWindow = Open-TrayWindow $tray
     $report.trayHideAndReopen = 'passed'
-    if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) {
-        throw 'Closing the main window did not exit the tray application cleanly.'
-    }
+    if (!$app.CloseMainWindow()) { throw 'Could not send the window close request.' }
+    $deadline = (Get-Date).AddSeconds(10)
+    while (!$app.HasExited -and ![VeloceTrayTest]::IsIconic($mainWindow) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    if ($app.HasExited -or ![VeloceTrayTest]::IsIconic($mainWindow)) { throw 'Closing did not minimize the running app to the taskbar.' }
+    $null = Open-TrayWindow $tray
+    if ([VeloceTrayTest]::IsIconic($mainWindow)) { throw 'Activating the tray icon did not restore the minimized window.' }
+    $report.closeMinimizesToTaskbar = 'passed'
+    Hide-TrayWindow $tray $mainWindow $true
     $report.trayActivation = 'passed'
     $report.status = 'passed'
 } catch {

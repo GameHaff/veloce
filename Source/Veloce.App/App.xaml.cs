@@ -239,6 +239,12 @@ namespace Veloce.App
                         created.WindowStartupLocation = WindowStartupLocation.Manual;
                     }
                     if (_windowWasMaximized) created.WindowState = WindowState.Maximized;
+                    created.Closing += (_, args) =>
+                    {
+                        if (_trayIcon == null || _hidingMainWindow || _exiting) return;
+                        args.Cancel = true;
+                        created.WindowState = WindowState.Minimized;
+                    };
                     created.Closed += (_, _) => { if (!_hidingMainWindow && _trayIcon != null) ExitFromTray(); };
                 }
                 var window = MainWindow;
@@ -279,6 +285,12 @@ namespace Veloce.App
             if (_exiting) return;
             _exiting = true;
             Shutdown();
+        }
+
+        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+        {
+            base.OnSessionEnding(e);
+            if (!e.Cancel) _exiting = true;
         }
 
         private void SetupCrashHandlers()
