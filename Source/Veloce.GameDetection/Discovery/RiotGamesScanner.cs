@@ -11,6 +11,10 @@ namespace Veloce.GameDetection.Discovery
     public class RiotGamesScanner : IGameScanner
     {
         public string LauncherName => "Riot";
+        private readonly string _riotRoot;
+
+        public RiotGamesScanner() : this(@"C:\Riot Games") { }
+        internal RiotGamesScanner(string riotRoot) => _riotRoot = riotRoot;
 
         public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default)
         {
@@ -21,12 +25,12 @@ namespace Veloce.GameDetection.Discovery
                 {
                     var standardRiotGames = new[]
                     {
-                        (Name: "VALORANT", ExePath: @"C:\Riot Games\VALORANT\live\VALORANT.exe", Process: "VALORANT-Win64-Shipping"),
-                        (Name: "League of Legends", ExePath: @"C:\Riot Games\League of Legends\LeagueClient.exe", Process: "League of Legends"),
-                        (Name: "Teamfight Tactics", ExePath: @"C:\Riot Games\League of Legends\Game\League of Legends.exe", Process: "League of Legends")
+                        (Name: "VALORANT", ExePath: Path.Combine(_riotRoot, "VALORANT", "live", "VALORANT.exe")),
+                        // League and TFT use this same executable; its path cannot identify the game mode.
+                        (Name: "League of Legends", ExePath: Path.Combine(_riotRoot, "League of Legends", "Game", "League of Legends.exe"))
                     };
 
-                    foreach (var (name, exePath, proc) in standardRiotGames)
+                    foreach (var (name, exePath) in standardRiotGames)
                     {
                         if (ct.IsCancellationRequested) break;
                         if (File.Exists(exePath))

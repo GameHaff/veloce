@@ -14,6 +14,43 @@ public sealed class LauncherExpansionTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "veloce-launchers-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public async Task RiotDiscoveryUsesTheSharedGameExecutableAndDoesNotMislabelItAsTft()
+    {
+        string client = Directory.CreateDirectory(Path.Combine(_root, "League of Legends")).FullName;
+        File.WriteAllText(Path.Combine(client, "LeagueClient.exe"), "");
+        string gameDir = Directory.CreateDirectory(Path.Combine(client, "Game")).FullName;
+        string gameExe = Path.Combine(gameDir, "League of Legends.exe");
+        File.WriteAllText(gameExe, "");
+
+        var game = Assert.Single(await new RiotGamesScanner(_root).ScanAsync());
+        Assert.Equal("League of Legends", game.Name);
+        Assert.Equal("League of Legends", game.ProcessName);
+        Assert.Equal(gameExe, game.ExecutablePath);
+    }
+
+    [Fact]
+    public void LegacyTftMislabelIsRepairedWithoutChangingProfileIdentityOrSettings()
+    {
+        string profiles = Directory.CreateDirectory(Path.Combine(_root, "profiles")).FullName;
+        var legacy = new Veloce.Core.Models.GameProfile {
+            Id = "existing-id", Name = "Teamfight Tactics", Launcher = "Riot", DiscoverySource = "AutoDiscovered",
+            ExecutablePath = @"C:\Riot Games\League of Legends\Game\League of Legends.exe",
+            ProcessName = "League of Legends", AutoBoost = false, AutoRestore = false
+        };
+        var custom = legacy.Copy();
+        custom.Id = "custom-id";
+        custom.IsCustom = true;
+        File.WriteAllText(Path.Combine(profiles, "games.json"), System.Text.Json.JsonSerializer.Serialize(new[] { legacy, custom }));
+
+        var all = new GameProfileRepository(profiles).GetAllProfiles();
+        var repaired = Assert.Single(all.Where(p => p.Id == "existing-id"));
+        Assert.Equal("League of Legends", repaired.Name);
+        Assert.False(repaired.AutoBoost);
+        Assert.False(repaired.AutoRestore);
+        Assert.Equal("Teamfight Tactics", Assert.Single(all.Where(p => p.Id == "custom-id")).Name);
+    }
+
+    [Fact]
     public void GogRequiresAnExistingExecutableInsideTheRegisteredDirectory()
     {
         string folder = Directory.CreateDirectory(Path.Combine(_root, "gog")).FullName;

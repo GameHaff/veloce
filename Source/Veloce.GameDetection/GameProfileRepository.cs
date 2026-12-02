@@ -148,6 +148,19 @@ namespace Veloce.GameDetection
                     }
                 }
 
+                // Repair only the exact auto-discovery entry produced by older Riot scanners.
+                // Keep its ID and settings because sessions and snapshots refer to the profile.
+                foreach (var profile in _profiles)
+                {
+                    var path = (profile.ExecutablePath ?? string.Empty).Replace('\\', '/');
+                    if (!profile.IsCustom && profile.DiscoverySource == "AutoDiscovered" && profile.Launcher == "Riot" &&
+                        profile.Name == "Teamfight Tactics" &&
+                        path.EndsWith("/League of Legends/Game/League of Legends.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        profile.Name = "League of Legends";
+                    }
+                }
+
                 // Ensure default popular game templates are seeded if not present
                 EnsureDefaultGameTemplates();
                 SaveProfiles();
