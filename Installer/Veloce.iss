@@ -21,7 +21,6 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 AppMutex=Veloce_Gaming_System_Optimizer_Mutex
-UninstallAppMutex=Veloce_Gaming_System_Optimizer_Mutex
 CloseApplications=no
 RestartApplications=no
 
@@ -64,6 +63,12 @@ var
 begin
   Result := True;
   RemoveData := False;
+  if CheckForMutexes('Veloce_Gaming_System_Optimizer_Mutex') then begin
+    if not UninstallSilent then
+      MsgBox('Close Veloce from its system tray menu before uninstalling.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
   if UninstallSilent then begin
     { Silent removal preserves user data unless explicitly requested. }
     RemoveData := HasPurgeOption;
