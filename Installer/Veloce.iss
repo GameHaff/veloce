@@ -74,7 +74,7 @@ begin
     RemoveData := HasPurgeOption;
     exit;
   end;
-  Form := CreateCustomForm;
+  Form := CreateCustomForm(470, 170, False, False);
   try
     Form.Caption := 'Veloce';
     Form.ClientWidth := ScaleX(470);
