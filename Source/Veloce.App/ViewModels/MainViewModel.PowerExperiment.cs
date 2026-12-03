@@ -54,7 +54,9 @@ public partial class MainViewModel
         SetExperimentPreview(null);
         _captureCancellation?.Cancel();
         await RestoreExperimentPowerPlansAsync();
-        UpdateExperimentStatus(Loc[HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
+        bool deferred = _deferredRestores.Count > 0;
+        UpdateExperimentStatus(Loc[deferred ? "Conflict_Blocked" :
+            HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
     });
 
     internal async Task RestoreExperimentPowerPlansAsync()

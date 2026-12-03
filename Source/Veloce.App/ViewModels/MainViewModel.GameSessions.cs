@@ -251,6 +251,16 @@ public partial class MainViewModel
             var results = new List<SnapshotRestoreResult>();
             foreach (var snapshot in snapshots)
             {
+                // A shared power plan belongs to all overlapping game sessions.
+                if (_gameSessions.Values.Count(game => !game.Ended) > 1 &&
+                    snapshot.Items.Any(item => item.NeedsRestore && item.Category != "ProcessPriority") &&
+                    (optimizer == null || optimizer.Id != "ProcessPriority"))
+                {
+                    _deferredRestores.Add(snapshot.Id);
+                    AddLog(Loc["Conflict_Blocked"]);
+                    continue;
+                }
+
                 // A failed write can be retried independently of finished or unnecessary restoration.
                 var result = snapshot.IsActive || snapshot.RecoveryRequired
                     ? await _boostEngine.RestoreWithResultAsync(snapshot, optimizer)
@@ -261,7 +271,11 @@ public partial class MainViewModel
             }
 
             if (results.Count == 0) AddLog(Loc["Session_NoChanges"]);
-            UpdateRestoreState(results);
+            bool sharedSettingsActive = ReadSnapshots().Any(snapshot => snapshot.IsActive &&
+                snapshot.Items.Any(item => item.NeedsRestore) &&
+                (_deferredRestores.Contains(snapshot.Id) ||
+                 _gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
+            UpdateRestoreState(results, sharedSettingsActive);
             HasUnfinishedSessions = ReadSnapshots().Any(snapshot => snapshot.RecoveryRequired ||
                 (snapshot.IsActive && !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
             ReloadSnapshots();

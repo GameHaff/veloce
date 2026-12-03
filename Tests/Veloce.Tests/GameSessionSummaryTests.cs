@@ -150,7 +150,9 @@ public class GameSessionSummaryTests
             await vm.OnGameStartedAsync(first, process, firstSession);
             await vm.ApplyApprovedPowerPlanToSessionAsync(first, process, firstSession, new(Guid.NewGuid(), Guid.NewGuid()));
             await vm.OnGameStartedAsync(second, process, secondSession);
+            await vm.ExecuteRestoreAsync();
             Assert.Equal("B", optimizer.CurrentValue);
+            Assert.True(Assert.Single(snapshots.GetAllSnapshots()).IsActive);
             firstSession.EndedAt = DateTime.UtcNow;
             await vm.OnGameExitedAsync(first, firstSession);
             Assert.Equal("B", optimizer.CurrentValue);
