@@ -11,6 +11,11 @@ All notable changes to **Veloce** will be documented in this file.
 - GOG, Roblox Player, Xbox·Microsoft Store 및 Ubisoft Connect의 설치 기록을 검색합니다.
 - 동시 실행 게임의 프로세스 우선순위, 배터리 정책, 트레이 시작 및 숨긴 창의 하드웨어 수집을 개선했습니다.
 - 예약 작업 실행 정보와 Windows 게임별 그래픽 설정 접근을 추가했습니다.
+- 런타임을 .NET 10으로 전환했습니다.
+- Inno Setup 기반 Windows 인스톨러를 추가했습니다. 업그레이드를 지원하고 제거 시 사용자 데이터 삭제 여부를 선택할 수 있으며, 설치·업그레이드·실행은 검증 스크립트와 CI 통합 검증으로 확인합니다.
+- VALORANT 감지를 수정하고 게임 헬퍼 실행 파일을 검색 결과에서 제외했습니다.
+- 창을 닫거나 최소화하면 시스템 트레이로 보내도록 했습니다.
+- 대시보드 상태 애니메이션과 목록 필터링 공유, 캡처 피드백, 세션 상세 표시, 테마 가독성을 개선했습니다.
 
 ## [1.0.2] - 2026-08-19 (Game Discovery Engine)
 

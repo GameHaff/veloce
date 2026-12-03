@@ -2,6 +2,10 @@
 
 Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션입니다. Veloce 2.0 개발 브랜치는 .NET 10을 사용합니다. [개발 현황](Docs/VELOCE_2_DEVELOPMENT.md) · [Windows 빌드 가이드](BUILD.md)
 
+## 설치
+
+Inno Setup 기반 Windows 인스톨러로 설치할 수 있습니다. 기존 버전을 덮어쓰는 업그레이드를 지원하고, 제거할 때는 설정·스냅샷 같은 사용자 데이터를 함께 지울지 선택할 수 있습니다. 설치가 끝나면 관리자 권한으로 Veloce가 실행됩니다. 설치 없이 쓰는 포터블 단일 실행 파일은 Windows CI 아티팩트로 제공됩니다.
+
 ## 🎮 2. Game Discovery Engine (게임 자동 검색 엔진)
 
 * **지원 런처**:
