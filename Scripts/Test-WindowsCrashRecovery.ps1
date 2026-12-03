@@ -80,6 +80,8 @@ function Find-ById($parent, [string]$id) {
 }
 
 function Press-Enter($element) {
+    $shell = New-Object -ComObject WScript.Shell
+    if (!$shell.AppActivate($app.Id)) { throw 'Could not activate Veloce before keyboard input.' }
     $element.SetFocus()
     [Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
@@ -230,6 +232,7 @@ try {
     $report.status = 'passed'
 } catch {
     $report.error = $_.Exception.Message
+    Write-Host ("::error::" + ($report.error -replace '[\r\n]+', ' '))
     Capture 'failure.png'
     if ($app -and !$app.HasExited -and $app.MainWindowHandle -ne [IntPtr]::Zero) {
         Get-Names (Get-AppWindow) | Set-Content (Join-Path $results.FullName 'failure-ui.txt') -Encoding UTF8
