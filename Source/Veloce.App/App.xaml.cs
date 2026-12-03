@@ -243,7 +243,14 @@ namespace Veloce.App
                     {
                         if (_trayIcon == null || _hidingMainWindow || _exiting) return;
                         args.Cancel = true;
-                        created.WindowState = WindowState.Minimized;
+                        QueueHideMainWindow(created);
+                    };
+                    created.StateChanged += (_, _) =>
+                    {
+                        if (created.WindowState != WindowState.Minimized)
+                            _windowWasMaximized = created.WindowState == WindowState.Maximized;
+                        else
+                            QueueHideMainWindow(created);
                     };
                     created.Closed += (_, _) => { if (!_hidingMainWindow && _trayIcon != null) ExitFromTray(); };
                 }
@@ -266,11 +273,23 @@ namespace Veloce.App
             }
         }
 
+        private void QueueHideMainWindow(Window window)
+        {
+            if (_trayIcon == null || _hidingMainWindow || _exiting) return;
+
+            // Closing the window again inside its Closing event is not allowed by WPF.
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+            {
+                if (!_exiting && ReferenceEquals(MainWindow, window)) HideMainWindow();
+            }));
+        }
+
         private void HideMainWindow()
         {
             if (MainWindow is not { } window) return;
             _windowBounds = window.RestoreBounds;
-            _windowWasMaximized = window.WindowState == WindowState.Maximized;
+            if (window.WindowState != WindowState.Minimized)
+                _windowWasMaximized = window.WindowState == WindowState.Maximized;
             _hidingMainWindow = true;
             try
             {

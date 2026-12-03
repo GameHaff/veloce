@@ -45,6 +45,11 @@ New-Item -ItemType Directory -Force -Path $outputPath | Out-Null
 $logPath = Join-Path $env:LOCALAPPDATA 'Veloce/Logs'
 $startedAt = Get-Date
 $app = $null
+$probe = $null
+$profilesPath = Join-Path $env:LOCALAPPDATA 'Veloce/games.json'
+$originalProfiles = $null
+$probeProfileWritten = $false
+$probeSnapshot = $null
 $report = [ordered]@{ status = 'failed'; mode = 'safe-mode'; startedAt = $startedAt.ToString('o') }
 
 function Save-DesktopScreenshot([string]$name = 'desktop.png') {
@@ -92,6 +97,17 @@ function Open-TrayWindow([IntPtr]$tray) {
     $app.MainWindowHandle
 }
 
+function Assert-WindowUnloaded([IntPtr]$mainWindow, [string]$action) {
+    $deadline = (Get-Date).AddSeconds(10)
+    while (!$app.HasExited -and [VeloceTrayTest]::IsWindow($mainWindow) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $app.Refresh()
+    if ($app.HasExited -or [VeloceTrayTest]::IsWindow($mainWindow) -or $app.MainWindowHandle -ne [IntPtr]::Zero) {
+        throw "$action did not unload the taskbar window and keep Veloce running."
+    }
+}
+
 function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow, [bool]$exit = $false) {
     $menuPosition = [IntPtr](200 -bor (200 -shl 16))
     if (![VeloceTrayTest]::PostMessage($tray, 0x8001, $menuPosition, [IntPtr]0x1007B)) {
@@ -119,9 +135,7 @@ function Hide-TrayWindow([IntPtr]$tray, [IntPtr]$mainWindow, [bool]$exit = $fals
         if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Tray Exit did not close Veloce cleanly.' }
         return
     }
-    $deadline = (Get-Date).AddSeconds(10)
-    while ([VeloceTrayTest]::IsWindow($mainWindow) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-    if ($app.HasExited -or [VeloceTrayTest]::IsWindow($mainWindow)) { throw 'Hide to tray did not unload the window and keep the process running.' }
+    Assert-WindowUnloaded $mainWindow 'Hide to tray'
 }
 
 try {
@@ -235,6 +249,16 @@ try {
         throw 'The app recorded a crash during GUI validation; see app-logs.'
     }
     if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000)) { throw 'Could not close the safe-mode window.' }
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        # A disposable fixture mimics a game without applying any optimizations.
+        $probeId = [guid]::NewGuid().ToString('N')
+        $probeTitle = "Tray Probe $probeId"
+        $probeExe = Join-Path $env:WINDIR 'System32/PING.EXE'
+        if (Test-Path $profilesPath) { $originalProfiles = [IO.File]::ReadAllBytes($profilesPath) }
+        $probeProfileWritten = $true
+        ConvertTo-Json -InputObject @(@{ Id = $probeId; Name = $probeTitle; ProcessName = 'ping'; ExecutablePath = $probeExe;
+            AutoBoost = $false; AutoRestore = $false; IsEnabled = $true }) | Set-Content -LiteralPath $profilesPath -Encoding ASCII
+    }
     $app = Start-Process -FilePath $exePath -ArgumentList '-tray' -WorkingDirectory (Split-Path $exePath) -PassThru
     $tray = [IntPtr]::Zero
     $deadline = (Get-Date).AddSeconds(20)
@@ -260,12 +284,37 @@ try {
     $mainWindow = Open-TrayWindow $tray
     $report.trayHideAndReopen = 'passed'
     if (!$app.CloseMainWindow()) { throw 'Could not send the window close request.' }
-    $deadline = (Get-Date).AddSeconds(10)
-    while (!$app.HasExited -and ![VeloceTrayTest]::IsIconic($mainWindow) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-    if ($app.HasExited -or ![VeloceTrayTest]::IsIconic($mainWindow)) { throw 'Closing did not minimize the running app to the taskbar.' }
-    $null = Open-TrayWindow $tray
-    if ([VeloceTrayTest]::IsIconic($mainWindow)) { throw 'Activating the tray icon did not restore the minimized window.' }
-    $report.closeMinimizesToTaskbar = 'passed'
+    Assert-WindowUnloaded $mainWindow 'Window close'
+    if ([VeloceTrayTest]::Shell_NotifyIconGetRect([ref]$icon, [ref]$rectangle) -ne 0) { throw 'Window close removed the tray icon.' }
+    $report.closeHidesToTray = 'passed'
+
+    if ($probeProfileWritten) {
+        $probe = Start-Process -FilePath $probeExe -ArgumentList '-n', '6', '127.0.0.1' -WindowStyle Hidden -PassThru
+        $deadline = (Get-Date).AddSeconds(20)
+        $snapshotDir = Join-Path $env:LOCALAPPDATA 'Veloce/Snapshots'
+        do {
+            Start-Sleep -Milliseconds 250
+            foreach ($file in (Get-ChildItem -LiteralPath $snapshotDir -Filter '*.json' -File)) {
+                $snapshot = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+                if ($snapshot.GameSession.ProfileId -eq $probeId -and $snapshot.GameSession.EndedAt) {
+                    if ($snapshot.IsActive -or $snapshot.Items.Count -ne 0) { throw 'The background probe unexpectedly applied optimizations.' }
+                    $probeSnapshot = $file.FullName
+                    break
+                }
+            }
+        } while (!$probeSnapshot -and !$app.HasExited -and (Get-Date) -lt $deadline)
+        if (!$probeSnapshot) { throw 'No completed game session was recorded while Veloce was in the tray.' }
+        Assert-WindowUnloaded $mainWindow 'Background game monitoring'
+        $report.backgroundGameSession = 'passed'
+    }
+
+    $mainWindow = Open-TrayWindow $tray
+    if (![VeloceTrayTest]::PostMessage($mainWindow, 0x0112, [IntPtr]0xF020, [IntPtr]::Zero)) {
+        throw 'Could not send the window minimize request.'
+    }
+    Assert-WindowUnloaded $mainWindow 'Window minimize'
+    $mainWindow = Open-TrayWindow $tray
+    $report.minimizeHidesToTray = 'passed'
     Hide-TrayWindow $tray $mainWindow $true
     $report.trayActivation = 'passed'
     $report.status = 'passed'
@@ -278,6 +327,12 @@ try {
     if ($null -ne $app) {
         $app.Refresh()
         if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+    }
+    if ($probe -and !$probe.HasExited) { Stop-Process -Id $probe.Id -Force -ErrorAction SilentlyContinue }
+    if ($probeSnapshot) { Remove-Item -LiteralPath $probeSnapshot -Force }
+    if ($probeProfileWritten) {
+        if ($null -eq $originalProfiles) { Remove-Item -LiteralPath $profilesPath -Force -ErrorAction SilentlyContinue }
+        else { [IO.File]::WriteAllBytes($profilesPath, $originalProfiles) }
     }
     if (Test-Path $logPath) { Copy-Item $logPath (Join-Path $outputPath 'app-logs') -Recurse -Force }
     $report.finishedAt = (Get-Date).ToString('o')
