@@ -60,7 +60,7 @@ namespace Veloce.App.ViewModels
             ExecuteCleanCommand = new RelayCommand(async _ => await CleanStorageAsync());
             SelectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(true));
             DeselectAllCleanerCommand = new RelayCommand(_ => SetAllCleanerSelected(false));
-            ToggleCleanerItemCommand = new RelayCommand<CleanerCategoryResult>(item => ToggleCleanerItem(item));
+            ToggleCleanerItemCommand = new RelayCommand(_ => UpdateCleanableTotal());
         }
 
         public async Task ScanCleanerAsync()
@@ -73,13 +73,11 @@ namespace Veloce.App.ViewModels
                 App.Current.Dispatcher.Invoke(() =>
                 {
                     CleanerResults.Clear();
-                    long total = 0;
                     foreach (var r in results)
                     {
-                        total += r.BytesTotal;
                         CleanerResults.Add(r);
                     }
-                    CleanableBytesFormatted = FormatBytes(total);
+                    UpdateCleanableTotal();
                     CleanerStage = CleanerStage.CleanableSummary;
                     CleanerLastUpdated = DateTime.Now.ToString("HH:mm");
                 });
@@ -117,18 +115,9 @@ namespace Veloce.App.ViewModels
         {
             foreach (var item in CleanerResults)
             {
-                item.IsSelected = isSelected;
+                item.IsSelected = isSelected && !item.RequiresExplicitSelection;
             }
             UpdateCleanableTotal();
-        }
-
-        private void ToggleCleanerItem(CleanerCategoryResult? item)
-        {
-            if (item != null)
-            {
-                item.IsSelected = !item.IsSelected;
-                UpdateCleanableTotal();
-            }
         }
 
         private void UpdateCleanableTotal()

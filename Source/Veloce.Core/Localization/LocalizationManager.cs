@@ -321,7 +321,7 @@ namespace Veloce.Core.Localization
                 // Cleaner View
                 ["Cleaner_Title"] = "안전 저장공간 클리너",
                 ["Cleaner_HeaderSub"] = "불필요한 임시 파일, 셰이더 캐시, 브라우저 캐시를 안전하게 정리합니다.",
-                ["Cleaner_SafeGuarantee_Banner"] = "안전 보장: 개인 파일, 게임 저장 데이터 및 레지스트리는 절대 삭제되지 않습니다.",
+                ["Cleaner_SafeGuarantee_Banner"] = "휴지통은 항목을 직접 선택해야 정리할 수 있습니다. 휴지통을 비우면 파일을 복구할 수 없습니다.",
                 ["Cleaner_StorageToClean"] = "정리 대상 저장공간",
                 ["Cleaner_CategoryBreakdown"] = "카테고리별 분석 내역",
                 ["Cleaner_Btn_Scan"] = "🔍 정리 항목 분석",
@@ -908,7 +908,7 @@ namespace Veloce.Core.Localization
                 // Cleaner View
                 ["Cleaner_Title"] = "Safe Storage Cleaner",
                 ["Cleaner_HeaderSub"] = "Safely cleans temporary files, shader cache, and browser junk.",
-                ["Cleaner_SafeGuarantee_Banner"] = "Safety Guarantee: Personal files, save games, and registry keys are never touched.",
+                ["Cleaner_SafeGuarantee_Banner"] = "Select the Recycle Bin individually to include it. Emptying it permanently removes its contents.",
                 ["Cleaner_StorageToClean"] = "Storage to Clean",
                 ["Cleaner_CategoryBreakdown"] = "Category Breakdown",
                 ["Cleaner_Btn_Scan"] = "🔍 Analyze Storage",

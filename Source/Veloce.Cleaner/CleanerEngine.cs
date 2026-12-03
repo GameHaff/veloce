@@ -43,7 +43,7 @@ namespace Veloce.Cleaner
 
         public async Task<CleanerCleanSummary> CleanAllAsync()
         {
-            return await CleanSelectedAsync(_modules.Select(m => m.Name));
+            return await CleanSelectedAsync(_modules.Where(module => module is not RecycleBinCleaner).Select(module => module.Name));
         }
 
         public async Task<CleanerCleanSummary> CleanSelectedAsync(IEnumerable<string> selectedCategoryNames)
@@ -68,6 +68,7 @@ namespace Veloce.Cleaner
                 }
                 catch (Exception ex)
                 {
+                    summary.FailedFiles++;
                     Logger.Error($"Error cleaning {module.Name}: {ex.Message}", "Cleaner");
                 }
             }

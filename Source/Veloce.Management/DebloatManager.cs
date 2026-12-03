@@ -158,57 +158,60 @@ namespace Veloce.Management
 
         public async Task<DebloatRemovalState> RemovePackageAsync(AppxPackageItem package)
         {
-            return await Task.Run(() =>
-            {
-                if (!package.IsRemovable)
-                {
-                    Logger.Warning($"Attempted removal of protected core package '{package.Name}' blocked by policy.", "DebloatManager");
-                    return DebloatRemovalState.RemoveFailed;
-                }
+            if (!package.IsRemovable || string.IsNullOrWhiteSpace(package.PackageFullName))
+                return package.State = DebloatRemovalState.RemoveFailed;
 
+            try
+            {
+                package.State = DebloatRemovalState.RemoveRequested;
+                var start = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                start.Environment["VELOCE_APPX_FULL_NAME"] = package.PackageFullName;
+                foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-Command" })
+                    start.ArgumentList.Add(argument);
+                start.ArgumentList.Add("""
+                    $ErrorActionPreference = 'Stop'
+                    $fullName = $env:VELOCE_APPX_FULL_NAME
+                    Remove-AppxPackage -Package $fullName
+                    $remaining = @(Get-AppxPackage | Where-Object { $_.PackageFullName -eq $fullName })
+                    if ($remaining.Count -ne 0) { exit 2 }
+                    [Console]::WriteLine('VELOCE_APPX_REMOVAL_VERIFIED')
+                    """);
+
+                using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start PowerShell.");
+                using var deadline = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var outputTask = process.StandardOutput.ReadToEndAsync(deadline.Token);
+                var errorTask = process.StandardError.ReadToEndAsync(deadline.Token);
                 try
                 {
-                    package.State = DebloatRemovalState.RemoveRequested;
-                    Logger.Info($"Removing AppX package: {package.PackageFullName}", "DebloatManager");
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -Command \"Remove-AppxPackage -Package '{package.PackageFullName}'\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
+                    await process.WaitForExitAsync(deadline.Token);
+                    string output = await outputTask;
+                    string errors = await errorTask;
+                    if (process.ExitCode == 0 && string.IsNullOrWhiteSpace(errors) &&
+                        output.Split('\n').Any(line => line.Trim() == "VELOCE_APPX_REMOVAL_VERIFIED"))
+                        return package.State = DebloatRemovalState.RemoveVerified;
 
-                    using var proc = Process.Start(psi);
-                    proc?.WaitForExit(10000);
-                    package.State = DebloatRemovalState.RemoveExecuted;
-
-                    // Verify removal
-                    var verifyPsi = new ProcessStartInfo
-                    {
-                        FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -Command \"Get-AppxPackage -Package '{package.PackageFullName}'\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var verifyProc = Process.Start(verifyPsi);
-                    string verifyOut = verifyProc?.StandardOutput.ReadToEnd() ?? "";
-                    verifyProc?.WaitForExit(5000);
-
-                    bool stillPresent = !string.IsNullOrWhiteSpace(verifyOut);
-                    package.State = stillPresent ? DebloatRemovalState.RemoveFailed : DebloatRemovalState.RemoveVerified;
-
-                    Logger.Info($"Package removal result for {package.Name}: {package.State}", "DebloatManager");
-                    return package.State;
+                    Logger.Warning($"AppX removal not verified (PowerShell exit {process.ExitCode}): {errors.Trim()}", "DebloatManager");
                 }
-                catch (Exception ex)
+                catch (OperationCanceledException)
                 {
-                    Logger.Error($"Failed to remove package {package.PackageFullName}: {ex.Message}", "DebloatManager");
-                    package.State = DebloatRemovalState.RemoveFailed;
-                    return DebloatRemovalState.RemoveFailed;
+                    if (!process.HasExited)
+                        process.Kill(entireProcessTree: true);
+                    Logger.Warning("AppX removal verification timed out.", "DebloatManager");
                 }
-            });
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"AppX removal could not be verified: {ex.Message}", "DebloatManager");
+            }
+
+            return package.State = DebloatRemovalState.RemoveFailed;
         }
     }
 }

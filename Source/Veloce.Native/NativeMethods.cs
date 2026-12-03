@@ -155,6 +155,17 @@ namespace Veloce.Native
         public const uint SHERB_NOPROGRESSUI = 0x00000002;
         public const uint SHERB_NOSOUND = 0x00000004;
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RecycleBinInfo
+        {
+            public uint Size;
+            public long Bytes;
+            public long Items;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        public static extern int SHQueryRecycleBin(string? rootPath, ref RecycleBinInfo info);
+
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern int SHEmptyRecycleBin(IntPtr hwnd, string? pszRootPath, uint dwFlags);
         #endregion

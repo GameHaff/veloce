@@ -1,4 +1,8 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param(
+    [ValidateSet('en-US', 'ko-KR')] [string]$Language = 'en-US',
+    [ValidateSet('Dark', 'Light')] [string]$Theme = 'Dark'
+)
+$ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'This test requires a disposable GitHub-hosted Windows runner.'
 }
@@ -19,7 +23,7 @@ $balanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
 $createdScheme = $false
 $app = $null
 $game = $null
-$report = [ordered]@{ status='failed'; game='OpenTTD 15.3'; phases=[ordered]@{} }
+$report = [ordered]@{ status='failed'; language=$Language; theme=$Theme; game='OpenTTD 15.3'; phases=[ordered]@{} }
 
 function Get-PowerPlan {
     $active = powercfg /getactivescheme | Out-String
@@ -118,7 +122,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not establish the Balanced baseline.' }
     $report.phases.before = Read-Settings
 
-    @{ Language='en-US'; Theme='Dark'; EnableAutoBoost=$true; EnableAutoRestore=$true; EnableNotifications=$false;
+    @{ Language=$Language; Theme=$Theme; EnableAutoBoost=$true; EnableAutoRestore=$true; EnableNotifications=$false;
        EnableRegistryOptimization=$false; EnableCoreParkingOptimization=$false; EnableTimerResolutionOptimization=$false;
        EnableProcessPriorityOptimization=$false; EnableGameModeOptimization=$true } |
         ConvertTo-Json | Set-Content (Join-Path $appData.FullName 'config.json') -Encoding ASCII
@@ -152,7 +156,7 @@ try {
         $root = [Windows.Automation.AutomationElement]::RootElement
         $process = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
         foreach ($dialog in $root.FindAll([Windows.Automation.TreeScope]::Children, $process)) {
-            if ($dialog.Current.Name -eq 'Review power plan change') { return Find-Button $dialog @('Yes') }
+            if ($dialog.Current.Name -in @('Review power plan change', '전원 계획 변경 검토')) { return Find-Button $dialog @('Yes') }
         }
         return Find-Button $window @('Yes')
     }

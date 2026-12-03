@@ -19,7 +19,8 @@ namespace Veloce.Cleaner
         public string Recommendation { get; set; } = "안전 정리 권장";
         public string RiskLevel { get; set; } = "안전";
         public long BytesTotal { get; set; }
-        public int FileCount { get; set; }
+        public bool RequiresExplicitSelection { get; init; }
+        public long FileCount { get; set; }
 
         public bool IsSelected
         {
@@ -34,7 +35,9 @@ namespace Veloce.Cleaner
             }
         }
 
-        public string SizeDisplay => FormatBytes(BytesTotal);
+        public string SizeDisplay => RequiresExplicitSelection
+            ? $"{FormatBytes(BytesTotal)} · {FileCount:N0}"
+            : FormatBytes(BytesTotal);
 
         private void OnPropertyChanged([CallerMemberName] string? name = null)
         {
@@ -53,8 +56,8 @@ namespace Veloce.Cleaner
     public class CleanerCleanSummary
     {
         public long DeletedBytes { get; set; }
-        public int DeletedFiles { get; set; }
-        public int FailedFiles { get; set; }
+        public long DeletedFiles { get; set; }
+        public long FailedFiles { get; set; }
         public string SizeDisplay => FormatBytes(DeletedBytes);
 
         private static string FormatBytes(long bytes)

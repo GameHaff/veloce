@@ -237,8 +237,22 @@ jobs:
             script: Test-WindowsLauncherDiscovery.ps1
           - area: mutations
             script: Test-WindowsHostMutations.ps1
-          - area: crash-recovery
+          - area: crash-recovery-en-US-dark
             script: Test-WindowsCrashRecovery.ps1
+            language: en-US
+            theme: Dark
+          - area: crash-recovery-en-US-light
+            script: Test-WindowsCrashRecovery.ps1
+            language: en-US
+            theme: Light
+          - area: crash-recovery-ko-KR-dark
+            script: Test-WindowsCrashRecovery.ps1
+            language: ko-KR
+            theme: Dark
+          - area: crash-recovery-ko-KR-light
+            script: Test-WindowsCrashRecovery.ps1
+            language: ko-KR
+            theme: Light
           - area: performance
             script: Test-WindowsFrameCapture.ps1
     name: Windows integration (${{ matrix.area }})
@@ -251,7 +265,15 @@ jobs:
         run: dotnet build Veloce.sln -c Release
       - name: Run Windows host integration
         shell: powershell
-        run: ./Scripts/${{ matrix.script }}
+        env:
+          VELOCE_TEST_LANGUAGE: ${{ matrix.language }}
+          VELOCE_TEST_THEME: ${{ matrix.theme }}
+        run: |
+          if ($env:VELOCE_TEST_LANGUAGE) {
+            ./Scripts/${{ matrix.script }} -Language $env:VELOCE_TEST_LANGUAGE -Theme $env:VELOCE_TEST_THEME
+          } else {
+            ./Scripts/${{ matrix.script }}
+          }
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v4
