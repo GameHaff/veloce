@@ -144,13 +144,13 @@ try {
     Press-Enter (Wait-For 'Performance navigation' { Find-ById $window 'Navigation.Performance' })
     $targetSelector = Wait-For 'capture target selector' { Find-ById $window 'Performance.CaptureTarget' }
     $null = Wait-For 'game detection' {
-        $targetSelector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).GetSelection().Length -eq 1
+        $targetSelector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection().Length -eq 1
     }
     if ((Get-PowerPlan) -ne $balanced) { throw 'Game start changed the baseline before consent.' }
     Press-Enter (Wait-For 'power plan list' { Find-ById $window 'Performance.PowerPlanList' })
     $selector = Wait-For 'power plan selector' { Find-ById $window 'Performance.PowerPlan' }
     $null = Wait-For 'disposable plan selected' {
-        $item = $selector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).GetSelection() | Select-Object -First 1
+        $item = $selector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | Select-Object -First 1
         $item -and $item.Current.Name -eq $fixturePlan
     }
     Press-Enter (Wait-For 'review power plan button' { Find-ById $window 'Performance.PowerPlanApply' })

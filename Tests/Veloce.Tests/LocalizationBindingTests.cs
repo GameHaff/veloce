@@ -194,9 +194,11 @@ namespace Veloce.Tests
                             if (view == "Performance")
                             {
                                 var foreground = Assert.IsType<SolidColorBrush>(colors["TextPrimaryBrush"]).Color;
-                                var combo = Assert.Single(Descendants(page).OfType<ComboBox>());
+                                var combos = Descendants(page).OfType<ComboBox>().ToArray();
+                                Assert.Equal(new[] { "Performance.CaptureTarget", "Performance.PowerPlan" },
+                                    combos.Select(System.Windows.Automation.AutomationProperties.GetAutomationId));
                                 var expander = Assert.Single(Descendants(page).OfType<Expander>());
-                                Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(combo.Foreground).Color);
+                                Assert.All(combos, combo => Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(combo.Foreground).Color));
                                 Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(expander.Foreground).Color);
                             }
                         }
