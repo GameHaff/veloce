@@ -64,7 +64,7 @@ jobs:
         run: |
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path $compiler)) { throw 'Inno Setup 6 is not installed on this runner.' }
-          & $compiler "/DAppVersion=1.0.9.$env:GITHUB_RUN_NUMBER" Installer/Veloce.iss
+          & $compiler Installer/Veloce.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 
       - name: Verify app startup and capture Windows GUI
