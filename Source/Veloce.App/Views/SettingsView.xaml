@@ -60,7 +60,7 @@
                 <StackPanel>
                     <StackPanel Margin="0,0,0,16">
                         <Label x:Name="MonitoringModeLabel" Target="{Binding ElementName=MonitoringModeSelector}"
-                               Content="{Binding MonitoringText[Title], Mode=OneWay}" Padding="0,0,0,5" />
+                               Content="{Binding MonitoringText[Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,5" />
                         <ComboBox x:Name="MonitoringModeSelector" SelectedIndex="{Binding MonitoringModeIndex, Mode=TwoWay}"
                                   HorizontalAlignment="Left" MinWidth="220" AutomationProperties.AutomationId="Monitoring.Mode"
                                   AutomationProperties.LabeledBy="{Binding ElementName=MonitoringModeLabel}">
@@ -72,14 +72,14 @@
                             <WrapPanel>
                                 <StackPanel Margin="0,0,14,0">
                                     <Label x:Name="MonitoringStartLabel" Content="{Binding MonitoringText[Start], Mode=OneWay}"
-                                           Target="{Binding ElementName=MonitoringStartBox}" Padding="0,0,0,4" />
+                                           Target="{Binding ElementName=MonitoringStartBox}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,4" />
                                     <TextBox x:Name="MonitoringStartBox" Width="84" MaxLength="5"
                                              Text="{Binding MonitoringStartText, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.AutomationId="Monitoring.Start" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringStartLabel}" />
                                 </StackPanel>
                                 <StackPanel>
                                     <Label x:Name="MonitoringEndLabel" Content="{Binding MonitoringText[End], Mode=OneWay}"
-                                           Target="{Binding ElementName=MonitoringEndBox}" Padding="0,0,0,4" />
+                                           Target="{Binding ElementName=MonitoringEndBox}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,4" />
                                     <TextBox x:Name="MonitoringEndBox" Width="84" MaxLength="5"
                                              Text="{Binding MonitoringEndText, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.AutomationId="Monitoring.End" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringEndLabel}" />
