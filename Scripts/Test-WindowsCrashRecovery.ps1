@@ -158,15 +158,11 @@ try {
     $dropdown.Collapse()
     Press-Enter (Wait-For 'review power plan button' { Find-ById $window 'Performance.PowerPlanApply' })
     $consent = Wait-For 'power plan consent' {
-        $root = [Windows.Automation.AutomationElement]::RootElement
-        $process = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
-        foreach ($dialog in $root.FindAll([Windows.Automation.TreeScope]::Children, $process)) {
-            if ($dialog.Current.Name -in @('Review power plan change', '전원 계획 변경 검토')) { return Find-Button $dialog @('Yes') }
-        }
-        return Find-Button $window @('Yes')
+        $button = Find-ById $window 'Performance.PowerPlanConfirm'
+        if ($button -and $button.Current.IsEnabled) { $button }
     }
     if ((Get-PowerPlan) -ne $balanced) { throw 'Preview changed the active power plan.' }
-    $consent.Invoke()
+    Press-Enter $consent
     $beforeEnd = Wait-For 'verified experiment snapshot' {
         if ((Get-PowerPlan) -ne $high) { return }
         Read-Session | Where-Object {

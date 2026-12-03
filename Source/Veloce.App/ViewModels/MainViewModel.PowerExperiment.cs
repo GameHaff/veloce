@@ -3,7 +3,6 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Security.Principal;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
 using Veloce.Core.Models;
 using Veloce.Optimization.Optimizers;
@@ -16,6 +15,15 @@ public partial class MainViewModel
     public ExperimentPowerPlan[] ExperimentPowerPlans { get; private set; } = [];
     public Guid? SelectedExperimentPowerPlan { get; set; }
     private string? _experimentPowerStatus;
+    private (string SessionId, PowerPlanApproval Approval)? _experimentPreview;
+    public bool CanConfirmExperiment => _experimentPreview.HasValue && !IsCapturingFrames && !IsBusy;
+
+    private void SetExperimentPreview((string SessionId, PowerPlanApproval Approval)? preview)
+    {
+        _experimentPreview = preview;
+        OnPropertyChanged(nameof(CanConfirmExperiment));
+        CommandManager.InvalidateRequerySuggested();
+    }
     public string ExperimentPowerStatus => _experimentPowerStatus ?? Loc["Experiment_Observe"];
 
     public ICommand LoadExperimentPowerPlansCommand => new RelayCommand(_ =>
@@ -34,12 +42,16 @@ public partial class MainViewModel
         CommandManager.InvalidateRequerySuggested();
     });
 
-    public ICommand ApplyExperimentPowerPlanCommand => new RelayCommand(async _ => await ConfirmExperimentPowerPlanAsync(),
+    public ICommand ApplyExperimentPowerPlanCommand => new RelayCommand(_ => PreviewExperimentPowerPlan(),
         _ => !App.IsSafeMode && !IsCapturingFrames && !IsBusy &&
             SelectedCaptureSessionId != null && ExperimentPowerPlans.Length > 0);
 
+    public ICommand ConfirmExperimentPowerPlanCommand => new RelayCommand(async _ => await ConfirmExperimentPowerPlanAsync(),
+        _ => CanConfirmExperiment);
+
     public ICommand RestoreExperimentPowerPlanCommand => new RelayCommand(async _ =>
     {
+        SetExperimentPreview(null);
         _captureCancellation?.Cancel();
         await RestoreExperimentPowerPlansAsync();
         UpdateExperimentStatus(Loc[HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
@@ -67,8 +79,9 @@ public partial class MainViewModel
             active.Snapshot = await ApplyBoostAsync(profile, target, session, approvedPowerPlan: approval);
     }
 
-    private async Task ConfirmExperimentPowerPlanAsync()
+    private void PreviewExperimentPowerPlan()
     {
+        SetExperimentPreview(null);
         if (SelectedExperimentPowerPlan is not { } plan || SelectedCaptureSessionId is not { } sessionId) return;
         var before = PowerPlanOptimizer.GetActiveSchemeGuid();
         var schemes = PowerPlanOptimizer.EnumerateAllSchemes().ToDictionary(scheme => scheme.Guid, scheme => scheme.Name);
@@ -80,17 +93,23 @@ public partial class MainViewModel
             $"{schemes.GetValueOrDefault(before) ?? Loc["Session_Unknown"]} ({before:D})",
             $"{schemes.GetValueOrDefault(plan) ?? Loc["Session_Unknown"]} ({plan:D})");
         UpdateExperimentStatus(preview);
-        if (!elevated || !supported) return;
+        if (elevated && supported)
+            SetExperimentPreview((sessionId, new(before, plan)));
+    }
 
-        if (MessageBox.Show(preview, Loc["Experiment_Apply"], MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+    private async Task ConfirmExperimentPowerPlanAsync()
+    {
+        if (_experimentPreview is not { } preview) return;
+        SetExperimentPreview(null);
+        var (sessionId, approval) = preview;
 
         await RunOptimizationAsync(async () =>
         {
-            if (IsCapturingFrames || _snapshotEngine == null || _boostEngine == null ||
+            if (App.IsSafeMode || IsCapturingFrames || SelectedCaptureSessionId != sessionId ||
+                SelectedExperimentPowerPlan != approval.Target || _snapshotEngine == null || _boostEngine == null ||
                 _gameSessions.Count != 1 || !_gameSessions.TryGetValue(sessionId, out var active) || active.Ended ||
                 _gameDetectionEngine?.GetActiveTarget(sessionId) is not { } game ||
-                PowerPlanOptimizer.GetActiveSchemeGuid() != before)
+                PowerPlanOptimizer.GetActiveSchemeGuid() != approval.Before)
             {
                 UpdateExperimentStatus(Loc["Experiment_Review"]);
                 return;
@@ -102,7 +121,7 @@ public partial class MainViewModel
                 UpdateExperimentStatus(Loc["Experiment_Review"]);
                 return;
             }
-            await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, new(before, plan));
+            await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, approval);
             bool verified = active.Snapshot is { IsPersisted: true, ApplyFailed: false, IsActive: true };
             UpdateExperimentStatus(Loc[verified ? "Experiment_Applied" : "Experiment_Review"]);
         });

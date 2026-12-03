@@ -37,7 +37,7 @@
                             AutomationProperties.AutomationId="Performance.PowerPlanList" />
                     <TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" Margin="0,8,0,4" />
                     <ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id"
-                              SelectedValue="{Binding SelectedExperimentPowerPlan}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}"
+                              SelectedValue="{Binding SelectedExperimentPowerPlan, Mode=TwoWay}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}"
                               AutomationProperties.AutomationId="Performance.PowerPlan">
                         <ComboBox.ItemContainerStyle>
                             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
@@ -55,6 +55,9 @@
                                 AutomationProperties.AutomationId="Performance.PowerPlanRestore" />
                     </WrapPanel>
                     <TextBlock Text="{Binding ExperimentPowerStatus}" TextWrapping="Wrap" />
+                    <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Ui_ConfirmAction], Mode=OneWay}"
+                            Command="{Binding ConfirmExperimentPowerPlanCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                            AutomationProperties.AutomationId="Performance.PowerPlanConfirm" />
                 </StackPanel>
                 <Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Margin="0,0,0,14"
                           AutomationProperties.AutomationId="Performance.BoostBenchmark">
