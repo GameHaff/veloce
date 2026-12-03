@@ -31,6 +31,24 @@
                             AutomationProperties.AutomationId="Performance.SaveBaseline" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <StackPanel Margin="0,0,0,14">
+                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_List], Mode=OneWay}"
+                            Command="{Binding LoadExperimentPowerPlansCommand}" HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="Performance.PowerPlanList" />
+                    <TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" Margin="0,8,0,4" />
+                    <ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id"
+                              SelectedValue="{Binding SelectedExperimentPowerPlan}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}"
+                              AutomationProperties.AutomationId="Performance.PowerPlan" />
+                    <WrapPanel Margin="0,8,0,4">
+                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Apply], Mode=OneWay}"
+                                Command="{Binding ApplyExperimentPowerPlanCommand}" Margin="0,0,8,8"
+                                AutomationProperties.AutomationId="Performance.PowerPlanApply" />
+                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Stop], Mode=OneWay}"
+                                Command="{Binding RestoreExperimentPowerPlanCommand}" Margin="0,0,8,8"
+                                AutomationProperties.AutomationId="Performance.PowerPlanRestore" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ExperimentPowerStatus}" TextWrapping="Wrap" />
+                </StackPanel>
                 <Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Margin="0,0,0,14"
                           AutomationProperties.AutomationId="Performance.BoostBenchmark">
                     <StackPanel Margin="8,10,0,0">

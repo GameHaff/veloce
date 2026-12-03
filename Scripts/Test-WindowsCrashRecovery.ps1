@@ -13,8 +13,8 @@ $appData = New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA Velo
 $exe = (Resolve-Path 'Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe').Path
 $gameBar = 'HKCU:\Software\Microsoft\GameBar'
 $modeProperty = 'AllowAutoGameMode'
-$oldMode = Get-ItemProperty -Path $gameBar -Name $modeProperty -ErrorAction SilentlyContinue
-$high = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+$high = [guid]::NewGuid().ToString()
+$fixturePlan = 'Veloce disposable experiment'
 $balanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
 $createdScheme = $false
 $app = $null
@@ -28,7 +28,7 @@ function Get-PowerPlan {
 }
 
 function Read-Settings {
-    return [ordered]@{ powerPlan=(Get-PowerPlan); gameMode=(Get-ItemProperty -Path $gameBar -Name $modeProperty).$modeProperty
+    return [ordered]@{ powerPlan=(Get-PowerPlan); gameMode=(Get-ItemProperty -Path $gameBar -Name $modeProperty -ErrorAction SilentlyContinue).$modeProperty
         systemResponsiveness=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -Name SystemResponsiveness -ErrorAction SilentlyContinue).SystemResponsiveness }
 }
 
@@ -70,6 +70,16 @@ function Find-Button($window, [string[]]$names) {
     }
 }
 
+function Find-ById($parent, [string]$id) {
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+    $parent.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+function Press-Enter($element) {
+    $element.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+}
+
 function Capture($filename) {
     try {
         $screen = [Windows.Forms.SystemInformation]::VirtualScreen
@@ -99,23 +109,21 @@ try {
     $testGame = Get-WindowsTestGame $gameRoot.FullName
     $gameExe = $testGame.FullName
     $gameDir = $testGame.DirectoryName
-    if ((powercfg /list | Out-String) -notmatch $high) {
-        powercfg /duplicatescheme $high $high
-        if ($LASTEXITCODE -ne 0) { throw 'Could not provision the high performance power scheme.' }
-        $createdScheme = $true
-    }
+    powercfg /duplicatescheme $balanced $high
+    if ($LASTEXITCODE -ne 0) { throw 'Could not provision a disposable power scheme.' }
+    $createdScheme = $true
+    powercfg /changename $high $fixturePlan
+    if ($LASTEXITCODE -ne 0) { throw 'Could not name the disposable scheme.' }
     powercfg /setactive $balanced
     if ($LASTEXITCODE -ne 0) { throw 'Could not establish the Balanced baseline.' }
-    if (-not (Test-Path $gameBar)) { New-Item -Path $gameBar -Force | Out-Null }
-    New-ItemProperty -Path $gameBar -Name $modeProperty -PropertyType DWord -Value 0 -Force | Out-Null
     $report.phases.before = Read-Settings
 
-    @{ Language='en-US'; EnableAutoBoost=$true; EnableAutoRestore=$true; EnableNotifications=$false;
+    @{ Language='en-US'; Theme='Dark'; EnableAutoBoost=$true; EnableAutoRestore=$true; EnableNotifications=$false;
        EnableRegistryOptimization=$false; EnableCoreParkingOptimization=$false; EnableTimerResolutionOptimization=$false;
        EnableProcessPriorityOptimization=$false; EnableGameModeOptimization=$true } |
         ConvertTo-Json | Set-Content (Join-Path $appData.FullName 'config.json') -Encoding ASCII
     ConvertTo-Json -InputObject @(@{ Id='real-openttd'; Name='OpenTTD'; ProcessName='openttd'; ExecutablePath=$gameExe;
-        AutoBoost=$true; AutoRestore=$true; IsEnabled=$true; ProfileType=2 }) |
+        AutoBoost=$true; AutoRestore=$true; IsEnabled=$true; ProfileType=2; PowerPlanGuid=$high }) |
         Set-Content (Join-Path $appData.FullName 'games.json') -Encoding ASCII
 
     $app = Start-Process $exe -WorkingDirectory (Split-Path $exe) -PassThru
@@ -127,20 +135,39 @@ try {
         if ($game.HasExited) { throw "OpenTTD exited: $($game.ExitCode)" }
         if ($game.MainWindowTitle -like '*OpenTTD*') { $game.MainWindowTitle }
     }
-    $beforeEnd = Wait-For 'verified snapshot in game' {
-        $settings = Read-Settings
-        if ($settings.gameMode -ne 1 -or $settings.powerPlan -eq $report.phases.before.powerPlan) { return }
+    Press-Enter (Wait-For 'Performance navigation' { Find-ById $window 'Navigation.Performance' })
+    $targetSelector = Wait-For 'capture target selector' { Find-ById $window 'Performance.CaptureTarget' }
+    $null = Wait-For 'game detection' {
+        $targetSelector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).GetSelection().Length -eq 1
+    }
+    if ((Get-PowerPlan) -ne $balanced) { throw 'Game start changed the baseline before consent.' }
+    Press-Enter (Wait-For 'power plan list' { Find-ById $window 'Performance.PowerPlanList' })
+    $selector = Wait-For 'power plan selector' { Find-ById $window 'Performance.PowerPlan' }
+    $null = Wait-For 'disposable plan selected' {
+        $item = $selector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).GetSelection() | Select-Object -First 1
+        $item -and $item.Current.Name -eq $fixturePlan
+    }
+    Press-Enter (Wait-For 'review power plan button' { Find-ById $window 'Performance.PowerPlanApply' })
+    $consent = Wait-For 'power plan consent' {
+        $root = [Windows.Automation.AutomationElement]::RootElement
+        $process = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+        foreach ($dialog in $root.FindAll([Windows.Automation.TreeScope]::Children, $process)) {
+            if ($dialog.Current.Name -eq 'Review power plan change') { return Find-Button $dialog @('Yes') }
+        }
+        return Find-Button $window @('Yes')
+    }
+    if ((Get-PowerPlan) -ne $balanced) { throw 'Preview changed the active power plan.' }
+    $consent.Invoke()
+    $beforeEnd = Wait-For 'verified experiment snapshot' {
+        if ((Get-PowerPlan) -ne $high) { return }
         Read-Session | Where-Object {
-            $_.IsActive -and ($_.Items | Where-Object { $_.Category -eq 'GameMode' -and $_.IsMutated })
+            $_.IsActive -and $_.IsPowerPlanExperiment -and $_.Items.Count -eq 1 -and
+                $_.Items[0].Category -eq 'PowerPlan' -and $_.Items[0].AfterActualValue -eq $high
         } | Select-Object -First 1
     }
     $report.phases.during = Read-Settings
-    if ($report.phases.during.gameMode -ne 1 -or $report.phases.during.powerPlan -eq $report.phases.before.powerPlan) {
-        throw 'Windows did not expose the expected changes during play.'
-    }
-    if ($report.phases.during.systemResponsiveness -ne $report.phases.before.systemResponsiveness -or
-        ($beforeEnd.Items | Where-Object { $_.Category -eq 'Registry' })) {
-        throw 'Disabled registry optimizer ran.'
+    foreach ($key in @('gameMode','systemResponsiveness')) {
+        if ($report.phases.during[$key] -ne $report.phases.before[$key]) { throw "Unrelated setting changed: $key" }
     }
     Start-Sleep -Seconds 10
     $game.Refresh()
@@ -209,8 +236,6 @@ try {
     if ($app -and !$app.HasExited) { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
     powercfg /setactive $originalPower
     if ($createdScheme) { powercfg /delete $high }
-    if ($null -eq $oldMode) { Remove-ItemProperty $gameBar -Name $modeProperty -ErrorAction SilentlyContinue }
-    else { Set-ItemProperty $gameBar -Name $modeProperty -Value $oldMode.$modeProperty }
     $logs = Join-Path $appData.FullName Logs
     if (Test-Path $logs) { Copy-Item $logs (Join-Path $results.FullName Logs) -Recurse }
     $report | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $results.FullName 'crash-recovery-report.json') -Encoding UTF8

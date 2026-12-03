@@ -5,7 +5,7 @@ namespace Veloce.Optimization.Optimizers;
 internal static class RestoreValueGuard
 {
     /// <summary>Returns a finished result when restoration must leave the observed value in place.</summary>
-    public static OptimizationResult? Check(IOptimizer optimizer, SnapshotItem item, string observedValue)
+    public static OptimizationResult? Check(IOptimizer optimizer, SnapshotItem item, string observedValue, string? ownedValue = null)
     {
         if (item.AuthorizeConflictDecision && item.LastConflictDecision is { } decision)
         {
@@ -21,7 +21,8 @@ internal static class RestoreValueGuard
             } : null;
         }
 
-        return item.MatchesAppliedValue(observedValue) ? null :
+        return (ownedValue == null ? item.MatchesAppliedValue(observedValue) :
+            string.Equals(ownedValue, observedValue, StringComparison.OrdinalIgnoreCase)) ? null :
             Conflict(optimizer, observedValue, "The setting changed outside Veloce. Review the conflict before restoring it.");
     }
 

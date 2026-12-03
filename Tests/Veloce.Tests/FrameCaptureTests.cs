@@ -81,6 +81,44 @@ public sealed class FrameCaptureTests
     }
 
     [Fact]
+    public async Task ChangedProcessIdentityRejectsCaptureBeforeStartingCollector()
+    {
+        using var target = Process.GetCurrentProcess();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PresentMonCapture.RunAsync(
+            "collector-must-not-run", target.Id, "Game", null, expectedStartTime: target.StartTime.AddSeconds(-1)));
+    }
+
+    [Fact]
+    public async Task EachCaptureInASessionKeepsItsOwnSamplesAndRejectsOverwrite()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var store = new FrameCaptureStore(directory);
+        var session = Guid.NewGuid().ToString("N");
+        var frames = new[] { new FrameSample(0, 10), new FrameSample(21, 20) };
+        var first = new FrameCapture(DateTimeOffset.UnixEpoch, "Game", session, 42, "A", frames,
+            FrameStatistics.Calculate(frames)) { CaptureId = Guid.NewGuid() };
+        var second = first with { CaptureId = Guid.NewGuid(), StartedAt = first.StartedAt.AddMinutes(1) };
+        try
+        {
+            await store.SaveAsync(first);
+            await store.SaveAsync(second);
+            await Assert.ThrowsAsync<IOException>(() => store.SaveAsync(first with { Game = "Different" }));
+            Assert.Equal("Game", (await store.ReadCaptureAsync(session, first.CaptureId))!.Game);
+            Assert.Equal(second.StartedAt, (await store.ReadCaptureAsync(session, second.CaptureId))!.StartedAt);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    [Fact]
+    public async Task TruncatedRowIsRecordedAsAQualityIssue()
+    {
+        using var csv = new StringReader("ProcessID,SwapChainAddress,Dropped,TimeInSeconds,MsBetweenDisplayChange\n42,A,0,0.2,15\n42,A,0");
+        var capture = await PresentMonCapture.ReadAsync(csv, DateTimeOffset.UnixEpoch, 42, "Game", null);
+        Assert.Single(capture.Frames);
+        Assert.Equal(1, capture.RejectedRows);
+    }
+
+    [Fact]
     public async Task CsvMeasuresDisplayedFramesFromOneProcessAndSwapChain()
     {
         using var csv = new StringReader("""

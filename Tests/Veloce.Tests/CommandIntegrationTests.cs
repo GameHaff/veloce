@@ -51,7 +51,7 @@ namespace Veloce.Tests
             WithTestDirectory(directory =>
             {
                 var repo = new GameProfileRepository(directory);
-                var profile = new GameProfile { Name = "IntegrationTestProfile", ProcessName = "integration_test" };
+                var profile = new GameProfile { Name = "IntegrationTestProfile", ProcessName = "integration_test", AutoBoost = true };
                 repo.AddOrUpdateProfile(profile);
 
                 var reloaded = new GameProfileRepository(directory);

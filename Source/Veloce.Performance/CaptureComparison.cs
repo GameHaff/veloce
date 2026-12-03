@@ -2,7 +2,8 @@ namespace Veloce.Performance;
 
 public sealed record CaptureConditions(string ProfileId, string ExecutablePath, long ExecutableSize,
     DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false,
-    string? CollectorIdentity = null);
+    string? CollectorIdentity = null, string? EnvironmentIdentity = null, string? PowerPlan = null, string? OriginalPowerPlan = null);
+
 
 public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
     double? RamUsedGb, double? RamTotalGb, double? CommitUsedGb = null, double? CommitLimitGb = null, bool? OnBattery = null);
@@ -20,6 +21,11 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
 
         var matched = first.ExecutableSize == second.ExecutableSize &&
             first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
+            first.CollectorIdentity == second.CollectorIdentity &&
+            first.EnvironmentIdentity == second.EnvironmentIdentity &&
+            (first.PowerPlan == second.PowerPlan || first.PowerPlan == second.OriginalPowerPlan ||
+                first.OriginalPowerPlan == second.PowerPlan) &&
+            baseline.RejectedRows == 0 && candidate.RejectedRows == 0 &&
             !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
             !string.IsNullOrWhiteSpace(first.Scenario) &&
             string.Equals(first.Scenario, second.Scenario, StringComparison.OrdinalIgnoreCase) &&

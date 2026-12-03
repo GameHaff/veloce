@@ -15,81 +15,24 @@ namespace Veloce.Tests;
 public class GameSessionSummaryTests
 {
     [Fact]
-    public async Task GameExitWaitsForBoostAndRecordsExactlyOneSession()
+    public async Task LegacyAutoBoostSelectionsDoNotAuthorizeWritesAtGameStart()
     {
-        Task test = Task.CompletedTask;
-        await WpfTestHost.RunAsync(() => { test = VerifyGameExitAsync(); });
-        await test.WaitAsync(TimeSpan.FromSeconds(20));
-    }
-
-    private static async Task VerifyGameExitAsync()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var snapshots = new SnapshotEngine(directory);
-        var optimizer = new DelayedOptimizer();
-        var engine = new BoostEngine(snapshots, new[] { optimizer });
-        var viewModel = new MainViewModel(snapshots, engine);
-        bool previousSafeMode = Veloce.App.App.IsSafeMode;
-        Veloce.App.App.IsSafeMode = false;
-        bool previousBoost = viewModel.Config.EnableAutoBoost;
-        bool previousRestore = viewModel.Config.EnableAutoRestore;
-        viewModel.Config.EnableAutoBoost = true;
-        viewModel.Config.EnableAutoRestore = true;
-        try
+        await WpfTestHost.RunAsync(() =>
         {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var snapshots = new SnapshotEngine(directory);
+            var optimizer = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
+            var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, [optimizer]));
+            var profile = new GameProfile { Name = "Old profile", AutoBoost = true, PowerPlanGuid = Guid.NewGuid().ToString() };
             using var process = Process.GetCurrentProcess();
-            var profile = new GameProfile { Name = "Test session" };
-            var session = new GameSessionRecord { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow.AddMinutes(-3) };
-            var started = viewModel.OnGameStartedAsync(profile, process, session);
-            await optimizer.Applying.Task;
-            var end = new GameSessionRecord
+            try
             {
-                Id = session.Id, ProfileId = session.ProfileId,
-                DetectedAt = session.DetectedAt, EndedAt = DateTime.UtcNow
-            };
-            var exited = viewModel.OnGameExitedAsync(profile, end);
-            await viewModel.OnGameExitedAsync(profile, end);
-            Assert.False(exited.IsCompleted);
-            Assert.Equal(0, optimizer.RestoreCalls);
-            optimizer.Continue.TrySetResult();
-            await Task.WhenAll(started, exited);
-
-            var restored = Assert.Single(snapshots.GetAllSnapshots());
-            Assert.Equal(session.Id, restored.GameSession!.Id);
-            Assert.True(restored.IsRestored);
-            Assert.Equal(1, restored.ChangedCount);
-            Assert.Equal(OptimizerStatus.Success, Assert.Single(restored.Items).RestoreStatus);
-            Assert.Equal(1, optimizer.RestoreCalls);
-            Assert.Contains(viewModel.RecentLogs, log => log.Contains(viewModel.LastGameSessionText, StringComparison.Ordinal));
-
-            var reloaded = new MainViewModel(snapshots, engine);
-            Assert.Equal(restored.Id, reloaded.LastGameSession?.Id);
-            reloaded.OpenLastSessionCommand.Execute(null);
-            Assert.Equal("Snapshots", reloaded.CurrentView);
-            Assert.Equal(restored.Id, reloaded.SessionDetails?.Id);
-            _ = new DashboardView { DataContext = reloaded };
-            _ = new SnapshotsView { DataContext = reloaded };
-
-            var oldSnapshot = snapshots.CreateSnapshot(profile.Name, "old", profile.ProfileType);
-            oldSnapshot.Items.Add(new SnapshotItem { Category = optimizer.Id, IsMutated = true });
-            Assert.True(snapshots.SaveSnapshot(oldSnapshot));
-            profile.AutoBoost = false;
-            var disabled = new GameSessionRecord { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow };
-            await reloaded.OnGameStartedAsync(profile, process, disabled);
-            disabled.EndedAt = DateTime.UtcNow;
-            await reloaded.OnGameExitedAsync(profile, disabled);
-            Assert.True(snapshots.GetSnapshot(oldSnapshot.Id)!.IsActive);
-            Assert.Equal(0, reloaded.LastGameSession!.ChangedCount);
-            Assert.Equal(disabled.Id, reloaded.LastGameSession.GameSession!.Id);
-            Assert.Equal(1, optimizer.RestoreCalls);
-        }
-        finally
-        {
-            Veloce.App.App.IsSafeMode = previousSafeMode;
-            viewModel.Config.EnableAutoBoost = previousBoost;
-            viewModel.Config.EnableAutoRestore = previousRestore;
-            Directory.Delete(directory, true);
-        }
+                vm.OnGameStartedAsync(profile, process, new GameSessionRecord { ProfileId = profile.Id }).GetAwaiter().GetResult();
+                Assert.Equal("A", optimizer.CurrentValue);
+                Assert.Empty(snapshots.GetAllSnapshots());
+            }
+            finally { Directory.Delete(directory, true); }
+        });
     }
 
     [Fact]
@@ -189,7 +132,7 @@ public class GameSessionSummaryTests
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var snapshots = new SnapshotEngine(directory);
-        var optimizer = new FakeMutableResourceOptimizer { Id = "Shared" };
+        var optimizer = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
         var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { optimizer }));
         bool safeMode = Veloce.App.App.IsSafeMode;
         bool autoBoost = vm.Config.EnableAutoBoost;
@@ -205,6 +148,7 @@ public class GameSessionSummaryTests
             var firstSession = new GameSessionRecord { ProfileId = first.Id, DetectedAt = DateTime.UtcNow };
             var secondSession = new GameSessionRecord { ProfileId = second.Id, DetectedAt = DateTime.UtcNow };
             await vm.OnGameStartedAsync(first, process, firstSession);
+            await vm.ApplyApprovedPowerPlanToSessionAsync(first, process, firstSession, new(Guid.NewGuid(), Guid.NewGuid()));
             await vm.OnGameStartedAsync(second, process, secondSession);
             Assert.Equal("B", optimizer.CurrentValue);
             firstSession.EndedAt = DateTime.UtcNow;
@@ -226,31 +170,4 @@ public class GameSessionSummaryTests
         }
     }
 
-    private sealed class DelayedOptimizer : IOptimizer
-    {
-        private readonly FakeMutableResourceOptimizer _optimizer = new();
-        public TaskCompletionSource Applying { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int RestoreCalls { get; private set; }
-        public string Id => _optimizer.Id;
-        public string Name => _optimizer.Name;
-        public string Description => _optimizer.Description;
-        public OptimizationRiskLevel RiskLevel => _optimizer.RiskLevel;
-        public bool IsSupported() => true;
-        public Task<string> QueryCurrentValueAsync() => _optimizer.QueryCurrentValueAsync();
-
-        public async Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile,
-            Process? process = null)
-        {
-            Applying.TrySetResult();
-            await Continue.Task;
-            return await _optimizer.ApplyAsync(snapshot, profile, process);
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            RestoreCalls++;
-            return _optimizer.RestoreAsync(snapshot);
-        }
-    }
 }

@@ -18,8 +18,9 @@ namespace Veloce.Tests
             var valProfile = repo.FindByProcessName("VALORANT-Win64-Shipping");
             Assert.NotNull(valProfile);
             Assert.Equal("VALORANT", valProfile.Name);
-            Assert.True(valProfile.AutoBoost);
-            Assert.Equal(ProcessPriorityLevel.High, valProfile.Priority);
+            Assert.False(valProfile.AutoBoost);
+            Assert.Equal(ProcessPriorityLevel.Unchanged, valProfile.Priority);
+            Assert.Equal(GameProfile.KeepCurrentPowerPlan, valProfile.PowerPlanGuid);
         }
 
         [Fact]

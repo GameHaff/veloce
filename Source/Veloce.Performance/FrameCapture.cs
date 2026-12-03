@@ -33,6 +33,10 @@ public sealed record FrameStatistics(int Count, double AverageFps, double? OnePe
 public sealed record FrameCapture(DateTimeOffset StartedAt, string Game, string? SessionId, int ProcessId,
     string SwapChain, FrameSample[] Frames, FrameStatistics? Statistics)
 {
+    public Guid CaptureId { get; init; }
+    public Guid? ExperimentId { get; init; }
+    public int? TrialNumber { get; init; }
+    public int RejectedRows { get; init; }
     public CaptureConditions? Conditions { get; init; }
     public CaptureHardwareSample[] Hardware { get; init; } = [];
     public FrameMetric Metric { get; init; }
@@ -87,10 +91,12 @@ public static class PresentMonCapture
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
         TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null,
-        Action<FrameMetric>? firstFrame = null)
+        Action<FrameMetric>? firstFrame = null, DateTime? expectedStartTime = null)
     {
         using var target = Process.GetProcessById(pid);
         var started = target.StartTime;
+        if (target.HasExited || (expectedStartTime.HasValue && started != expectedStartTime.Value))
+            throw new InvalidOperationException("The selected game process is no longer running.");
         var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress,
             cancellationToken, rawOutput, diagnostics, firstFrame);
         if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
@@ -161,6 +167,7 @@ public static class PresentMonCapture
         TextWriter? rawOutput = null, long? qpcOrigin = null, FrameMetric metric = FrameMetric.Displayed,
         Action<FrameMetric>? firstFrame = null)
     {
+        int rejectedRows = 0;
         var streams = new Dictionary<string, List<FrameSample>>();
         int pidColumn = -1, chainColumn = -1, timeColumn = -1, intervalColumn = -1, droppedColumn = -1;
         var refresh = Stopwatch.StartNew();
@@ -195,7 +202,11 @@ public static class PresentMonCapture
                 recordedPid != pid || columns[droppedColumn] != "0" ||
                 !TryNumber(columns[timeColumn], out var time) || time < 0 ||
                 !TryNumber(columns[intervalColumn], out var interval) || interval <= 0)
+            {
+                // Dropped frames can be valid input, but a truncated row is not.
+                if (columns.Length <= maximumIndex) rejectedRows++;
                 continue;
+            }
             if (usesQpc) time = (time - qpcOrigin!.Value) / Stopwatch.Frequency;
             if (time < 0) continue;
             var chain = columns[chainColumn];
@@ -221,7 +232,7 @@ public static class PresentMonCapture
         var selected = streams.MaxBy(entry => entry.Value.Count);
         var samples = selected.Value?.ToArray() ?? [];
         return new FrameCapture(start, game, sessionId, pid, selected.Key ?? string.Empty, samples,
-            FrameStatistics.Calculate(samples)) { Metric = metric };
+            FrameStatistics.Calculate(samples)) { Metric = metric, CaptureId = Guid.NewGuid(), RejectedRows = rejectedRows };
     }
 
     private static int HeaderColumn(string[] columns, string name) =>

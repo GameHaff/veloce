@@ -13,6 +13,21 @@ namespace Veloce.Optimization.Optimizers
 {
     public class PowerPlanOptimizer : IOptimizer
     {
+        private readonly Func<Guid> _readActive;
+        private readonly Func<List<(Guid Guid, string Name)>> _readSchemes;
+        private readonly Func<Guid, uint> _setActive;
+
+        public PowerPlanOptimizer() : this(GetActiveSchemeGuid, EnumerateAllSchemes,
+            guid => NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref guid)) { }
+
+        internal PowerPlanOptimizer(Func<Guid> readActive, Func<List<(Guid Guid, string Name)>> readSchemes,
+            Func<Guid, uint> setActive)
+        {
+            _readActive = readActive;
+            _readSchemes = readSchemes;
+            _setActive = setActive;
+        }
+
         public string Id => "PowerPlan";
         public string Name => LocalizationManager.Instance["Opt_PowerPlan"];
         public string Description => LocalizationManager.Instance["Opt_PowerPlan_Desc"];
@@ -32,7 +47,7 @@ namespace Veloce.Optimization.Optimizers
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {
             var sw = Stopwatch.StartNew();
-            if (snapshot.RequestedProfile?.PowerPlanGuid == GameProfile.KeepCurrentPowerPlan)
+            if (snapshot.ApprovedPowerPlan == null && snapshot.RequestedProfile?.PowerPlanGuid == GameProfile.KeepCurrentPowerPlan)
             {
                 return Task.FromResult(new OptimizationResult
                 {
@@ -43,7 +58,7 @@ namespace Veloce.Optimization.Optimizers
             try
             {
                 // 1. Query BEFORE
-                Guid currentSchemeGuid = GetActiveSchemeGuid();
+                Guid currentSchemeGuid = _readActive();
                 if (currentSchemeGuid == Guid.Empty)
                 {
                     return Task.FromResult(new OptimizationResult
@@ -57,9 +72,16 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
-                var schemes = EnumerateAllSchemes();
+                var schemes = _readSchemes();
                 Guid targetScheme = SelectHighPerformanceScheme(schemes);
-                if (snapshot.RequestedProfile is { } requested)
+                if (snapshot.ApprovedPowerPlan is { } approval)
+                {
+                    if (currentSchemeGuid != approval.Before || approval.Before == approval.Target ||
+                        !schemes.Any(plan => plan.Guid == approval.Before) || !schemes.Any(plan => plan.Guid == approval.Target))
+                        throw new InvalidOperationException("The approved power plans changed. Review the preview again.");
+                    targetScheme = approval.Target;
+                }
+                else if (snapshot.RequestedProfile is { } requested)
                 {
                     if (!Guid.TryParse(requested.PowerPlanGuid, out var preferred))
                         throw new InvalidOperationException("The game profile has an invalid power plan GUID.");
@@ -115,9 +137,19 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = currentSchemeGuid.ToString(),
                     TargetValue = targetScheme.ToString()
                 });
-                uint result = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref targetScheme);
-                Guid actualGuid = GetActiveSchemeGuid();
-                if (actualGuid == Guid.Empty) throw new InvalidOperationException("Could not verify the active power plan.");
+                if (snapshot.ApprovedPowerPlan != null && _readActive() != currentSchemeGuid)
+                {
+                    item.IsMutated = false;
+                    item.Status = OptimizerStatus.Failed;
+                    throw new InvalidOperationException("The active power plan changed after approval. No change was made.");
+                }
+                uint result = _setActive(targetScheme);
+                Guid actualGuid = _readActive();
+                if (actualGuid == Guid.Empty)
+                {
+                    item.Status = OptimizerStatus.Failed;
+                    throw new InvalidOperationException("Could not verify the active power plan.");
+                }
                 bool success = result == 0 && actualGuid == targetScheme;
                 item.RecordObservedValue(actualGuid.ToString(), success);
                 var finalStatus = item.Status;
@@ -173,7 +205,7 @@ namespace Veloce.Optimization.Optimizers
             try
             {
                 // 1. Query BEFORE
-                Guid currentSchemeGuid = GetActiveSchemeGuid();
+                Guid currentSchemeGuid = _readActive();
                 if (currentSchemeGuid == Guid.Empty)
                     throw new InvalidOperationException("Could not verify the active Windows power plan.");
                 string beforeStr = GetPlanFriendlyName(currentSchemeGuid);
@@ -193,14 +225,15 @@ namespace Veloce.Optimization.Optimizers
                     });
                 }
 
-                if (RestoreValueGuard.Check(this, item, currentSchemeGuid.ToString()) is { } guarded)
+                if (RestoreValueGuard.Check(this, item, currentSchemeGuid.ToString(),
+                    snapshot.IsPowerPlanExperiment ? item.TargetValue : null) is { } guarded)
                     return Task.FromResult(guarded);
 
                 // 2. Apply
-                uint res = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref originalGuid);
+                uint res = _setActive(originalGuid);
                 
                 // 3. Query ACTUAL
-                Guid actualGuid = GetActiveSchemeGuid();
+                Guid actualGuid = _readActive();
                 string actualStr = GetPlanFriendlyName(actualGuid);
                 
                 // 4. Verify

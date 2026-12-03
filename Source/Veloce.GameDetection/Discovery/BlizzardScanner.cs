@@ -41,9 +41,7 @@ namespace Veloce.GameDetection.Discovery
                                 Launcher = "Blizzard",
                                 DiscoverySource = "AutoDiscovered",
                                 InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
-                                AutoBoost = true,
                                 AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
                                 ProfileType = PerformanceProfileType.Gaming
                             });
                         }

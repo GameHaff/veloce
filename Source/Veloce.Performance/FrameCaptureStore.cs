@@ -10,8 +10,21 @@ public sealed class FrameCaptureStore(string directory)
     {
         if (capture.SessionId is not { } id || capture.Statistics == null) return;
         Directory.CreateDirectory(directory);
-        await WriteAsync(PathFor(id, "frames"), capture);
+        if (capture.CaptureId != Guid.Empty)
+            await WriteAsync(PathFor(id, $"{capture.CaptureId:N}.frames"), capture, overwrite: false);
+        else
+            await WriteAsync(PathFor(id, "frames"), capture); // Compatibility for callers with legacy captures.
         await WriteAsync(PathFor(id, "summary"), new SessionPerformanceSummary(capture.Statistics, capture.Evidence, capture.Metric));
+    }
+
+    public async Task<FrameCapture?> ReadCaptureAsync(string sessionId, Guid captureId)
+    {
+        if (captureId == Guid.Empty) return null;
+        var path = PathFor(sessionId, $"{captureId:N}.frames");
+        if (!File.Exists(path)) return null;
+        await using var input = File.OpenRead(path);
+        var capture = await JsonSerializer.DeserializeAsync<FrameCapture>(input);
+        return capture?.CaptureId == captureId && capture.SessionId == sessionId ? capture : null;
     }
 
     public SessionPerformanceSummary? ReadSummary(string id)
@@ -47,9 +60,9 @@ public sealed class FrameCaptureStore(string directory)
         return Path.Combine(directory, $"{session:N}.{suffix}.json");
     }
 
-    private static async Task WriteAsync<T>(string path, T value)
+    private static async Task WriteAsync<T>(string path, T value, bool overwrite = true)
     {
-        string temporary = path + ".tmp";
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -57,7 +70,7 @@ public sealed class FrameCaptureStore(string directory)
                 await JsonSerializer.SerializeAsync(output, value);
                 output.Flush(flushToDisk: true);
             }
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

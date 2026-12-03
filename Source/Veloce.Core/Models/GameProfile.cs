@@ -15,10 +15,10 @@ namespace Veloce.Core.Models
         public string Launcher { get; set; } = "Manual"; // Steam, Epic, Riot, Nexon, Blizzard, EA, Generic, Manual
         public string DiscoverySource { get; set; } = "Manual"; // AutoDiscovered, Manual
         public string InstallationDirectory { get; set; } = string.Empty;
-        public bool AutoBoost { get; set; } = true;
+        public bool AutoBoost { get; set; } = false;
         public bool AutoRestore { get; set; } = true;
         public bool IsEnabled { get; set; } = true;
-        public ProcessPriorityLevel Priority { get; set; } = ProcessPriorityLevel.High;
+        public ProcessPriorityLevel Priority { get; set; } = ProcessPriorityLevel.Unchanged;
         public string PriorityDisplay => Priority == ProcessPriorityLevel.Unchanged
             ? LocalizationManager.Instance["Games_ProfileKeepCurrent"]
             : LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
@@ -30,7 +30,7 @@ namespace Veloce.Core.Models
                 _ => Priority.ToString()
             })
             : Priority.ToString();
-        public string PowerPlanGuid { get; set; } = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"; // High Performance
+        public string PowerPlanGuid { get; set; } = GameProfile.KeepCurrentPowerPlan;
         public PerformanceProfileType ProfileType { get; set; } = PerformanceProfileType.Gaming;
         public string? LaunchArguments { get; set; }
         public DateTime LastPlayed { get; set; }

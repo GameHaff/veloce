@@ -52,9 +52,7 @@ namespace Veloce.GameDetection.Discovery
                                         Launcher = "Epic",
                                         DiscoverySource = "AutoDiscovered",
                                         InstallationDirectory = installLoc,
-                                        AutoBoost = true,
                                         AutoRestore = true,
-                                        Priority = ProcessPriorityLevel.High,
                                         ProfileType = PerformanceProfileType.Gaming
                                     });
                                 }

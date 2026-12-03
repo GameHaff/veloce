@@ -61,9 +61,7 @@ namespace Veloce.GameDetection.Discovery
                                         Launcher = "Steam",
                                         DiscoverySource = "AutoDiscovered",
                                         InstallationDirectory = gameFolder,
-                                        AutoBoost = true,
                                         AutoRestore = true,
-                                        Priority = ProcessPriorityLevel.High,
                                         ProfileType = PerformanceProfileType.Gaming
                                     });
                                 }

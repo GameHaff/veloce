@@ -178,7 +178,6 @@ namespace Veloce.GameDetection
                     ExecutablePath = @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe",
                     Launcher = "Riot",
                     DiscoverySource = "AutoDiscovered",
-                    Priority = ProcessPriorityLevel.High,
                     ProfileType = PerformanceProfileType.Gaming
                 },
                 new GameProfile
@@ -188,7 +187,6 @@ namespace Veloce.GameDetection
                     ExecutablePath = @"C:\Riot Games\League of Legends\Game\League of Legends.exe",
                     Launcher = "Riot",
                     DiscoverySource = "AutoDiscovered",
-                    Priority = ProcessPriorityLevel.High,
                     ProfileType = PerformanceProfileType.Gaming
                 },
                 new GameProfile
@@ -198,7 +196,6 @@ namespace Veloce.GameDetection
                     ExecutablePath = @"C:\Nexon\Maple\MapleStory.exe",
                     Launcher = "Nexon",
                     DiscoverySource = "AutoDiscovered",
-                    Priority = ProcessPriorityLevel.High,
                     ProfileType = PerformanceProfileType.Gaming
                 }
             };

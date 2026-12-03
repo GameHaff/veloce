@@ -7,6 +7,8 @@ using Veloce.Core.Localization;
 
 namespace Veloce.Core.Models
 {
+    public sealed record PowerPlanApproval(Guid Before, Guid Target);
+
     public sealed record SnapshotConflictDecision(string ExpectedCurrentValue, bool KeepCurrentValue, DateTime RequestedAt);
     public sealed record SkippedOptimization(string Name, string Reason, string? ReasonKey)
     {
@@ -82,6 +84,9 @@ namespace Veloce.Core.Models
         public bool RecoveryRequired { get; set; } = false;
         public bool IsPersisted { get; set; } = false;
         public GameSessionRecord? GameSession { get; set; }
+        public bool IsPowerPlanExperiment { get; set; }
+        [JsonIgnore]
+        public PowerPlanApproval? ApprovedPowerPlan { get; set; }
         internal Func<SnapshotRecord, bool>? PersistBeforeChange { get; init; }
         [JsonIgnore]
         public GameProfile? RequestedProfile { get; set; }

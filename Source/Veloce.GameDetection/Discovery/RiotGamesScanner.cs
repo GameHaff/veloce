@@ -43,9 +43,7 @@ namespace Veloce.GameDetection.Discovery
                                 Launcher = "Riot",
                                 DiscoverySource = "AutoDiscovered",
                                 InstallationDirectory = Path.GetDirectoryName(exePath) ?? "",
-                                AutoBoost = true,
                                 AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
                                 ProfileType = PerformanceProfileType.Gaming
                             });
                         }

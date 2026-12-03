@@ -91,13 +91,8 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                         </StackPanel>
                     </StackPanel>
-                    <Grid Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Loc[Settings_AutoBoost], Mode=OneWay, FallbackValue='Automatic Game Detection &amp; Boost'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_AutoBoost_Desc], Mode=OneWay, FallbackValue='Automatically elevates performance when a registered game starts.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                        </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableAutoBoost}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
+                    <TextBlock Text="{Binding Loc[Experiment_Observe], Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
 
                     <Grid Margin="0,0,0,12">
                         <StackPanel Margin="0,0,52,0">
@@ -123,50 +118,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Optimizer Policies Section -->
-            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Section_Optimizers], Mode=OneWay, FallbackValue='KERNEL &amp; OPTIMIZER POLICIES'}"
-                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
-            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
-                <StackPanel>
-                    <Grid Margin="0,0,0,12">
-                        <StackPanel Margin="0,0,52,0">
-                        <TextBlock Text="{Binding Loc[Settings_CoreParking_Title], Mode=OneWay, FallbackValue='CPU 코어 파킹 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_CoreParking_Desc], Mode=OneWay, FallbackValue='게임 중 모든 CPU 코어를 활성 상태로 유지합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                        </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableCoreParkingOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Grid Margin="0,0,0,12">
-                        <StackPanel Margin="0,0,52,0">
-                        <TextBlock Text="{Binding Loc[Settings_Timer_Title], Mode=OneWay, FallbackValue='타이머 해상도 최적화 (0.5ms)'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Timer_Desc], Mode=OneWay, FallbackValue='지연 시간을 줄이기 위해 커널 스케줄러 타이머를 최소화합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                        </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableTimerResolutionOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Grid Margin="0,0,0,12">
-                        <StackPanel Margin="0,0,52,0">
-                        <TextBlock Text="{Binding Loc[Settings_Priority_Title], Mode=OneWay, FallbackValue='프로세스 우선순위 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Priority_Desc], Mode=OneWay, FallbackValue='실행 중인 게임의 우선순위를 높음으로 설정합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                        </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableProcessPriorityOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                    <Grid Margin="0,0,0,12">
-                        <TextBlock Margin="0,0,52,0" Text="{Binding Loc[Settings_PriorityBattery], Mode=OneWay}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <CheckBox IsChecked="{Binding Config.KeepNormalPriorityOnBattery}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                  AutomationProperties.Name="{Binding Loc[Settings_PriorityBattery], Mode=OneWay}" />
-                    </Grid>
-
-                    <Grid>
-                        <StackPanel Margin="0,0,52,0">
-                        <TextBlock Text="{Binding Loc[Settings_Memory_Title], Mode=OneWay, FallbackValue='메모리 워킹셋 최적화'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                            <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Memory_Desc], Mode=OneWay, FallbackValue='메모리 트리밍 (게임 안정성을 위해 기본값 비활성화됨)'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
-                        </StackPanel>
-                        <CheckBox IsChecked="{Binding Config.EnableWorkingSetOptimization}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </Border>
             <Border Style="{StaticResource SurfaceCard}">
                 <StackPanel Orientation="Horizontal">
                     <controls:BrandMark Width="40" Height="40" Margin="0,0,10,0" />

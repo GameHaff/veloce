@@ -46,9 +46,7 @@ namespace Veloce.GameDetection.Discovery
                                     Launcher = "EA",
                                     DiscoverySource = "AutoDiscovered",
                                     InstallationDirectory = sub,
-                                    AutoBoost = true,
                                     AutoRestore = true,
-                                    Priority = ProcessPriorityLevel.High,
                                     ProfileType = PerformanceProfileType.Gaming
                                 });
                             }

@@ -22,6 +22,7 @@ namespace Veloce.App
             InitializeComponent();
         }
 
+        private MainViewModel? _mainViewModel;
         private SingleInstanceMutex? _singleInstanceMutex;
         private TrayIcon? _trayIcon;
         private bool _windowStylesLoaded;
@@ -183,6 +184,7 @@ namespace Veloce.App
                 a.Equals("-silent", StringComparison.OrdinalIgnoreCase)));
 
             var model = new MainViewModel();
+            _mainViewModel = model;
 
             if (!IsSafeMode)
             {
@@ -299,10 +301,12 @@ namespace Veloce.App
             finally { _hidingMainWindow = false; }
         }
 
-        private void ExitFromTray()
+        private async void ExitFromTray()
         {
             if (_exiting) return;
             _exiting = true;
+            if (_mainViewModel != null)
+                await _mainViewModel.RestoreExperimentPowerPlansAsync();
             Shutdown();
         }
 

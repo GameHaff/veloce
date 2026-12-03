@@ -48,7 +48,7 @@ namespace Veloce.Optimization
 
         public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile,
             Process? gameProcess = null, GameSessionRecord? session = null, GameProfile? requestedProfile = null,
-            bool processOnly = false)
+            bool processOnly = false, PowerPlanApproval? approvedPowerPlan = null)
         {
             var summary = new BoostSummary
             {
@@ -66,7 +66,7 @@ namespace Veloce.Optimization
             {
                 try
                 {
-                    if (processOnly) break;
+                    if (processOnly || approvedPowerPlan != null) break;
                     if (audit.Id == "HAGS" && !config.EnableHagsOptimization) continue;
 
                     var auditResult = await audit.AuditAsync();
@@ -83,6 +83,8 @@ namespace Veloce.Optimization
             var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
             snapshot.GameSession = session;
             snapshot.RequestedProfile = requestedProfile;
+            snapshot.IsPowerPlanExperiment = approvedPowerPlan != null;
+            snapshot.ApprovedPowerPlan = approvedPowerPlan;
             summary.Snapshot = snapshot;
             
             if (!_snapshotEngine.SaveSnapshot(snapshot))
@@ -100,6 +102,7 @@ namespace Veloce.Optimization
             // 2. Execute Optimizers sequentially with config and risk filtering
             foreach (var optimizer in _optimizers)
             {
+                if (approvedPowerPlan != null && optimizer.Id != "PowerPlan") continue;
                 if (processOnly && optimizer.Id != "ProcessPriority") continue;
                 try
                 {
@@ -150,7 +153,10 @@ namespace Veloce.Optimization
                         Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
                         
                         // Stop and initiate rollback on mutation failure
-                        await RestoreWithResultAsync(snapshot);
+                        if (approvedPowerPlan != null && snapshot.Items.Any(item => item.NeedsRestore && item.AfterActualValue == null))
+                            snapshot.RecoveryRequired = true;
+                        else
+                            await RestoreWithResultAsync(snapshot);
                         break;
                     }
                 }

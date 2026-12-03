@@ -10,7 +10,7 @@ namespace Veloce.Core.Configuration
     {
         public bool AutoStartWithWindows { get; set; } = false;
         public bool StartMinimizedToTray { get; set; } = false;
-        public bool EnableAutoBoost { get; set; } = true;
+        public bool EnableAutoBoost { get; set; } = false;
         public bool EnableAutoRestore { get; set; } = true;
         public bool EnableNotifications { get; set; } = true;
         public GameMonitoringMode MonitoringMode { get; set; } = GameMonitoringMode.Always;
@@ -18,16 +18,16 @@ namespace Veloce.Core.Configuration
         public TimeOnly MonitoringEnd { get; set; } = new(23, 0);
         public int HardwareMonitoringIntervalMs { get; set; } = 1000;
         public PerformanceProfileType DefaultPerformanceProfile { get; set; } = PerformanceProfileType.Gaming;
-        public ProcessPriorityLevel DefaultProcessPriority { get; set; } = ProcessPriorityLevel.High;
-        public string DefaultPowerPlanGuid { get; set; } = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"; // High Performance
+        public ProcessPriorityLevel DefaultProcessPriority { get; set; } = ProcessPriorityLevel.Unchanged;
+        public string DefaultPowerPlanGuid { get; set; } = GameProfile.KeepCurrentPowerPlan;
         public bool EnableCoreParkingOptimization { get; set; } = false;
         public bool EnableHagsOptimization { get; set; } = false;
         public bool EnableTimerResolutionOptimization { get; set; } = false;
-        public bool EnableGameModeOptimization { get; set; } = true;
+        public bool EnableGameModeOptimization { get; set; } = false;
         public bool EnableProcessPriorityOptimization { get; set; } = true;
         public bool KeepNormalPriorityOnBattery { get; set; } = false;
         public bool EnableWorkingSetOptimization { get; set; } = false;
-        public bool EnableRegistryOptimization { get; set; } = true;
+        public bool EnableRegistryOptimization { get; set; } = false;
         public bool CleanTempOnBoost { get; set; } = false;
         public bool CleanShaderCacheOnBoost { get; set; } = false;
         public string Language { get; set; } = "ko-KR";

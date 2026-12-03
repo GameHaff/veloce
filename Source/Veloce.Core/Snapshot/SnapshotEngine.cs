@@ -18,6 +18,7 @@ namespace Veloce.Core.Snapshot
         private static readonly object FileLock = new();
 
         private readonly string _snapshotDirectory;
+        public bool HasUnreadableSnapshots { get; private set; }
 
         public SnapshotEngine() : this(DefaultSnapshotDirectory) { }
 
@@ -159,6 +160,7 @@ namespace Veloce.Core.Snapshot
         public List<SnapshotRecord> GetAllSnapshots()
         {
             var list = new List<SnapshotRecord>();
+            HasUnreadableSnapshots = false;
             try
             {
                 if (Directory.Exists(_snapshotDirectory))
@@ -174,11 +176,16 @@ namespace Veloce.Core.Snapshot
                                 json = File.ReadAllText(file);
                             }
                             var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                            if (snap == null || !Guid.TryParseExact(snap.Id, "N", out _) ||
+                                !string.Equals(Path.GetFileNameWithoutExtension(file), snap.Id, StringComparison.OrdinalIgnoreCase) ||
+                                snap.Items == null || snap.Items.Any(item => item == null))
+                                throw new InvalidDataException("Invalid snapshot record.");
                             snap = MigrateLegacySnapshot(snap);
                             if (snap != null) list.Add(snap);
                         }
                         catch (Exception ex)
                         {
+                            HasUnreadableSnapshots = true;
                             Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
                         }
                     }
@@ -186,6 +193,7 @@ namespace Veloce.Core.Snapshot
             }
             catch (Exception ex)
             {
+                HasUnreadableSnapshots = true;
                 Logger.Error($"Failed to enumerate snapshots: {ex.Message}", "SnapshotEngine");
             }
 

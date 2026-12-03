@@ -34,10 +34,6 @@
                                     <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay, FallbackValue='적용'}"
-                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ApplySingleOptimizerCommand}" 
-                                        CommandParameter="{Binding}" Height="30" Padding="14,0" Margin="12,0,6,0" VerticalAlignment="Center" />
-
                                 <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSingleOptimizerCommand}" 
                                         CommandParameter="{Binding}" Height="30" Padding="14,0" VerticalAlignment="Center" />

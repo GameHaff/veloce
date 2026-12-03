@@ -45,9 +45,7 @@ namespace Veloce.GameDetection.Discovery
                                 Launcher = "Nexon",
                                 DiscoverySource = "AutoDiscovered",
                                 InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
-                                AutoBoost = true,
                                 AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
                                 ProfileType = PerformanceProfileType.Gaming
                             });
                         }
@@ -73,9 +71,7 @@ namespace Veloce.GameDetection.Discovery
                                     Launcher = "Nexon",
                                     DiscoverySource = "AutoDiscovered",
                                     InstallationDirectory = sub,
-                                    AutoBoost = true,
                                     AutoRestore = true,
-                                    Priority = ProcessPriorityLevel.High,
                                     ProfileType = PerformanceProfileType.Gaming
                                 });
                             }
