@@ -149,10 +149,13 @@ try {
     if ((Get-PowerPlan) -ne $balanced) { throw 'Game start changed the baseline before consent.' }
     Press-Enter (Wait-For 'power plan list' { Find-ById $window 'Performance.PowerPlanList' })
     $selector = Wait-For 'power plan selector' { Find-ById $window 'Performance.PowerPlan' }
-    $null = Wait-For 'disposable plan selected' {
-        $item = $selector.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | Select-Object -First 1
-        $item -and $item.Current.Name -eq $fixturePlan
+    $dropdown = $selector.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $dropdown.Expand()
+    $choice = Wait-For 'disposable power plan option' {
+        Find-ById $selector $high
     }
+    $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $dropdown.Collapse()
     Press-Enter (Wait-For 'review power plan button' { Find-ById $window 'Performance.PowerPlanApply' })
     $consent = Wait-For 'power plan consent' {
         $root = [Windows.Automation.AutomationElement]::RootElement

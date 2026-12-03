@@ -38,7 +38,14 @@
                     <TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" Margin="0,8,0,4" />
                     <ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id"
                               SelectedValue="{Binding SelectedExperimentPowerPlan}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}"
-                              AutomationProperties.AutomationId="Performance.PowerPlan" />
+                              AutomationProperties.AutomationId="Performance.PowerPlan">
+                        <ComboBox.ItemContainerStyle>
+                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                                <Setter Property="AutomationProperties.AutomationId" Value="{Binding Id}" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                            </Style>
+                        </ComboBox.ItemContainerStyle>
+                    </ComboBox>
                     <WrapPanel Margin="0,8,0,4">
                         <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Apply], Mode=OneWay}"
                                 Command="{Binding ApplyExperimentPowerPlanCommand}" Margin="0,0,8,8"
