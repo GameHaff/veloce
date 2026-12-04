@@ -166,8 +166,18 @@ try {
 
     # The second game joins while the first is still running.
     $game2 = Start-Process $game2Exe -WorkingDirectory $game2Dir -ArgumentList '-v', 'win32', '-s', 'null', '-m', 'null', '-g' -PassThru
+    # A session snapshot is only materialized when a boost is applied to that session or
+    # the game exits, so registration of the second game is observed through the app's
+    # own detection log instead of the snapshot store.
     $null = Wait-For 'second game session' {
-        Read-Snapshots | Where-Object { $_.GameName -eq 'Overlap Two' -and $_.GameSession } | Select-Object -First 1
+        $log = Get-ChildItem (Join-Path $appData.FullName 'Logs') -Filter 'veloce_*.log' -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (!$log) { return }
+        $stream = [IO.File]::Open($log.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+            [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        $reader = New-Object IO.StreamReader $stream
+        try { if ($reader.ReadToEnd() -match "Game detected: 'Overlap Two'") { $true } }
+        finally { $reader.Dispose() }
     }
     Start-Sleep -Seconds 3
     if ((Get-PowerPlan) -ne $high) { throw 'The shared plan changed when the second game started.' }
