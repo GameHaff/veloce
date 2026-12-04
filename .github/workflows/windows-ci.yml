@@ -58,6 +58,20 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=None -p:DebugSymbols=false
 
+      - name: Publish power broker as a self-contained executable
+        if: github.ref == 'refs/heads/main' || inputs.portable
+        run: >-
+          dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj --configuration Release
+          --runtime win-x64 --self-contained true --output Build/Broker
+          -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+
+      - name: Place the self-contained power broker in the portable output
+        if: github.ref == 'refs/heads/main' || inputs.portable
+        shell: powershell
+        run: |
+          Copy-Item Build/Broker/Veloce.PowerBroker.exe Build/Standalone/Veloce.PowerBroker.exe -Force
+          Remove-Item Build/Standalone/Veloce.PowerBroker.dll, Build/Standalone/Veloce.PowerBroker.deps.json, Build/Standalone/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
+
       - name: Build Windows installer
         if: github.ref == 'refs/heads/main' || inputs.portable
         shell: powershell
@@ -77,25 +91,37 @@ jobs:
             ./Scripts/Test-WindowsGui.ps1
           }
 
-      - name: Verify the executable requests administrator approval
+      - name: Verify the app runs unelevated and the broker requests administrator approval
         shell: powershell
         run: |
-          $executable = if (Test-Path Build/Standalone/Veloce.exe) {
-            (Resolve-Path Build/Standalone/Veloce.exe).Path
-          } else {
-            (Resolve-Path Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe).Path
-          }
           $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
           $tool = Get-ChildItem $kit -Filter mt.exe -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } |
             Sort-Object FullName -Descending | Select-Object -First 1
           if (!$tool) { throw 'Windows manifest tool is unavailable.' }
-          $output = Join-Path $env:RUNNER_TEMP 'veloce-embedded.manifest'
-          & $tool.FullName '-nologo' "-inputresource:$executable;#1" "-out:$output"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the executable manifest.' }
-          [xml]$manifest = Get-Content -LiteralPath $output -Raw
-          $level = $manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
-          if ($null -eq $level -or $level.level -ne 'requireAdministrator' -or $level.uiAccess -ne 'false') {
-            throw 'The executable does not request administrator approval.'
+          function Get-RequestedLevel([string]$Exe) {
+            $output = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N') + '.manifest')
+            & $tool.FullName '-nologo' "-inputresource:$Exe;#1" "-out:$output" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract the manifest from $Exe." }
+            [xml]$manifest = Get-Content -LiteralPath $output -Raw
+            return $manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
+          }
+          $appExe = if (Test-Path Build/Standalone/Veloce.exe) {
+            (Resolve-Path Build/Standalone/Veloce.exe).Path
+          } else {
+            (Resolve-Path Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe).Path
+          }
+          $appLevel = Get-RequestedLevel $appExe
+          if ($null -eq $appLevel -or $appLevel.level -ne 'asInvoker' -or $appLevel.uiAccess -ne 'false') {
+            throw 'The app does not run unelevated.'
+          }
+          $brokerExe = if (Test-Path Build/Standalone/Veloce.PowerBroker.exe) {
+            (Resolve-Path Build/Standalone/Veloce.PowerBroker.exe).Path
+          } else {
+            (Resolve-Path Source/Veloce.PowerBroker/bin/Release/net10.0-windows/Veloce.PowerBroker.exe).Path
+          }
+          $brokerLevel = Get-RequestedLevel $brokerExe
+          if ($null -eq $brokerLevel -or $brokerLevel.level -ne 'requireAdministrator' -or $brokerLevel.uiAccess -ne 'false') {
+            throw 'The power broker does not request administrator approval.'
           }
 
       - name: Verify portable installation and upgrade
@@ -122,7 +148,7 @@ jobs:
         shell: powershell
         run: ./Scripts/Test-WindowsInstaller.ps1
 
-      - name: Verify elevated launch from installer completion page
+      - name: Verify standard launch from installer completion page
         if: github.ref == 'refs/heads/main' || inputs.portable
         timeout-minutes: 4
         shell: powershell
@@ -268,6 +294,8 @@ jobs:
             theme: Light
           - area: performance
             script: Test-WindowsFrameCapture.ps1
+          - area: power-overlap
+            script: Test-WindowsPowerPlanOverlap.ps1
     name: Windows integration (${{ matrix.area }})
     steps:
       - uses: actions/checkout@v4
