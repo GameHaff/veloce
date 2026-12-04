@@ -39,6 +39,14 @@ try {
     if (Test-Path -LiteralPath $stagedExe) { Remove-Item -LiteralPath $stagedExe -Force }
 }
 
+$sourceBroker = Join-Path $projectRoot "Build\Standalone\Veloce.PowerBroker.exe"
+if (-not (Test-Path $sourceBroker)) {
+    Write-Host "[ERROR] Build\Standalone\Veloce.PowerBroker.exe not found. Build the portable executable first." -ForegroundColor Red
+    exit 1
+}
+Copy-Item -LiteralPath $sourceBroker -Destination (Join-Path $InstallDir "Veloce.PowerBroker.exe") -Force
+Write-Host "Deployed Veloce.PowerBroker.exe" -ForegroundColor Gray
+
 # Create Shortcuts via WScript.Shell
 $wsh = if ($CreateDesktopShortcut -or $CreateStartMenuShortcut) { New-Object -ComObject WScript.Shell }
 

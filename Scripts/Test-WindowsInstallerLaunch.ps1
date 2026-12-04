@@ -66,8 +66,8 @@ try {
         }
     }
     if (!$startedFromSetup) { throw 'Veloce did not start from the installer finish page.' }
-    if (![VeloceTokenCheck]::IsElevated($app.Handle)) { throw 'The app started without an elevated token.' }
-    Write-Host 'The installer finish page launched Veloce with an elevated token.'
+    if ([VeloceTokenCheck]::IsElevated($app.Handle)) { throw 'The app started with an elevated token.' }
+    Write-Host 'The installer finish page launched Veloce without elevation.'
 } finally {
     if ($app -and !$app.HasExited) { Stop-Process -Id $app.Id -Force }
     if ($installer -and !$installer.HasExited) { Stop-Process -Id $installer.Id -Force -ErrorAction SilentlyContinue }

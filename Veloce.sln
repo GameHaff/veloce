@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veloce.Tests", "Tests\Veloc
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veloce.Performance", "Source\Veloce.Performance\Veloce.Performance.csproj", "{A1014527-1AD5-49D7-8EE0-2249A6877821}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veloce.PowerBroker", "Source\Veloce.PowerBroker\Veloce.PowerBroker.csproj", "{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -157,6 +159,18 @@ Global
 		{A1014527-1AD5-49D7-8EE0-2249A6877821}.Release|x64.Build.0 = Release|Any CPU
 		{A1014527-1AD5-49D7-8EE0-2249A6877821}.Release|x86.ActiveCfg = Release|Any CPU
 		{A1014527-1AD5-49D7-8EE0-2249A6877821}.Release|x86.Build.0 = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|x64.Build.0 = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Debug|x86.Build.0 = Debug|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|x64.ActiveCfg = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|x64.Build.0 = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|x86.ActiveCfg = Release|Any CPU
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -172,5 +186,6 @@ Global
 		{E695C655-F4AB-414B-A30D-C0883EEC74C3} = {4D1C7738-B138-4FF5-ABF1-177052E5A25D}
 		{EC05AE2E-DDA9-4272-9BB1-0277BCFE3BF5} = {4748FFF8-3EB7-4D2D-97BB-84678E8AE60B}
 		{A1014527-1AD5-49D7-8EE0-2249A6877821} = {4D1C7738-B138-4FF5-ABF1-177052E5A25D}
+		{3F7A9C1E-5B2D-4E8A-9F6C-1D2E3A4B5C6D} = {4D1C7738-B138-4FF5-ABF1-177052E5A25D}
 	EndGlobalSection
 EndGlobal

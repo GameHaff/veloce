@@ -29,4 +29,25 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Veloce.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veloce.PowerBroker\Veloce.PowerBroker.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="CopyPowerBrokerToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <_PowerBrokerFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.exe" />
+      <_PowerBrokerFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.dll" />
+      <_PowerBrokerFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.deps.json" />
+      <_PowerBrokerFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PowerBrokerFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyPowerBrokerToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_PowerBrokerPublishFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.exe" />
+      <_PowerBrokerPublishFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.dll" />
+      <_PowerBrokerPublishFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.deps.json" />
+      <_PowerBrokerPublishFile Include="$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows\Veloce.PowerBroker.runtimeconfig.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PowerBrokerPublishFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

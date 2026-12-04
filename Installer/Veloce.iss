@@ -33,6 +33,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "..\Build\Standalone\Veloce.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Build\Standalone\Veloce.PowerBroker.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Veloce"; Filename: "{app}\Veloce.exe"

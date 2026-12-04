@@ -89,13 +89,14 @@ public partial class MainViewModel
         var schemes = PowerPlanOptimizer.EnumerateAllSchemes().ToDictionary(scheme => scheme.Guid, scheme => scheme.Name);
         using var identity = WindowsIdentity.GetCurrent();
         bool elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        bool canApply = elevated || BrokerPowerSchemeSetter.IsBrokerAvailable();
         bool supported = before != plan && schemes.ContainsKey(before) && schemes.ContainsKey(plan);
-        string preview = string.Format(Loc["Experiment_Preview"], elevated ? Loc["Experiment_Yes"] : Loc["Experiment_No"],
+        string preview = string.Format(Loc["Experiment_Preview"], canApply ? Loc["Experiment_Yes"] : Loc["Experiment_No"],
             supported ? Loc["Experiment_Yes"] : Loc["Experiment_No"],
             $"{schemes.GetValueOrDefault(before) ?? Loc["Session_Unknown"]} ({before:D})",
             $"{schemes.GetValueOrDefault(plan) ?? Loc["Session_Unknown"]} ({plan:D})");
         UpdateExperimentStatus(preview);
-        if (elevated && supported)
+        if (canApply && supported)
             SetExperimentPreview((sessionId, new(before, plan)));
     }
 
