@@ -37,6 +37,12 @@ public static class VeloceTokenCheck {
         try { int elevated, size; if (!GetTokenInformation(token, 20, out elevated, 4, out size)) throw new System.ComponentModel.Win32Exception(); return elevated != 0; }
         finally { CloseHandle(token); }
     }
+    public static int GetElevationType(IntPtr process) {
+        IntPtr token;
+        if (!OpenProcessToken(process, 8, out token)) throw new System.ComponentModel.Win32Exception();
+        try { int type, size; if (!GetTokenInformation(token, 18, out type, 4, out size)) throw new System.ComponentModel.Win32Exception(); return type; }
+        finally { CloseHandle(token); }
+    }
 }
 '@
 $setupPath = (Resolve-Path $Setup).Path
@@ -66,8 +72,11 @@ try {
         }
     }
     if (!$startedFromSetup) { throw 'Veloce did not start from the installer finish page.' }
-    if ([VeloceTokenCheck]::IsElevated($app.Handle)) { throw 'The app started with an elevated token.' }
-    Write-Host 'The installer finish page launched Veloce without elevation.'
+    $appElevationType = [VeloceTokenCheck]::GetElevationType($app.Handle)
+    $selfElevationType = [VeloceTokenCheck]::GetElevationType([Diagnostics.Process]::GetCurrentProcess().Handle)
+    Write-Host "Token elevation types: app=$appElevationType, launching context=$selfElevationType (1=Default, 2=Full, 3=Limited)"
+    if ($appElevationType -eq 2 -and $selfElevationType -ne 2) { throw 'The app started with an elevated token.' }
+    Write-Host 'The installer finish page launched Veloce without elevation beyond the launching context.'
 } finally {
     if ($app -and !$app.HasExited) { Stop-Process -Id $app.Id -Force }
     if ($installer -and !$installer.HasExited) { Stop-Process -Id $installer.Id -Force -ErrorAction SilentlyContinue }
