@@ -15,17 +15,31 @@ namespace Veloce.Optimization.Optimizers
     {
         private readonly Func<Guid> _readActive;
         private readonly Func<List<(Guid Guid, string Name)>> _readSchemes;
-        private readonly Func<Guid, uint> _setActive;
+        private readonly IPowerSchemeSetter _setter;
 
         public PowerPlanOptimizer() : this(GetActiveSchemeGuid, EnumerateAllSchemes,
-            guid => NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref guid)) { }
+            new NativePowerSchemeSetter()) { }
+
+        public PowerPlanOptimizer(IPowerSchemeSetter setter)
+            : this(GetActiveSchemeGuid, EnumerateAllSchemes, setter) { }
 
         internal PowerPlanOptimizer(Func<Guid> readActive, Func<List<(Guid Guid, string Name)>> readSchemes,
             Func<Guid, uint> setActive)
+            : this(readActive, readSchemes, new FuncPowerSchemeSetter(setActive)) { }
+
+        private PowerPlanOptimizer(Func<Guid> readActive, Func<List<(Guid Guid, string Name)>> readSchemes,
+            IPowerSchemeSetter setter)
         {
             _readActive = readActive;
             _readSchemes = readSchemes;
-            _setActive = setActive;
+            _setter = setter;
+        }
+
+        private sealed class FuncPowerSchemeSetter : IPowerSchemeSetter
+        {
+            private readonly Func<Guid, uint> _setActive;
+            public FuncPowerSchemeSetter(Func<Guid, uint> setActive) => _setActive = setActive;
+            public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context) => _setActive(schemeGuid);
         }
 
         public string Id => "PowerPlan";
@@ -143,7 +157,7 @@ namespace Veloce.Optimization.Optimizers
                     item.Status = OptimizerStatus.Failed;
                     throw new InvalidOperationException("The active power plan changed after approval. No change was made.");
                 }
-                uint result = _setActive(targetScheme);
+                uint result = _setter.SetActiveScheme(targetScheme, new PowerSchemeSetContext(snapshot.Id, currentSchemeGuid, false));
                 Guid actualGuid = _readActive();
                 if (actualGuid == Guid.Empty)
                 {
@@ -230,7 +244,7 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(guarded);
 
                 // 2. Apply
-                uint res = _setActive(originalGuid);
+                uint res = _setter.SetActiveScheme(originalGuid, new PowerSchemeSetContext(snapshot.Id, currentSchemeGuid, true));
                 
                 // 3. Query ACTUAL
                 Guid actualGuid = _readActive();

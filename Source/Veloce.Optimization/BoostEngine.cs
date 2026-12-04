@@ -27,7 +27,7 @@ namespace Veloce.Optimization
             _snapshotEngine = snapshotEngine;
 
             // Register modular optimizers in priority order
-            _optimizers.Add(new PowerPlanOptimizer());
+            _optimizers.Add(new PowerPlanOptimizer(new BrokerPowerSchemeSetter()));
             _optimizers.Add(new ProcessPriorityOptimizer());
             _optimizers.Add(new GameModeOptimizer());
             _optimizers.Add(new RegistryOptimizer());

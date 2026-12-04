@@ -1,0 +1,21 @@
+using System;
+using Veloce.Native;
+
+namespace Veloce.Optimization.Optimizers
+{
+    /// <summary>What the elevation boundary needs to corroborate one power scheme change.</summary>
+    public sealed record PowerSchemeSetContext(string SnapshotId, Guid ExpectedActiveSchemeGuid, bool IsRestore);
+
+    /// <summary>Applies one active power scheme change, directly or through the elevated broker.</summary>
+    public interface IPowerSchemeSetter
+    {
+        uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context);
+    }
+
+    /// <summary>Applies the change in-process. Used when the process already runs elevated.</summary>
+    public sealed class NativePowerSchemeSetter : IPowerSchemeSetter
+    {
+        public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context) =>
+            NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+    }
+}
