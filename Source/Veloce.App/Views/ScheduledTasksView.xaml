@@ -22,8 +22,16 @@
         <ListView ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="{Binding Loc[Task_Path], Mode=OneWay}" DisplayMemberBinding="{Binding Path}" Width="490" />
-                    <GridViewColumn Header="{Binding Loc[Task_State], Mode=OneWay}" DisplayMemberBinding="{Binding State}" Width="115" />
+                    <GridViewColumn DisplayMemberBinding="{Binding Path}" Width="490">
+                        <GridViewColumn.Header>
+                            <TextBlock Text="{Binding Path=DataContext.Loc[Task_Path], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        </GridViewColumn.Header>
+                    </GridViewColumn>
+                    <GridViewColumn DisplayMemberBinding="{Binding State}" Width="115">
+                        <GridViewColumn.Header>
+                            <TextBlock Text="{Binding Path=DataContext.Loc[Task_State], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        </GridViewColumn.Header>
+                    </GridViewColumn>
                 </GridView>
             </ListView.View>
         </ListView>

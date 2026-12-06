@@ -58,18 +58,62 @@ namespace Veloce.App.ViewModels
             return true;
         }
 
+        protected virtual bool IsShuttingDown => false;
+
+        protected void PostToUI(Action action)
+        {
+            try
+            {
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null)
+                {
+                    action();
+                    return;
+                }
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                if (dispatcher.CheckAccess()) action();
+                else dispatcher.BeginInvoke(action);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Dispatcher post warning: {ex.Message}", "ViewModelBase");
+            }
+        }
+
+        protected async Task RunOnUIAsync(Action action)
+        {
+            try
+            {
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null)
+                {
+                    action();
+                    return;
+                }
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                if (dispatcher.CheckAccess()) action();
+                else await dispatcher.InvokeAsync(action);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Dispatcher async invocation warning: {ex.Message}", "ViewModelBase");
+            }
+        }
+
         protected void RunOnUI(Action action)
         {
             try
             {
-                if (Application.Current?.Dispatcher == null || Application.Current.Dispatcher.CheckAccess())
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null)
                 {
                     action();
+                    return;
                 }
-                else
-                {
-                    Application.Current.Dispatcher.Invoke(action);
-                }
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                if (dispatcher.CheckAccess()) action();
+                else if (IsShuttingDown) dispatcher.BeginInvoke(action);
+                else dispatcher.Invoke(action);
             }
             catch (Exception ex)
             {
@@ -126,7 +170,7 @@ namespace Veloce.App.ViewModels
         CleanCompleted
     }
 
-    public partial class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase, IDisposable
     {
         public LocalizationManager Loc => LocalizationManager.Instance;
 
@@ -140,8 +184,32 @@ namespace Veloce.App.ViewModels
         private BoostEngine? _boostEngine;
         private DebloatViewModel? _debloatViewModel;
         private CleanerViewModel? _cleanerViewModel;
-        public DebloatViewModel DebloatVM => _debloatViewModel ??= new DebloatViewModel { SetBusyAction = UpdatePageBusy };
-        public CleanerViewModel CleanerVM => _cleanerViewModel ??= new CleanerViewModel { SetBusyAction = UpdatePageBusy };
+        private int _shutdownStarted;
+        private bool _disposed;
+        protected override bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
+
+        public DebloatViewModel DebloatVM => _debloatViewModel ??= CreateDebloatViewModel();
+        public CleanerViewModel CleanerVM => _cleanerViewModel ??= CreateCleanerViewModel();
+
+        private DebloatViewModel CreateDebloatViewModel()
+        {
+            var vm = new DebloatViewModel { SetBusyAction = UpdatePageBusy };
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName)) OnPropertyChanged(e.PropertyName);
+            };
+            return vm;
+        }
+
+        private CleanerViewModel CreateCleanerViewModel()
+        {
+            var vm = new CleanerViewModel { SetBusyAction = UpdatePageBusy };
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName)) OnPropertyChanged(e.PropertyName);
+            };
+            return vm;
+        }
         private ServiceManager? _serviceManager;
         private SecurityScanner? _securityScanner;
         private StartupManager? _startupManager;
@@ -439,7 +507,7 @@ namespace Veloce.App.ViewModels
 
         // Debloat & Services & Startup Commands
         public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
-        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => await DebloatVM.RemoveDebloatPackageAsync(p));
+        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => { if (p != null) await DebloatVM.RemoveDebloatPackageAsync(p); });
         public ICommand RefreshServicesCommand { get; }
         public ICommand StopServiceCommand { get; }
         public ICommand StartServiceCommand { get; }
@@ -457,7 +525,7 @@ namespace Veloce.App.ViewModels
         public ICommand ClearLogsCommand { get; }
         public ICommand ExportLogsCommand { get; }
         public ICommand SaveSettingsCommand { get; }
-                public ObservableCollection<string> AvailableThemes { get; } = new ObservableCollection<string> { "Dark", "Light", "System" };
+        public ObservableCollection<string> AvailableThemes { get; } = new ObservableCollection<string> { "Dark", "Light", "System" };
         private string _selectedTheme = "Dark";
         public string SelectedTheme
         {
@@ -473,7 +541,7 @@ namespace Veloce.App.ViewModels
             }
         }
 
-public ICommand SwitchLanguageCommand { get; }
+        public ICommand SwitchLanguageCommand { get; }
 
         public MainViewModel() : this(null, null) { }
 
@@ -481,6 +549,8 @@ public ICommand SwitchLanguageCommand { get; }
         {
             _snapshotEngine = snapshots;
             _boostEngine = boostEngine;
+            if (!string.IsNullOrWhiteSpace(Config.Theme))
+                _selectedTheme = Config.Theme;
             RecentLogs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DashboardActivity));
 
             // Register Cross-Thread Collection Synchronization
@@ -605,24 +675,7 @@ _serviceManager = container.ServiceManager;
 
                 RefreshDashboardState();
 
-                Loc.LanguageChanged += () => RunOnUI(() =>
-                {
-                    UpdateStatusDisplay();
-                    OnPropertyChanged(nameof(Loc));
-                    OnPropertyChanged(nameof(FrameStatisticsDisplay));
-                    OnPropertyChanged(nameof(LiveFrameDisplay));
-                    OnPropertyChanged(nameof(CaptureStatus));
-                    OnPropertyChanged(nameof(CaptureComparisonText));
-                    OnPropertyChanged(nameof(BoostBenchmarkStatus));
-                    OnPropertyChanged(nameof(BoostBenchmarkResultDisplay));
-                    OnPropertyChanged(nameof(MonitoringText));
-                    OnPropertyChanged(nameof(CaptureEvidence));
-                    OnPropertyChanged(nameof(SessionPerformanceDisplay));
-                    OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
-                    OnPropertyChanged(nameof(ScheduledTaskRows));
-                    OnPropertyChanged(nameof(ScheduledTaskDetails));
-                    RefreshDashboardSnapshots();
-                });
+                Loc.LanguageChanged += OnLanguageChanged;
 
                 // Populate UI collections
                 ReloadGameProfiles();
@@ -960,7 +1013,7 @@ _serviceManager = container.ServiceManager;
                         ImpactDescription = string.IsNullOrWhiteSpace(cln.ImpactDescription) ? (isKr ? "알 수 없음" : "Unknown") : cln.ImpactDescription,
                         RecommendationText = cln.Recommendation ?? "",
                         RiskText = cln.RiskLevel ?? "",
-                        RiskLevel = cln.RiskLevel,
+                        RiskLevel = cln.RiskLevel ?? "",
                         RecommendationCode = "Optional",
                         IsProtected = false,
                         SourceInfo = cln.SizeDisplay ?? ""
@@ -1375,6 +1428,107 @@ ApplyServicesFilters();
             if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
             if (bytes < 1024 * 1024 * 1024) return $"{bytes / (1024.0 * 1024):F1} MB";
             return $"{bytes / (1024.0 * 1024 * 1024):F2} GB";
+        }
+
+        private void OnLanguageChanged() => PostToUI(() =>
+        {
+            UpdateStatusDisplay();
+            OnPropertyChanged(nameof(Loc));
+            OnPropertyChanged(nameof(FrameStatisticsDisplay));
+            OnPropertyChanged(nameof(LiveFrameDisplay));
+            OnPropertyChanged(nameof(CaptureStatus));
+            OnPropertyChanged(nameof(CaptureComparisonText));
+            OnPropertyChanged(nameof(BoostBenchmarkStatus));
+            OnPropertyChanged(nameof(BoostBenchmarkResultDisplay));
+            OnPropertyChanged(nameof(MonitoringText));
+            OnPropertyChanged(nameof(CaptureEvidence));
+            OnPropertyChanged(nameof(SessionPerformanceDisplay));
+            OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
+            OnPropertyChanged(nameof(ScheduledTaskRows));
+            OnPropertyChanged(nameof(ScheduledTaskDetails));
+            RefreshDashboardSnapshots();
+        });
+
+        public async Task ShutdownAsync()
+        {
+            if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return;
+
+            try
+            {
+                await ShutdownCoreAsync(TimeSpan.FromSeconds(3));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Shutdown error: {ex.Message}", "MainViewModel");
+            }
+            finally
+            {
+                try { Logger.Flush(TimeSpan.FromSeconds(2)); } catch { }
+            }
+        }
+
+        public void ShutdownForSessionEnd(TimeSpan timeout)
+        {
+            if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return;
+
+            try
+            {
+                Task.Run(() => ShutdownCoreAsync(TimeSpan.FromSeconds(1))).Wait(timeout);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Session ending shutdown error: {ex.Message}", "MainViewModel");
+            }
+            finally
+            {
+                try { Logger.Flush(TimeSpan.FromSeconds(1)); } catch { }
+            }
+        }
+
+        private async Task ShutdownCoreAsync(TimeSpan captureTimeout)
+        {
+            try { await StopActiveCaptureForShutdownAsync(captureTimeout); }
+            catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
+
+            try { _discoveryCts?.Cancel(); } catch { }
+            try { Veloce.App.Preload.BackgroundPreloadManager.Instance.Cancel(); } catch { }
+            try { PostToUI(() => _monitoringSchedule?.Stop()); } catch { }
+            try { _gameDetectionEngine?.Stop(); } catch { }
+            try { _hardwareEngine?.SetSamplingEnabled(false); } catch { }
+
+            try
+            {
+                await RestoreExperimentPowerPlansAsync(forceShutdown: true);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Shutdown experiment power plan restore error: {ex.Message}", "MainViewModel");
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            Interlocked.Exchange(ref _shutdownStarted, 1);
+
+            try { Loc.LanguageChanged -= OnLanguageChanged; } catch { }
+            try { _stateMachine.StateChanged -= OnStateChanged; } catch { }
+            try
+            {
+                if (_hardwareEngine != null)
+                {
+                    _hardwareEngine.TelemetryUpdated -= OnTelemetryUpdated;
+                    _hardwareEngine.Dispose();
+                }
+            }
+            catch { }
+            try { _gameDetectionEngine?.Dispose(); } catch { }
+            try { PostToUI(() => _monitoringSchedule?.Stop()); } catch { }
+            try { _discoveryCts?.Cancel(); _discoveryCts?.Dispose(); } catch { }
+            try { _optimizationGate.Dispose(); } catch { }
+            try { Veloce.App.Preload.BackgroundPreloadManager.Instance.Dispose(); } catch { }
+            GC.SuppressFinalize(this);
         }
     }
 }

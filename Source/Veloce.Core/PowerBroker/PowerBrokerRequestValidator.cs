@@ -44,27 +44,32 @@ namespace Veloce.Core.PowerBroker
                 return PowerBrokerValidation.Fail("The request id does not match the request file.");
             if (!SidPattern.IsMatch(request.RequesterSid))
                 return PowerBrokerValidation.Fail("The requester SID is malformed.");
-            if (request.CreatedUtc > utcNow + PowerBrokerProtocol.MaxClockSkew ||
-                utcNow - request.CreatedUtc > PowerBrokerProtocol.MaxRequestAge)
-                return PowerBrokerValidation.Fail("The request is stale. Review the change again.");
-            if (request.TargetSchemeGuid == Guid.Empty || request.ExpectedActiveSchemeGuid == Guid.Empty)
-                return PowerBrokerValidation.Fail("The request is missing a power scheme.");
-            if (request.TargetSchemeGuid == request.ExpectedActiveSchemeGuid)
-                return PowerBrokerValidation.Fail("The request would not change the active scheme.");
-            if (!knownSchemes.Contains(request.TargetSchemeGuid))
-                return PowerBrokerValidation.Fail("The target power scheme does not exist.");
-            if (currentActiveScheme != request.ExpectedActiveSchemeGuid)
-                return PowerBrokerValidation.Fail("The active power plan changed after approval. No change was made.");
 
             string? profile = profilePathForSid(request.RequesterSid);
             if (string.IsNullOrWhiteSpace(profile))
                 return PowerBrokerValidation.Fail("The requester profile could not be resolved.");
             string dataDirectory = Path.Combine(profile, "AppData", "Local", "Veloce");
+            string brokerDirectory = PowerBrokerProtocol.GetBrokerDirectory(dataDirectory);
+            if (!PowerBrokerProtocol.IsSafeLocalFilePath(requestFilePath) ||
+                !string.Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(Path.GetFullPath(requestFilePath)) ?? string.Empty),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(brokerDirectory)),
+                    StringComparison.OrdinalIgnoreCase))
+                return PowerBrokerValidation.Fail("The request is outside the requester's data store.");
+
             PowerBrokerValidation FailHere(string error) => new(false, error, dataDirectory);
 
-            string brokerDirectory = PowerBrokerProtocol.GetBrokerDirectory(dataDirectory);
-            if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(requestFilePath)), Path.GetFullPath(brokerDirectory), StringComparison.OrdinalIgnoreCase))
-                return FailHere("The request is outside the requester's data store.");
+            if (request.CreatedUtc > utcNow + PowerBrokerProtocol.MaxClockSkew ||
+                utcNow - request.CreatedUtc > PowerBrokerProtocol.MaxRequestAge)
+                return FailHere("The request is stale. Review the change again.");
+            if (request.TargetSchemeGuid == Guid.Empty || request.ExpectedActiveSchemeGuid == Guid.Empty)
+                return FailHere("The request is missing a power scheme.");
+            if (request.TargetSchemeGuid == request.ExpectedActiveSchemeGuid)
+                return FailHere("The request would not change the active scheme.");
+            if (!knownSchemes.Contains(request.TargetSchemeGuid))
+                return FailHere("The target power scheme does not exist.");
+            if (currentActiveScheme != request.ExpectedActiveSchemeGuid)
+                return FailHere("The active power plan changed after approval. No change was made.");
 
             if (!Guid.TryParseExact(request.SnapshotId, "N", out _))
                 return FailHere("The snapshot id is malformed.");
@@ -85,8 +90,13 @@ namespace Veloce.Core.PowerBroker
             bool apply = string.Equals(item.BeforeValue, expected, StringComparison.OrdinalIgnoreCase) &&
                          string.Equals(item.TargetValue, target, StringComparison.OrdinalIgnoreCase) &&
                          item.Status == OptimizerStatus.Running;
+            bool restoreExpected = string.Equals(item.AfterActualValue ?? item.TargetValue, expected, StringComparison.OrdinalIgnoreCase);
+            bool restoreConflictApproved = item.LastConflictDecision is { KeepCurrentValue: false } decision &&
+                string.Equals(decision.ExpectedCurrentValue, expected, StringComparison.OrdinalIgnoreCase) &&
+                decision.RequestedAt <= utcNow + PowerBrokerProtocol.MaxClockSkew &&
+                utcNow - decision.RequestedAt <= PowerBrokerProtocol.MaxRequestAge;
             bool restore = string.Equals(item.BeforeValue, target, StringComparison.OrdinalIgnoreCase) &&
-                           string.Equals(item.AfterActualValue ?? item.TargetValue, expected, StringComparison.OrdinalIgnoreCase) &&
+                           (restoreExpected || restoreConflictApproved) &&
                            item.IsRestorable && item.RestoreStatus != OptimizerStatus.Success;
             if (!apply && !restore)
                 return FailHere("The recovery record does not describe this change.");

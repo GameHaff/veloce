@@ -204,8 +204,10 @@ namespace Veloce.GameDetection
         {
             try
             {
-                return !process.HasExited && string.Equals(profile.ExecutablePath, GetProcessExecutablePath(process),
-                    StringComparison.OrdinalIgnoreCase);
+                if (process.HasExited) return false;
+                string? profilePath = TryNormalizePath(profile.ExecutablePath);
+                string? processPath = TryNormalizePath(GetProcessExecutablePath(process));
+                return profilePath != null && string.Equals(profilePath, processPath, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
@@ -220,14 +222,14 @@ namespace Veloce.GameDetection
             try
             {
                 process = Process.GetProcessById(pid);
-                if (process.HasExited) return null;
-                var path = GetProcessExecutablePath(process);
+                if (HasExited(process)) return null;
+                var path = TryNormalizePath(GetProcessExecutablePath(process));
                 string processName = process.ProcessName;
                 var profile = candidates
                     .Where(candidate => string.Equals(ProcessName(candidate.ProcessName), processName, StringComparison.OrdinalIgnoreCase))
                     .OrderBy(candidate => string.IsNullOrEmpty(candidate.ExecutablePath))
                     .FirstOrDefault(candidate => string.IsNullOrEmpty(candidate.ExecutablePath) ||
-                        string.Equals(candidate.ExecutablePath, path, StringComparison.OrdinalIgnoreCase));
+                        (path != null && string.Equals(TryNormalizePath(candidate.ExecutablePath), path, StringComparison.OrdinalIgnoreCase)));
                 if (profile == null) return null;
                 var result = new TrackedGame(profile, process, NewSession(profile));
                 process = null;
@@ -238,6 +240,13 @@ namespace Veloce.GameDetection
                 return null;
             }
             finally { process?.Dispose(); }
+        }
+
+        private static string? TryNormalizePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"'))); }
+            catch { return path; }
         }
 
         private static string ProcessName(string name) =>

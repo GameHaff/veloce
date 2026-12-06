@@ -59,13 +59,13 @@ public partial class MainViewModel
             HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
     });
 
-    internal async Task RestoreExperimentPowerPlansAsync()
+    internal async Task RestoreExperimentPowerPlansAsync(bool forceShutdown = false)
     {
         if (_snapshotEngine == null) return;
         var owned = _gameSessions.Values.Select(game => game.Snapshot?.Id).Concat(_deferredRestores).ToHashSet();
         foreach (var id in ReadSnapshots().Where(snapshot => snapshot.IsPowerPlanExperiment && snapshot.CanRetry && owned.Contains(snapshot.Id))
             .Select(snapshot => snapshot.Id).ToArray())
-            await RestoreSnapshotsAsync(id);
+            await RestoreSnapshotsAsync(id, forceShutdown: forceShutdown);
     }
 
     private void UpdateExperimentStatus(string status)

@@ -82,7 +82,7 @@ namespace Veloce.App.ViewModels
                 "Keep Recommended" => item.RecommendationCode == "Keep" || item.RecommendationCode == "Protected",
                 "Protected" => item.IsProtected || item.RecommendationCode == "Protected",
                 "Optional" => item.RecommendationCode == "Optional",
-                "Needs Review" => item.RecommendationCode == "Unknown",
+                "Needs Review" => item.RecommendationCode == "NeedsReview" || item.RecommendationCode == "Unknown",
                 _ => true
             };
 

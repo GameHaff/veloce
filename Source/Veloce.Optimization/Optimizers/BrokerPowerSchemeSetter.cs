@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
+using System.Threading;
+using System.Threading.Tasks;
 using Veloce.Core.PowerBroker;
 using Veloce.Native;
 
@@ -25,7 +27,7 @@ namespace Veloce.Optimization.Optimizers
         private readonly string _brokerPath;
         private readonly Func<bool> _isElevated;
         private readonly Func<string> _requesterSid;
-        private readonly Func<string, string, int> _runBroker;
+        private readonly Func<string, string, int>? _runBrokerOverride;
 
         public BrokerPowerSchemeSetter()
             : this(
@@ -42,13 +44,16 @@ namespace Veloce.Optimization.Optimizers
             _brokerPath = brokerPath;
             _isElevated = isElevated ?? DefaultIsElevated;
             _requesterSid = requesterSid ?? DefaultRequesterSid;
-            _runBroker = runBroker ?? RunBrokerProcess;
+            _runBrokerOverride = runBroker;
         }
 
         public static bool IsBrokerAvailable() =>
             File.Exists(Path.Combine(AppContext.BaseDirectory, BrokerFileName));
 
-        public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context)
+        public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context) =>
+            SetActiveSchemeAsync(schemeGuid, context, CancellationToken.None).GetAwaiter().GetResult();
+
+        public async Task<uint> SetActiveSchemeAsync(Guid schemeGuid, PowerSchemeSetContext context, CancellationToken cancellationToken = default)
         {
             if (_isElevated())
                 return NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
@@ -70,10 +75,13 @@ namespace Veloce.Optimization.Optimizers
             PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
             try
             {
-                int exit = _runBroker(_brokerPath, requestPath);
-                if (!File.Exists(resultPath))
+                int exit = _runBrokerOverride != null
+                    ? await Task.Run(() => _runBrokerOverride(_brokerPath, requestPath), cancellationToken).ConfigureAwait(false)
+                    : await RunBrokerProcessAsync(_brokerPath, requestPath, cancellationToken).ConfigureAwait(false);
+                if (!File.Exists(resultPath) || PowerBrokerProtocol.HasReparsePointInPath(resultPath))
                     throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result. The power plan was not changed.");
-                var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(File.ReadAllText(resultPath));
+                var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(
+                    await File.ReadAllTextAsync(resultPath, cancellationToken).ConfigureAwait(false));
                 if (result == null || result.RequestId != request.RequestId)
                     throw new InvalidOperationException("The power broker reported an unreadable result. The power plan was not changed.");
                 return result.Outcome switch
@@ -96,11 +104,14 @@ namespace Veloce.Optimization.Optimizers
             return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
 
-        private static string DefaultRequesterSid() =>
-            WindowsIdentity.GetCurrent().User?.Value
-            ?? throw new InvalidOperationException("The current user SID is unavailable.");
+        private static string DefaultRequesterSid()
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return identity.User?.Value
+                ?? throw new InvalidOperationException("The current user SID is unavailable.");
+        }
 
-        private static int RunBrokerProcess(string brokerPath, string requestPath)
+        private static async Task<int> RunBrokerProcessAsync(string brokerPath, string requestPath, CancellationToken cancellationToken)
         {
             var start = new ProcessStartInfo
             {
@@ -113,7 +124,7 @@ namespace Veloce.Optimization.Optimizers
             Process? process;
             try
             {
-                process = Process.Start(start);
+                process = await Task.Run(() => Process.Start(start), cancellationToken).ConfigureAwait(false);
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
             {
@@ -123,8 +134,16 @@ namespace Veloce.Optimization.Optimizers
                 throw new InvalidOperationException("The power broker did not start.");
             using (process)
             {
-                if (!process.WaitForExit((int)BrokerTimeout.TotalMilliseconds))
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(BrokerTimeout);
+                try
+                {
+                    await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
                     throw new InvalidOperationException("The power broker did not answer in time. The power plan was not changed.");
+                }
                 return process.ExitCode;
             }
         }

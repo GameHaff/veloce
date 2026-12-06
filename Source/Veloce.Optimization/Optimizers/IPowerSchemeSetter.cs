@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Veloce.Native;
 
 namespace Veloce.Optimization.Optimizers
@@ -10,6 +12,9 @@ namespace Veloce.Optimization.Optimizers
     public interface IPowerSchemeSetter
     {
         uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context);
+
+        Task<uint> SetActiveSchemeAsync(Guid schemeGuid, PowerSchemeSetContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SetActiveScheme(schemeGuid, context));
     }
 
     /// <summary>Applies the change in-process. Used when the process already runs elevated.</summary>
