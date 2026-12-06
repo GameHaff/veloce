@@ -195,8 +195,10 @@ jobs:
             Set-Content -LiteralPath $staleReq -Value $stalePayloadFresh -Encoding UTF8
             & $brokerExe --request $staleReq
             if ($LASTEXITCODE -ne 2) { throw "Expected exit code 2 for replay attempt, got $LASTEXITCODE" }
+            $global:LASTEXITCODE = 0
             Write-Host 'Verified Veloce.PowerBroker.exe binary boundary checks.'
           } finally {
+            $global:LASTEXITCODE = 0
             Remove-Item -LiteralPath $staleReq, $staleRes, $foreignReq, $foreignRes -Force -ErrorAction SilentlyContinue
           }
 

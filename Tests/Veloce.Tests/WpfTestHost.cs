@@ -48,6 +48,10 @@ namespace Veloce.Tests
         {
             resources.MergedDictionaries.Add(new ResourceDictionary
             {
+                Source = new Uri("pack://application:,,,/Veloce;component/Themes/Colors.Dark.xaml", UriKind.Absolute)
+            });
+            resources.MergedDictionaries.Add(new ResourceDictionary
+            {
                 Source = new Uri("pack://application:,,,/Veloce;component/Themes/Theme.xaml", UriKind.Absolute)
             });
             resources["BoolToVis"] = new BoolToVisibilityConverter();
