@@ -24,27 +24,13 @@ namespace Veloce.Cleaner.Modules
             return Task.Run(() =>
             {
                 long bytes = 0;
-                int count = 0;
+                long count = 0;
 
                 foreach (var dir in GetShaderCacheDirectories())
                 {
-                    try
-                    {
-                        if (Directory.Exists(dir))
-                        {
-                            var dirInfo = new DirectoryInfo(dir);
-                            foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.AllDirectories))
-                            {
-                                try
-                                {
-                                    bytes += file.Length;
-                                    count++;
-                                }
-                                catch { }
-                            }
-                        }
-                    }
-                    catch { }
+                    var (dirBytes, dirCount) = SafeDirectoryCleaner.ScanDirectory(dir);
+                    bytes += dirBytes;
+                    count += dirCount;
                 }
 
                 return new CleanerCategoryResult
@@ -52,7 +38,8 @@ namespace Veloce.Cleaner.Modules
                     CategoryName = Name,
                     Description = Description,
                     BytesTotal = bytes,
-                    FileCount = count
+                    FileCount = count,
+                    IsSelected = false
                 };
             });
         }
@@ -61,42 +48,17 @@ namespace Veloce.Cleaner.Modules
         {
             return Task.Run(() =>
             {
-                long deletedBytes = 0;
-                int deletedFiles = 0;
-                int failedFiles = 0;
+                var total = new CleanerCleanSummary();
 
                 foreach (var dir in GetShaderCacheDirectories())
                 {
-                    try
-                    {
-                        if (Directory.Exists(dir))
-                        {
-                            var dirInfo = new DirectoryInfo(dir);
-                            foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.AllDirectories))
-                            {
-                                try
-                                {
-                                    long len = file.Length;
-                                    file.Delete();
-                                    deletedBytes += len;
-                                    deletedFiles++;
-                                }
-                                catch
-                                {
-                                    failedFiles++;
-                                }
-                            }
-                        }
-                    }
-                    catch { }
+                    var summary = SafeDirectoryCleaner.CleanDirectory(dir);
+                    total.DeletedBytes += summary.DeletedBytes;
+                    total.DeletedFiles += summary.DeletedFiles;
+                    total.FailedFiles += summary.FailedFiles;
                 }
 
-                return new CleanerCleanSummary
-                {
-                    DeletedBytes = deletedBytes,
-                    DeletedFiles = deletedFiles,
-                    FailedFiles = failedFiles
-                };
+                return total;
             });
         }
     }

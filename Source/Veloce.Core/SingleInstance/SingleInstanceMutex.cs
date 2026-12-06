@@ -6,7 +6,7 @@ namespace Veloce.Core.SingleInstance
 {
     public class SingleInstanceMutex : IDisposable
     {
-        private const string MutexName = @"Global\Veloce_Gaming_System_Optimizer_Mutex";
+        private const string MutexName = @"Local\Veloce_Gaming_System_Optimizer_Mutex";
         private Mutex? _mutex;
         private bool _hasHandle = false;
 
@@ -14,7 +14,7 @@ namespace Veloce.Core.SingleInstance
         {
             try
             {
-                _mutex = new Mutex(true, "Veloce_Gaming_System_Optimizer_Mutex", out bool createdNew);
+                _mutex = new Mutex(true, MutexName, out bool createdNew);
                 _hasHandle = createdNew;
                 return createdNew;
             }
@@ -33,21 +33,18 @@ namespace Veloce.Core.SingleInstance
 
         public void Dispose()
         {
-            if (_hasHandle && _mutex != null)
+            if (_mutex == null) return;
+
+            if (_hasHandle)
             {
-                try
-                {
-                    _mutex.ReleaseMutex();
-                }
+                try { _mutex.ReleaseMutex(); }
                 catch { }
-                try
-                {
-                    _mutex.Dispose();
-                }
-                catch { }
-                _mutex = null;
                 _hasHandle = false;
             }
+
+            try { _mutex.Dispose(); }
+            catch { }
+            _mutex = null;
         }
     }
 }

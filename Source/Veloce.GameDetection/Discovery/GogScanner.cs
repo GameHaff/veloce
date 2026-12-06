@@ -14,24 +14,31 @@ public sealed class GogScanner : IGameScanner
         foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
         {
             if (ct.IsCancellationRequested) break;
-            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-            using var catalog = machine.OpenSubKey(@"SOFTWARE\GOG.com\Games");
-            if (catalog == null) continue;
-
-            foreach (var id in catalog.GetSubKeyNames())
+            try
             {
-                if (ct.IsCancellationRequested) break;
-                try
+                using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var catalog = machine.OpenSubKey(@"SOFTWARE\GOG.com\Games");
+                if (catalog == null) continue;
+
+                foreach (var id in catalog.GetSubKeyNames())
                 {
-                    using var entry = catalog.OpenSubKey(id);
-                    var profile = CreateProfile(entry?.GetValue("gameName") as string, entry?.GetValue("path") as string,
-                        entry?.GetValue("exe") as string);
-                    if (profile != null) games.Add(profile);
+                    if (ct.IsCancellationRequested) break;
+                    try
+                    {
+                        using var entry = catalog.OpenSubKey(id);
+                        var profile = CreateProfile(entry?.GetValue("gameName") as string, entry?.GetValue("path") as string,
+                            entry?.GetValue("exe") as string);
+                        if (profile != null) games.Add(profile);
+                    }
+                    catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+                    {
+                        Logger.Warning($"Could not read GOG install {id}: {ex.Message}", "GameDiscovery");
+                    }
                 }
-                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-                {
-                    Logger.Warning($"Could not read GOG install {id}: {ex.Message}", "GameDiscovery");
-                }
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+                Logger.Warning($"Could not open GOG registry catalog ({view}): {ex.Message}", "GameDiscovery");
             }
         }
         return games.DistinctBy(game => game.ExecutablePath, StringComparer.OrdinalIgnoreCase).ToList();
@@ -43,11 +50,19 @@ public sealed class GogScanner : IGameScanner
             !Path.IsPathFullyQualified(root) || string.IsNullOrWhiteSpace(command)) return null;
         try
         {
-            var directory = Path.GetFullPath(root);
-            var executable = Path.GetFullPath(command.Trim().Trim('"'), directory);
+            string? directory = ExecutableCandidate.TryNormalizePath(root);
+            if (directory == null || !Path.IsPathFullyQualified(directory)) return null;
+
+            string token = ExtractExecutableToken(command);
+            if (string.IsNullOrWhiteSpace(token)) return null;
+
+            string executable = ExecutableCandidate.TryNormalizePath(Path.GetFullPath(token, directory)) ?? string.Empty;
+            if (string.IsNullOrEmpty(executable)) return null;
+
             var relative = Path.GetRelativePath(directory, executable);
-            if (Path.IsPathRooted(relative) || relative == ".." ||
+            if (Path.IsPathRooted(relative) || relative == "." || relative == ".." ||
                 relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) ||
                 !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(executable)) return null;
 
@@ -65,5 +80,29 @@ public sealed class GogScanner : IGameScanner
         {
             return null;
         }
+    }
+
+    private static string ExtractExecutableToken(string command)
+    {
+        string trimmed = command.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            int endQuote = trimmed.IndexOf('"', 1);
+            if (endQuote > 1)
+                return trimmed[1..endQuote];
+        }
+
+        int searchFrom = 0;
+        while (searchFrom < trimmed.Length)
+        {
+            int exeIdx = trimmed.IndexOf(".exe", searchFrom, StringComparison.OrdinalIgnoreCase);
+            if (exeIdx < 0) break;
+            int afterExe = exeIdx + 4;
+            if (afterExe == trimmed.Length || char.IsWhiteSpace(trimmed[afterExe]))
+                return trimmed[..afterExe].Trim('"');
+            searchFrom = afterExe;
+        }
+
+        return trimmed.Trim('"');
     }
 }

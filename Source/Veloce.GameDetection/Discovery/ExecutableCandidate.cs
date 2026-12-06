@@ -63,4 +63,17 @@ internal static class ExecutableCandidate
             return null;
         }
     }
+
+    internal static long SafeFileLength(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
 }

@@ -70,6 +70,10 @@ namespace Veloce.Optimization.Optimizers
                 {
                     NativeMethods.LocalFree(guidPtr);
                 }
+                if (activeGuid == Guid.Empty)
+                {
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "Active scheme inaccessible", Duration = sw.Elapsed });
+                }
 
                 Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
                 Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
@@ -106,42 +110,47 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = beforeVal.ToString(),
                     TargetValue = targetVal.ToString()
                 });
-                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
-                if (writeRes != 0)
-                    throw new InvalidOperationException($"PowerWriteACValueIndex failed with code {writeRes}.");
-
-                uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
-                if (setRes != 0)
+                try
                 {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerSetActiveScheme failed with code {setRes}", Duration = sw.Elapsed });
+                    uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
+                    if (writeRes != 0)
+                        throw new InvalidOperationException($"PowerWriteACValueIndex failed with code {writeRes}.");
+
+                    uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
+                    if (setRes != 0)
+                        throw new InvalidOperationException($"PowerSetActiveScheme failed with code {setRes}");
+
+                    // Query ACTUAL
+                    uint actualVal = beforeVal;
+                    uint readActualRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out actualVal);
+                    if (readActualRes != 0)
+                        throw new InvalidOperationException($"PowerReadACValueIndex failed with code {readActualRes}");
+
+                    // Verify
+                    bool isMutated = (actualVal != beforeVal);
+                    bool success = (actualVal == targetVal);
+                    OptimizerStatus status = success ? OptimizerStatus.Success : (isMutated ? OptimizerStatus.Failed : OptimizerStatus.Skipped);
+
+                    item.RecordObservedValue(actualVal.ToString(), success);
+
+                    return Task.FromResult(new OptimizationResult
+                    {
+                        OptimizerName = Name,
+                        RiskLevel = RiskLevel,
+                        Status = status,
+                        BeforeValue = $"{beforeVal}%",
+                        TargetValue = $"{targetVal}%",
+                        ActualValue = $"{actualVal}%",
+                        Message = success ? "All CPU cores unparked (100% active)" : (isMutated ? "Failed to fully unpark cores" : "Could not modify core parking"),
+                        Duration = sw.Elapsed
+                    });
                 }
-
-                // Query ACTUAL
-                uint actualVal = beforeVal;
-                uint readActualRes = NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out actualVal);
-                if (readActualRes != 0)
+                catch (Exception ex)
                 {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerReadACValueIndex failed with code {readActualRes}", Duration = sw.Elapsed });
+                    if (NativeMethods.PowerReadACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, out uint observedVal) == 0)
+                        item.RecordObservedValue(observedVal.ToString(), false);
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Failed, Message = ex.Message, Duration = sw.Elapsed });
                 }
-
-                // Verify
-                bool isMutated = (actualVal != beforeVal);
-                bool success = (actualVal == targetVal);
-                OptimizerStatus status = success ? OptimizerStatus.Success : (isMutated ? OptimizerStatus.Failed : OptimizerStatus.Skipped);
-
-                item.RecordObservedValue(actualVal.ToString(), success);
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = status,
-                    BeforeValue = $"{beforeVal}%",
-                    TargetValue = $"{targetVal}%",
-                    ActualValue = $"{actualVal}%",
-                    Message = success ? "All CPU cores unparked (100% active)" : (isMutated ? "Failed to fully unpark cores" : "Could not modify core parking"),
-                    Duration = sw.Elapsed
-                });
             }
             catch (Exception ex)
             {

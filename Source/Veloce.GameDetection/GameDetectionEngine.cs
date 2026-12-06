@@ -51,8 +51,16 @@ namespace Veloce.GameDetection
 
         public void Start(int intervalMs = 1000)
         {
-            _intervalMs = Math.Max(1000, intervalMs);
-            SetDiscoveryEnabled(true);
+            bool changed;
+            lock (_monitoringGate)
+            {
+                if (_disposed) return;
+                _intervalMs = Math.Max(1000, intervalMs);
+                if (_discoveryEnabled) return;
+                _discoveryEnabled = true;
+                changed = UpdateTimerLocked();
+            }
+            if (changed) NotifyMonitoringChanged();
         }
 
         public void Stop() => SetDiscoveryEnabled(false);
@@ -256,6 +264,7 @@ namespace Veloce.GameDetection
         {
             try { return process.HasExited; }
             catch (InvalidOperationException) { return true; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
         }
 
         private static string? GetProcessExecutablePath(Process process)

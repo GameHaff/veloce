@@ -35,46 +35,64 @@ namespace Veloce.GameDetection.Discovery
                     foreach (var (name, exe) in candidatePaths)
                     {
                         if (ct.IsCancellationRequested) break;
-                        if (File.Exists(exe))
+                        string? normExe = ExecutableCandidate.TryNormalizePath(exe);
+                        if (normExe != null && File.Exists(normExe))
                         {
                             list.Add(new GameProfile
                             {
                                 Name = name,
-                                ExecutablePath = exe,
-                                ProcessName = Path.GetFileNameWithoutExtension(exe),
+                                ExecutablePath = normExe,
+                                ProcessName = Path.GetFileNameWithoutExtension(normExe),
                                 Launcher = "Nexon",
                                 DiscoverySource = "AutoDiscovered",
-                                InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
+                                InstallationDirectory = Path.GetDirectoryName(normExe) ?? "",
                                 AutoRestore = true,
                                 ProfileType = PerformanceProfileType.Gaming
                             });
                         }
                     }
 
-                    if (Directory.Exists(@"C:\Nexon"))
+                    string? nexonRoot = ExecutableCandidate.TryNormalizePath(@"C:\Nexon");
+                    if (nexonRoot != null && Directory.Exists(nexonRoot))
                     {
-                        foreach (var sub in Directory.GetDirectories(@"C:\Nexon"))
+                        IEnumerable<string> subDirs;
+                        try { subDirs = Directory.EnumerateDirectories(nexonRoot); }
+                        catch { subDirs = Array.Empty<string>(); }
+
+                        foreach (var sub in subDirs)
                         {
                             if (ct.IsCancellationRequested) break;
-                            string folderName = Path.GetFileName(sub);
-                            if (list.Any(g => g.InstallationDirectory.Equals(sub, StringComparison.OrdinalIgnoreCase))) continue;
-
-                            var exes = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly);
-                            var mainExe = exes.Where(e => !ExecutableCandidate.IsAuxiliary(e)).OrderByDescending(e => new FileInfo(e).Length).FirstOrDefault();
-                            if (mainExe != null)
+                            try
                             {
-                                list.Add(new GameProfile
+                                string? normSub = ExecutableCandidate.TryNormalizePath(sub);
+                                if (normSub == null) continue;
+
+                                string folderName = Path.GetFileName(normSub);
+                                if (list.Any(g => g.InstallationDirectory.Equals(normSub, StringComparison.OrdinalIgnoreCase))) continue;
+
+                                var mainExe = Directory.GetFiles(normSub, "*.exe", SearchOption.TopDirectoryOnly)
+                                    .Select(ExecutableCandidate.TryNormalizePath)
+                                    .Where(e => e != null && !ExecutableCandidate.IsAuxiliary(e) &&
+                                                ExecutableCandidate.TryResolveContainedPath(normSub, Path.GetFileName(e), requireExe: true) != null)
+                                    .Select(e => e!)
+                                    .OrderByDescending(ExecutableCandidate.SafeFileLength)
+                                    .FirstOrDefault();
+                                if (mainExe != null)
                                 {
-                                    Name = folderName,
-                                    ExecutablePath = mainExe,
-                                    ProcessName = Path.GetFileNameWithoutExtension(mainExe),
-                                    Launcher = "Nexon",
-                                    DiscoverySource = "AutoDiscovered",
-                                    InstallationDirectory = sub,
-                                    AutoRestore = true,
-                                    ProfileType = PerformanceProfileType.Gaming
-                                });
+                                    list.Add(new GameProfile
+                                    {
+                                        Name = folderName,
+                                        ExecutablePath = mainExe,
+                                        ProcessName = Path.GetFileNameWithoutExtension(mainExe),
+                                        Launcher = "Nexon",
+                                        DiscoverySource = "AutoDiscovered",
+                                        InstallationDirectory = normSub,
+                                        AutoRestore = true,
+                                        ProfileType = PerformanceProfileType.Gaming
+                                    });
+                                }
                             }
+                            catch { }
                         }
                     }
                 }

@@ -101,7 +101,7 @@ public static class PresentMonCapture
             cancellationToken, rawOutput, diagnostics, firstFrame);
         if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
         startingSubmissionCapture?.Invoke();
-        return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, null,
+        return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, progress,
             cancellationToken, rawOutput, diagnostics, firstFrame);
     }
 
@@ -136,7 +136,7 @@ public static class PresentMonCapture
         using var process = Process.Start(command) ?? throw new InvalidOperationException("PresentMon did not start.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
-        var errors = process.StandardError.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync(deadline.Token);
         try
         {
             var result = await ReadAsync(process.StandardOutput, start, pid, game, sessionId, progress, deadline.Token,
@@ -151,14 +151,33 @@ public static class PresentMonCapture
         }
         finally
         {
-            if (!process.HasExited)
+            try
             {
-                using var terminator = Process.Start(CreateCommand(executable, "--session_name", traceName, "--terminate_existing_session"));
-                using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                try { await process.WaitForExitAsync(stopDeadline.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); }
-                if (terminator is { HasExited: false }) terminator.Kill();
+                if (!process.HasExited)
+                {
+                    var termInfo = new ProcessStartInfo(executable)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    termInfo.ArgumentList.Add("--session_name");
+                    termInfo.ArgumentList.Add(traceName);
+                    termInfo.ArgumentList.Add("--terminate_existing_session");
+
+                    using var terminator = Process.Start(termInfo);
+                    using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    try { await process.WaitForExitAsync(stopDeadline.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException)
+                    {
+                        try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                    }
+                    if (terminator is { HasExited: false })
+                    {
+                        try { terminator.Kill(entireProcessTree: true); } catch { }
+                    }
+                }
             }
+            catch { }
         }
     }
 

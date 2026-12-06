@@ -658,11 +658,12 @@ namespace Veloce.App.ViewModels
                 _snapshotEngine = container.SnapshotEngine;
                 _recoveryEngine = container.RecoveryEngine;
                 _boostEngine = container.BoostEngine;
-_serviceManager = container.ServiceManager;
+                _serviceManager = container.ServiceManager;
                 _securityScanner = container.SecurityScanner;
                 _startupManager = container.StartupManager;
 
-                _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
+                if (_hardwareEngine != null)
+                    _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
                 RunOnUI(UpdateTelemetryDemand);
                 _stateMachine.StateChanged += OnStateChanged;
 
@@ -684,10 +685,10 @@ _serviceManager = container.ServiceManager;
                 RefreshLogs();
 
                 // Check crash recovery
-                if (_recoveryEngine.HasUnfinishedSessions(out _))
+                if (_recoveryEngine != null && _recoveryEngine.HasUnfinishedSessions(out _))
                 {
                     HasUnfinishedSessions = true;
-                    if (_snapshotEngine.HasUnreadableSnapshots) AddLog(Loc["Experiment_Journal"]);
+                    if (_snapshotEngine?.HasUnreadableSnapshots == true) AddLog(Loc["Experiment_Journal"]);
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
                 if (!App.IsSafeMode) RunOnUI(ApplyMonitoringSettings);

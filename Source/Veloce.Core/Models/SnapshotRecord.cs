@@ -105,14 +105,16 @@ namespace Veloce.Core.Models
         public bool ApplyFailed { get; set; }
         public bool BoostBlocked { get; set; }
         [JsonIgnore]
+        public string CreatedAtLocal => CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+        [JsonIgnore]
         public int ChangedCount => ConfirmedChanges.Count();
         [JsonIgnore]
         public bool HasRestoreConflict => Items.Any(item => item.HasRestoreConflict);
         [JsonIgnore]
         public IEnumerable<SnapshotItem> ChangedItems => Items.Where(item => item.IsMutated &&
-            (item.AfterActualValue == null || item.AfterActualValue != item.BeforeValue));
+            (item.AfterActualValue == null || !string.Equals(item.AfterActualValue, item.BeforeValue, StringComparison.OrdinalIgnoreCase)));
         private IEnumerable<SnapshotItem> ConfirmedChanges => Items.Where(item => item.IsMutated &&
-            (item.AfterActualValue != null && item.AfterActualValue != item.BeforeValue));
+            (item.AfterActualValue != null && !string.Equals(item.AfterActualValue, item.BeforeValue, StringComparison.OrdinalIgnoreCase)));
         [JsonIgnore]
         public string ResultDisplay
         {

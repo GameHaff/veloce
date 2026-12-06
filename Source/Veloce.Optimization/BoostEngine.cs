@@ -240,20 +240,19 @@ namespace Veloce.Optimization
                     try
                     {
                         var result = await optimizer.RestoreAsync(snapshot);
-                        // The current restorable optimizers each record one change per snapshot.
-                        if (items.Length == 1)
+                        foreach (var item in items)
                         {
-                            items[0].RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
-                            items[0].ExternalValueKept = result.RestoreExternalValueKept;
-                            if (items[0].RestoreStatus == OptimizerStatus.Success || result.RestoreExternalValueKept)
+                            item.RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
+                            item.ExternalValueKept = result.RestoreExternalValueKept;
+                            if (item.RestoreStatus == OptimizerStatus.Success || result.RestoreExternalValueKept)
                             {
-                                items[0].RestoreError = null;
-                                items[0].RestoreConflictValue = null;
+                                item.RestoreError = null;
+                                item.RestoreConflictValue = null;
                             }
                             else
                             {
-                                items[0].RestoreError = result.Message;
-                                items[0].RestoreConflictValue = result.RestoreConflictValue ?? items[0].RestoreConflictValue;
+                                item.RestoreError = result.Message;
+                                item.RestoreConflictValue = result.RestoreConflictValue ?? item.RestoreConflictValue;
                             }
                         }
                     }

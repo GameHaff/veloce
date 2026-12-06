@@ -40,56 +40,74 @@ namespace Veloce.Core.Configuration
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Veloce", "config.json");
 
+        private static readonly object _sync = new();
         private static AppConfig? _current;
-        public static AppConfig Current => _current ??= Load();
+        public static AppConfig Current
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _current ??= Load();
+                }
+            }
+        }
 
         public static AppConfig Load()
         {
-            try
+            lock (_sync)
             {
-                if (File.Exists(ConfigPath))
-                {
-                    var config = ReadFile(ConfigPath);
-                    if (config != null)
-                    {
-                        _current = config;
-                        return config;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Failed to load configuration (corrupt): {ex.Message}. Backing up and resetting.", "Configuration");
                 try
                 {
                     if (File.Exists(ConfigPath))
                     {
-                        string dir = Path.GetDirectoryName(ConfigPath)!;
-                        string backupPath = Path.Combine(dir, $"config.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
-                        File.Move(ConfigPath, backupPath, true);
-                        Logger.Info($"Corrupted configuration backed up to: {backupPath}", "Configuration");
+                        var config = ReadFile(ConfigPath);
+                        if (config != null)
+                        {
+                            config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000);
+                            _current = config;
+                            return config;
+                        }
                     }
                 }
-                catch { }
-            }
+                catch (Exception ex)
+                {
+                    Logger.Error($"Failed to load configuration (corrupt): {ex.Message}. Backing up and resetting.", "Configuration");
+                    try
+                    {
+                        if (File.Exists(ConfigPath))
+                        {
+                            string dir = Path.GetDirectoryName(ConfigPath)!;
+                            string backupPath = Path.Combine(dir, $"config.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
+                            File.Move(ConfigPath, backupPath, true);
+                            Logger.Info($"Corrupted configuration backed up to: {backupPath}", "Configuration");
+                        }
+                    }
+                    catch { }
+                }
 
-            var freshConfig = new AppConfig();
-            Save(freshConfig);
-            _current = freshConfig;
-            return freshConfig;
+                var freshConfig = new AppConfig();
+                Save(freshConfig);
+                _current = freshConfig;
+                return freshConfig;
+            }
         }
 
         public static void Save(AppConfig config)
         {
-            try
+            lock (_sync)
             {
-                WriteFile(ConfigPath, config);
-                _current = config;
-                Logger.Info("Configuration saved successfully", "Configuration");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Failed to save configuration: {ex.Message}", "Configuration");
+                try
+                {
+                    config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000);
+                    WriteFile(ConfigPath, config);
+                    _current = config;
+                    Logger.Info("Configuration saved successfully", "Configuration");
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"Failed to save configuration: {ex.Message}", "Configuration");
+                }
             }
         }
 

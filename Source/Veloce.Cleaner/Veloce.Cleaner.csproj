@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
+    <InternalsVisibleTo Include="Veloce.Tests" />
   </ItemGroup>
 </Project>

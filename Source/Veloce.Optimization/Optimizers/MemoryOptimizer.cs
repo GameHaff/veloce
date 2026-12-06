@@ -32,32 +32,40 @@ namespace Veloce.Optimization.Optimizers
 
                 // Apply
                 int trimmedProcesses = 0;
+                int currentPid = Environment.ProcessId;
                 var processes = Process.GetProcesses();
                 foreach (var proc in processes)
                 {
-                    try
+                    using (proc)
                     {
-                        if (proc.Id <= 4 || proc.Id == gamePid || proc.ProcessName.Equals("Veloce", StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        // Only trim idle non-system processes
-                        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_INFORMATION, false, proc.Id);
-                        if (hProc != IntPtr.Zero)
+                        try
                         {
-                            try
+                            if (proc.Id <= 4 || proc.Id == gamePid || proc.Id == currentPid ||
+                                proc.ProcessName.Equals("Veloce", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            // Only trim idle non-system processes
+                            IntPtr hProc = NativeMethods.OpenProcess(
+                                NativeMethods.PROCESS_SET_QUOTA | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION,
+                                false,
+                                proc.Id);
+                            if (hProc != IntPtr.Zero)
                             {
-                                if (NativeMethods.EmptyWorkingSet(hProc))
+                                try
                                 {
-                                    trimmedProcesses++;
+                                    if (NativeMethods.EmptyWorkingSet(hProc))
+                                    {
+                                        trimmedProcesses++;
+                                    }
+                                }
+                                finally
+                                {
+                                    NativeMethods.CloseHandle(hProc);
                                 }
                             }
-                            finally
-                            {
-                                NativeMethods.CloseHandle(hProc);
-                            }
                         }
+                        catch { }
                     }
-                    catch { }
                 }
 
                 // Query ACTUAL

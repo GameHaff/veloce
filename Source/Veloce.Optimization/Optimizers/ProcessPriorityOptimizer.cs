@@ -216,7 +216,8 @@ namespace Veloce.Optimization.Optimizers
                                 if (current == originalPriority)
                                     return Task.FromResult(new OptimizationResult { OptimizerName = Name,
                                         Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
-                                        Message = "Original process priority is already active." });
+                                        Message = "Original process priority is already active.",
+                                        Duration = sw.Elapsed });
                                 string observed = PriorityToString(current);
                                 if (observed == "Unknown")
                                     throw new InvalidOperationException("Could not verify a supported current process priority.");
