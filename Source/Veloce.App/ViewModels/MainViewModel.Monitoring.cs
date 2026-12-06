@@ -42,7 +42,8 @@ public partial class MainViewModel
         set => SetProperty(ref _monitoringEndText, value);
     }
 
-    public ICommand LaunchMonitoredGameCommand => new RelayCommand<GameProfile>(LaunchMonitoredGame,
+    private ICommand? _launchMonitoredGameCommand;
+    public ICommand LaunchMonitoredGameCommand => _launchMonitoredGameCommand ??= new RelayCommand<GameProfile>(LaunchMonitoredGame,
         profile => !App.IsSafeMode && _gameDetectionEngine != null && profile is { IsEnabled: true, IsExecutableFound: true });
 
     private bool TryPrepareMonitoringSettings()

@@ -7,14 +7,22 @@ namespace Veloce.Core.SingleInstance
     public class SingleInstanceMutex : IDisposable
     {
         private const string MutexName = @"Local\Veloce_Gaming_System_Optimizer_Mutex";
+        private readonly string _mutexName;
         private Mutex? _mutex;
         private bool _hasHandle = false;
+
+        public SingleInstanceMutex() : this(MutexName) { }
+
+        internal SingleInstanceMutex(string mutexName)
+        {
+            _mutexName = mutexName;
+        }
 
         public bool IsFirstInstance()
         {
             try
             {
-                _mutex = new Mutex(true, MutexName, out bool createdNew);
+                _mutex = new Mutex(true, _mutexName, out bool createdNew);
                 _hasHandle = createdNew;
                 return createdNew;
             }

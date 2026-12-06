@@ -103,14 +103,16 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
     }
 
-    public RelayCommand OpenWindowsGraphicsCommand => new(_ =>
+    private RelayCommand? _openWindowsGraphicsCommand;
+    public RelayCommand OpenWindowsGraphicsCommand => _openWindowsGraphicsCommand ??= new RelayCommand(_ =>
     {
         try { using var settings = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }); }
         catch (InvalidOperationException ex) { AddLog(ex.Message); }
         catch (System.ComponentModel.Win32Exception ex) { AddLog(ex.Message); }
     });
 
-    public RelayCommand OpenPresentMonDownloadCommand => new(_ =>
+    private RelayCommand? _openPresentMonDownloadCommand;
+    public RelayCommand OpenPresentMonDownloadCommand => _openPresentMonDownloadCommand ??= new RelayCommand(_ =>
     {
         try
         {
@@ -214,8 +216,11 @@ public partial class MainViewModel
         }
     }
 
-    public RelayCommand StartFrameCaptureCommand => new(async _ => await StartFrameCaptureAsync());
-    public RelayCommand StopFrameCaptureCommand => new(async _ =>
+    private RelayCommand? _startFrameCaptureCommand;
+    public RelayCommand StartFrameCaptureCommand => _startFrameCaptureCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync());
+
+    private RelayCommand? _stopFrameCaptureCommand;
+    public RelayCommand StopFrameCaptureCommand => _stopFrameCaptureCommand ??= new RelayCommand(async _ =>
     {
         if (_captureCancellation != null)
         {
@@ -224,11 +229,19 @@ public partial class MainViewModel
         }
         await RestoreExperimentPowerPlansAsync();
     });
-    public RelayCommand ExportFrameCaptureCommand => new(async _ => await ExportFrameCaptureAsync());
-    public RelayCommand SaveCaptureBaselineCommand => new(async _ => await SaveCaptureBaselineAsync());
-    public RelayCommand CaptureBenchmarkTrialCommand => new(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
+
+    private RelayCommand? _exportFrameCaptureCommand;
+    public RelayCommand ExportFrameCaptureCommand => _exportFrameCaptureCommand ??= new RelayCommand(async _ => await ExportFrameCaptureAsync());
+
+    private RelayCommand? _saveCaptureBaselineCommand;
+    public RelayCommand SaveCaptureBaselineCommand => _saveCaptureBaselineCommand ??= new RelayCommand(async _ => await SaveCaptureBaselineAsync());
+
+    private RelayCommand? _captureBenchmarkTrialCommand;
+    public RelayCommand CaptureBenchmarkTrialCommand => _captureBenchmarkTrialCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
         _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete);
-    public RelayCommand ResetBoostBenchmarkCommand => new(async _ =>
+
+    private RelayCommand? _resetBoostBenchmarkCommand;
+    public RelayCommand ResetBoostBenchmarkCommand => _resetBoostBenchmarkCommand ??= new RelayCommand(async _ =>
     {
         await RestoreExperimentPowerPlansAsync();
         _boostBenchmark = new();

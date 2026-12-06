@@ -137,14 +137,15 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            Assert.NotNull(summary.Snapshot);
             TrackSnapshot(summary.Snapshot);
 
             // Assert actual resource rolled back
             Assert.Equal("A", opt1.CurrentValue);
             
             // Assert in-memory states
-            Assert.True(summary.Snapshot!.IsRestored);
-            Assert.False(summary.Snapshot!.RecoveryRequired);
+            Assert.True(summary.Snapshot.IsRestored);
+            Assert.False(summary.Snapshot.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual durability by reloading from disk
@@ -167,18 +168,19 @@ namespace Veloce.Tests
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
             // Opt2 is not strictly necessary to trigger failure because Call 2 fails persistence and triggers rollback directly.
             // But let's include it to match exact flow (A -> B -> normal save -> Opt 2 fails -> rollback -> final save fails).
-            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> Á¤»ó Snapshot ÀúÀå -> Optimizer failure -> B->A rollback -> ÃÖÁ¾ Snapshot ÀúÀå ½ÇÆÐ".
+            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> ì •ìƒ Snapshot ì €ìž¥ -> Optimizer failure -> B->A rollback -> ìµœì¢… Snapshot ì €ìž¥ ì‹¤íŒ¨".
             // Let's match the prompt exactly:
             // Call 1 (Initial): true
-            // Call 2 (After Opt1): true (Á¤»ó Snapshot ÀúÀå)
+            // Call 2 (After Opt1): true (ì •ìƒ Snapshot ì €ìž¥)
             // Opt2 fails application -> triggers rollback!
             // Call 3 (Inside Restore): true
-            // Call 4 (Final Save): false (ÃÖÁ¾ ÀúÀå ½ÇÆÐ)
+            // Call 4 (Final Save): false (ìµœì¢… ì €ìž¥ ì‹¤íŒ¨)
             snapshotEngine.SaveBehavior = calls => calls != 4;
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            Assert.NotNull(summary.Snapshot);
             TrackSnapshot(summary.Snapshot);
 
             // Assert actual resource
@@ -203,12 +205,13 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            Assert.NotNull(summary.Snapshot);
             TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
-            Assert.False(summary.Snapshot!.IsRestored);
-            Assert.True(summary.Snapshot!.IsActive);
-            Assert.True(summary.Snapshot!.RecoveryRequired);
+            Assert.False(summary.Snapshot.IsRestored);
+            Assert.True(summary.Snapshot.IsActive);
+            Assert.True(summary.Snapshot.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual disk persistence of recovery state
@@ -235,6 +238,7 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
+            Assert.NotNull(summary.Snapshot);
             TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);

@@ -4,7 +4,7 @@ Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션�
 
 ## 설치
 
-Inno Setup 기반 Windows 인스톨러로 설치할 수 있습니다. 기존 버전을 덮어쓰는 업그레이드를 지원하고, 제거할 때는 설정·스냅샷 같은 사용자 데이터를 함께 지울지 선택할 수 있습니다. 설치가 끝나면 관리자 권한으로 Veloce가 실행됩니다. 설치 없이 쓰는 포터블 단일 실행 파일은 Windows CI 아티팩트로 제공됩니다.
+Inno Setup 기반 Windows 인스톨러로 설치할 수 있습니다. 기존 버전을 덮어쓰는 업그레이드를 지원하고, 제거할 때는 설정·스냅샷 같은 사용자 데이터를 함께 지울지 선택할 수 있습니다. Veloce 본체(`Veloce.exe`)는 일반 사용자 권한(`asInvoker`)으로 안전하게 실행되며, 전원 계획 전환이 필요할 때만 검증된 동반 프로세스(`Veloce.PowerBroker.exe`)를 통해 UAC 승인을 요청합니다. 설치 없이 사용하는 포터블 배포판(`Veloce.exe` + `Veloce.PowerBroker.exe` ZIP 번들)은 Windows CI 아티팩트 및 릴리스로 제공됩니다.
 
 ## 🎮 2. Game Discovery Engine (게임 자동 검색 엔진)
 

@@ -241,6 +241,7 @@ namespace Veloce.App.ViewModels
         private string _gpuDetails = "DirectX Adapter";
 
         private bool _hasUnfinishedSessions;
+        private int _busyDepth;
         private bool _isBusy;
         private string _busyMessage = "";
 
@@ -507,7 +508,8 @@ namespace Veloce.App.ViewModels
 
         // Debloat & Services & Startup Commands
         public ICommand RefreshDebloatCommand => DebloatVM.RefreshDebloatCommand;
-        public ICommand RemoveDebloatPackageCommand => new RelayCommand<AppxPackageItem>(async p => { if (p != null) await DebloatVM.RemoveDebloatPackageAsync(p); });
+        private ICommand? _removeDebloatPackageCommand;
+        public ICommand RemoveDebloatPackageCommand => _removeDebloatPackageCommand ??= new RelayCommand<AppxPackageItem>(async p => { if (p != null) await DebloatVM.RemoveDebloatPackageAsync(p); });
         public ICommand RefreshServicesCommand { get; }
         public ICommand StopServiceCommand { get; }
         public ICommand StartServiceCommand { get; }
@@ -687,18 +689,20 @@ namespace Veloce.App.ViewModels
                 // Check crash recovery
                 if (_recoveryEngine != null && _recoveryEngine.HasUnfinishedSessions(out _))
                 {
-                    HasUnfinishedSessions = true;
+                    await RunOnUIAsync(() => HasUnfinishedSessions = true);
                     if (_snapshotEngine?.HasUnreadableSnapshots == true) AddLog(Loc["Experiment_Journal"]);
                     _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
                 }
-                if (!App.IsSafeMode) RunOnUI(ApplyMonitoringSettings);
-                RefreshDashboardState();
-
-                HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
-                UpdateStatusDisplay();
+                await RunOnUIAsync(() =>
+                {
+                    if (!App.IsSafeMode) ApplyMonitoringSettings();
+                    RefreshDashboardState();
+                    HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
+                    UpdateStatusDisplay();
+                });
                 await QueryActivePowerPlanAsync();
 
-                RunOnUI(() =>
+                await RunOnUIAsync(() =>
                 {
                     _pageDataReady = true;
                     _ = LoadPageDataAsync(CurrentView);
@@ -738,7 +742,7 @@ namespace Veloce.App.ViewModels
             RunOnUI(() =>
             {
                 CurrentState = newState;
-                ActiveGameName = detail ?? "";
+                ActiveGameName = _stateMachine.ActiveGameName ?? detail ?? "";
                 UpdateStatusDisplay();
                 OnPropertyChanged(nameof(DashboardFlow));
             });
@@ -1028,8 +1032,8 @@ namespace Veloce.App.ViewModels
                 Logger.Error($"Failed to open detail drawer: {ex.Message}", "MainViewModel");
                 SelectedDrawerItem = new ItemExplanation
                 {
-                    DisplayName = "?ㅻ쪟",
-                    RoleDescription = "?쒕퉬???뺣낫瑜?遺덈윭?ㅼ? 紐삵뻽?듬땲??",
+                    DisplayName = Loc["Detail_LoadErrorTitle"],
+                    RoleDescription = Loc["Detail_LoadErrorBody"],
                     ImpactDescription = ex.Message
                 };
                 IsDrawerOpen = true;
@@ -1107,16 +1111,48 @@ namespace Veloce.App.ViewModels
             }
         }
 
-        private void UpdatePageBusy(bool isBusy, string message) => RunOnUI(() =>
+        private void BeginBusy(string message)
         {
-            IsBusy = isBusy;
-            BusyMessage = message;
-        });
+            Interlocked.Increment(ref _busyDepth);
+            RunOnUI(() =>
+            {
+                if (Volatile.Read(ref _busyDepth) > 0)
+                {
+                    if (!string.IsNullOrEmpty(message))
+                        BusyMessage = message;
+                    IsBusy = true;
+                }
+            });
+        }
+
+        private void EndBusy()
+        {
+            int depth = Interlocked.Decrement(ref _busyDepth);
+            if (depth < 0)
+            {
+                Interlocked.CompareExchange(ref _busyDepth, 0, depth);
+                depth = 0;
+            }
+            RunOnUI(() =>
+            {
+                if (Volatile.Read(ref _busyDepth) == 0)
+                {
+                    IsBusy = false;
+                    BusyMessage = string.Empty;
+                }
+            });
+        }
+
+        private void UpdatePageBusy(bool isBusy, string message)
+        {
+            if (isBusy) BeginBusy(message);
+            else EndBusy();
+        }
 
         public async Task RefreshServicesAsync()
         {
             if (_serviceManager == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var list = await _serviceManager.GetAllServicesAsync();
@@ -1132,13 +1168,13 @@ namespace Veloce.App.ViewModels
                     OnPropertyChanged(nameof(ServicesLastUpdated));
                 });
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public async Task StopServiceAsync(WindowsServiceItem? service)
         {
             if (service == null || _serviceManager == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var (success, msg) = await _serviceManager.StopServiceAsync(service);
@@ -1146,16 +1182,16 @@ namespace Veloce.App.ViewModels
                 await RefreshServicesAsync();
                 if (!success)
                 {
-                    ShowError("SERVICE CONTROL", "Cannot stop service", msg);
+                    ShowError(Loc["Service_ControlTitle"], Loc["Service_StopFailedSummary"], msg);
                 }
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public async Task StartServiceAsync(WindowsServiceItem? service)
         {
             if (service == null || _serviceManager == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var (success, msg) = await _serviceManager.StartServiceAsync(service);
@@ -1163,16 +1199,16 @@ namespace Veloce.App.ViewModels
                 await RefreshServicesAsync();
                 if (!success)
                 {
-                    ShowError("SERVICE CONTROL", "Cannot start service", msg);
+                    ShowError(Loc["Service_ControlTitle"], Loc["Service_StartFailedSummary"], msg);
                 }
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public async Task RefreshSecurityAsync()
         {
             if (_securityScanner == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var mods = await _securityScanner.ScanModulesAsync();
@@ -1187,7 +1223,7 @@ namespace Veloce.App.ViewModels
                     OnPropertyChanged(nameof(SecurityLastUpdated));
                 });
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public void LaunchUninstaller(DetectedSecurityModule? mod)
@@ -1206,7 +1242,7 @@ namespace Veloce.App.ViewModels
         public async Task RefreshStartupAsync()
         {
             if (_startupManager == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var items = await _startupManager.GetStartupItemsAsync();
@@ -1222,13 +1258,13 @@ namespace Veloce.App.ViewModels
                     OnPropertyChanged(nameof(StartupLastUpdated));
                 });
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public async Task ToggleStartupItemAsync(StartupItem? item)
         {
             if (item == null || _startupManager == null) return;
-            IsBusy = true;
+            BeginBusy(string.Empty);
             try
             {
                 var (success, msg) = await _startupManager.ToggleStartupItemAsync(item);
@@ -1236,10 +1272,10 @@ namespace Veloce.App.ViewModels
                 await RefreshStartupAsync();
                 if (!success)
                 {
-                    ShowError("STARTUP CONTROL", "Cannot modify startup item", msg);
+                    ShowError(Loc["Startup_ControlTitle"], Loc["Startup_ToggleFailedSummary"], msg);
                 }
             }
-            finally { IsBusy = false; }
+            finally { EndBusy(); }
         }
 
         public Task RestoreSingleOptimizerAsync(IOptimizer? optimizer) =>
@@ -1305,12 +1341,13 @@ namespace Veloce.App.ViewModels
 
         public void RefreshLogs()
         {
+            var snapshot = Logger.GetRecentLogs();
             RunOnUI(() =>
             {
                 lock (_logsLock)
                 {
                     RecentLogs.Clear();
-                    foreach (var l in Logger.RecentLogs)
+                    foreach (var l in snapshot)
                     {
                         RecentLogs.Add(l.ToString());
                     }
@@ -1336,12 +1373,23 @@ namespace Veloce.App.ViewModels
                 Filter = "Text Files (*.txt)|*.txt|Log Files (*.log)|*.log",
                 FileName = $"veloce-audit-{DateTime.Now:yyyyMMdd-HHmmss}.log"
             };
-            if (sfd.ShowDialog() == true)
+            if (sfd.ShowDialog() != true) return;
+
+            try
             {
+                string[] snapshot;
                 lock (_logsLock)
                 {
-                    File.WriteAllLines(sfd.FileName, RecentLogs);
+                    snapshot = RecentLogs.ToArray();
                 }
+                File.WriteAllLines(sfd.FileName, snapshot);
+                AddLog(string.Format(Loc["Logs_ExportSuccess"], sfd.FileName));
+            }
+            catch (Exception ex)
+            {
+                string msg = string.Format(Loc["Logs_ExportFailed"], ex.Message);
+                Logger.Error($"Log export failed: {ex.Message}", "MainViewModel");
+                ShowError(Loc["Dialog_Error_Title"], msg, ex.Message);
             }
         }
 
@@ -1367,6 +1415,7 @@ namespace Veloce.App.ViewModels
             RunOnUI(() =>
             {
                 UpdateStatusDisplay();
+                OnPropertyChanged(nameof(Loc));
                 OnPropertyChanged(nameof(CurrentViewTitle));
                 OnPropertyChanged(nameof(StatusDisplay));
                 OnPropertyChanged(nameof(HardwareSummary));
@@ -1379,7 +1428,7 @@ namespace Veloce.App.ViewModels
                 OnPropertyChanged(nameof(ProfileDisplay));
                 OnPropertyChanged(nameof(VersionDisplay));
                 OnPropertyChanged(nameof(DeploymentDisplay));
-ApplyServicesFilters();
+                ApplyServicesFilters();
                 ApplyStartupFilters();
                 ApplyGameFilters();
             });

@@ -66,9 +66,14 @@ public partial class MainViewModel
     public string SessionHistoryEmptyMessage => SessionHistoryFilter == "Measured" && _historyLoad != null
         ? HistoryLabels.Loading : HistoryLabels.Empty;
 
-    public RelayCommand ShowSessionHistoryCommand => new(_ => { _sessionHistorySelected = true; RefreshSessionHistory(); });
-    public RelayCommand ShowRawSnapshotsCommand => new(_ => { _sessionHistorySelected = false; RefreshSessionHistory(); });
-    public RelayCommand<string> OpenHistorySessionCommand => new(id => { if (id != null) SetSessionDetails(id); });
+    private RelayCommand? _showSessionHistoryCommand;
+    public RelayCommand ShowSessionHistoryCommand => _showSessionHistoryCommand ??= new RelayCommand(_ => { _sessionHistorySelected = true; RefreshSessionHistory(); });
+
+    private RelayCommand? _showRawSnapshotsCommand;
+    public RelayCommand ShowRawSnapshotsCommand => _showRawSnapshotsCommand ??= new RelayCommand(_ => { _sessionHistorySelected = false; RefreshSessionHistory(); });
+
+    private RelayCommand<string>? _openHistorySessionCommand;
+    public RelayCommand<string> OpenHistorySessionCommand => _openHistorySessionCommand ??= new RelayCommand<string>(id => { if (id != null) SetSessionDetails(id); });
 
     private void RefreshSessionHistory()
     {

@@ -69,7 +69,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
                                         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding RiskLevel, StringFormat='{}위험도: {0}'}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold" />
+                                            <TextBlock Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold"><Run Text="{Binding Path=DataContext.Loc[Drawer_RiskLabel], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" /><Run Text="{Binding RiskLevel}" /></TextBlock>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="{Binding RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" />

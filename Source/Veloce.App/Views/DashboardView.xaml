@@ -114,7 +114,7 @@
 
             <Grid x:Name="Actions" Grid.Column="2" MinHeight="184" Margin="0,0,0,10">
                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmBoost], Mode=OneWay}" Style="{StaticResource BrandAction}" Command="{Binding OneClickBoostCommand}" Padding="12,8">
+                <Button Style="{StaticResource BrandAction}" Command="{Binding OneClickBoostCommand}" Padding="12,8">
                     <DockPanel>
                         <TextBlock Style="{StaticResource LineIcon}" Text="&#xE945;" FontSize="22" Margin="0,0,8,0" />
                         <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource LineIcon}" FontSize="12" />
@@ -123,7 +123,7 @@
                             <TextBlock Text="{Binding Loc[Dash_BoostNow_Desc], Mode=OneWay}" FontSize="11" Opacity="0.82" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
-                </controls:ConfirmButton>
+                </Button>
                 <Grid Grid.Row="2"><Button Style="{StaticResource ActionCardButton}" Command="{Binding OneClickCleanCommand}" Padding="12,8">
                     <DockPanel>
                         <TextBlock Style="{StaticResource LineIcon}" Text="&#xE74D;" FontSize="22" Margin="0,0,8,0" />

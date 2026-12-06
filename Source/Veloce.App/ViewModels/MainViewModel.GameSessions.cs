@@ -211,8 +211,7 @@ public partial class MainViewModel
             return blocked;
         }
 
-        IsBusy = true;
-        BusyMessage = Loc["State_Boosting"];
+        BeginBusy(Loc["State_Boosting"]);
         try
         {
             if (_stateMachine.CurrentState != OptimizationState.BoostActive)
@@ -234,14 +233,13 @@ public partial class MainViewModel
             AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;
         }
-        finally { IsBusy = false; }
+        finally { EndBusy(); }
     }
 
     private Task RestoreSnapshotsAsync(string? id = null, IOptimizer? optimizer = null, bool forceShutdown = false) => RunOptimizationAsync(async () =>
     {
         if (_boostEngine == null || _snapshotEngine == null) return;
-        IsBusy = true;
-        BusyMessage = Loc["State_Restoring"];
+        BeginBusy(Loc["State_Restoring"]);
         try
         {
             _stateMachine.TransitionTo(OptimizationState.Restoring);
@@ -286,7 +284,7 @@ public partial class MainViewModel
                 (snapshot.IsActive && !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
             ReloadSnapshots();
         }
-        finally { IsBusy = false; }
+        finally { EndBusy(); }
     });
 
     private void UpdateRestoreState(IReadOnlyCollection<SnapshotRestoreResult> results, bool otherBoostActive = false)

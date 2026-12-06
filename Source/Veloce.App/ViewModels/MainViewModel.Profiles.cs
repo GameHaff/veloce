@@ -9,7 +9,8 @@ namespace Veloce.App.ViewModels;
 
 public partial class MainViewModel
 {
-    public ICommand EditGameProfileCommand => new RelayCommand<GameProfile>(EditGameProfile);
+    private ICommand? _editGameProfileCommand;
+    public ICommand EditGameProfileCommand => _editGameProfileCommand ??= new RelayCommand<GameProfile>(EditGameProfile);
 
     private void EditGameProfile(GameProfile? profile)
     {

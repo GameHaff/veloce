@@ -37,7 +37,8 @@ namespace Veloce.Tests
         private static string RequestPath(PowerBrokerRequest request) =>
             PowerBrokerProtocol.GetRequestPath(DataDirectory, request.RequestId);
 
-        private static string JournalJson(Guid before, Guid target, OptimizerStatus status, string? after = null)
+        private static string JournalJson(Guid before, Guid target, OptimizerStatus status, string? after = null,
+            SnapshotConflictDecision? conflictDecision = null)
         {
             var snapshot = new SnapshotRecord { Id = SnapshotId, GameName = "Fixture", ProcessName = "fixture" };
             snapshot.Items.Add(new SnapshotItem
@@ -49,7 +50,8 @@ namespace Veloce.Tests
                 AfterActualValue = after,
                 Status = status,
                 IsMutated = true,
-                IsRestorable = true
+                IsRestorable = true,
+                LastConflictDecision = conflictDecision
             });
             return JsonSerializer.Serialize(snapshot);
         }
@@ -90,6 +92,15 @@ namespace Veloce.Tests
             string foreign = Path.Combine(Path.GetTempPath(), "other-user", request.RequestId + ".request.json");
             var result = Validate(request, JournalJson(Before, Target, OptimizerStatus.Running), path: foreign);
             Assert.False(result.IsValid);
+            Assert.Null(result.DataDirectory);
+        }
+
+        [Fact]
+        public void StaleRequest_InsideStore_IsRefusedWithRequesterDataDirectory()
+        {
+            var result = Validate(Request(created: Now.AddMinutes(-10)), JournalJson(Before, Target, OptimizerStatus.Running));
+            Assert.False(result.IsValid);
+            Assert.Equal(DataDirectory, result.DataDirectory);
         }
 
         [Fact]
@@ -147,6 +158,51 @@ namespace Veloce.Tests
             var request = Request();
             string other = PowerBrokerProtocol.GetRequestPath(DataDirectory, Guid.NewGuid().ToString("N"));
             var result = Validate(request, JournalJson(Before, Target, OptimizerStatus.Running), path: other);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void ValidRestoreWithApprovedConflictDecision_IsAccepted()
+        {
+            var request = Request(target: Before, expected: Unknown);
+            var decision = new SnapshotConflictDecision(Unknown.ToString(), KeepCurrentValue: false, Now);
+            string json = JournalJson(Before, Target, OptimizerStatus.Success, after: Target.ToString(), conflictDecision: decision);
+
+            var result = Validate(request, json, current: Unknown);
+            Assert.True(result.IsValid, result.Error);
+            Assert.Equal(DataDirectory, result.DataDirectory);
+        }
+
+        [Fact]
+        public void RestoreWithExpiredConflictDecision_IsRefused()
+        {
+            var request = Request(target: Before, expected: Unknown);
+            var decision = new SnapshotConflictDecision(Unknown.ToString(), KeepCurrentValue: false, Now.AddMinutes(-10));
+            string json = JournalJson(Before, Target, OptimizerStatus.Success, after: Target.ToString(), conflictDecision: decision);
+
+            var result = Validate(request, json, current: Unknown);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void RestoreWithMismatchedConflictExpectedValue_IsRefused()
+        {
+            var request = Request(target: Before, expected: Unknown);
+            var decision = new SnapshotConflictDecision(Target.ToString(), KeepCurrentValue: false, Now);
+            string json = JournalJson(Before, Target, OptimizerStatus.Success, after: Target.ToString(), conflictDecision: decision);
+
+            var result = Validate(request, json, current: Unknown);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void RestoreWithKeepCurrentConflictDecision_IsRefused()
+        {
+            var request = Request(target: Before, expected: Unknown);
+            var decision = new SnapshotConflictDecision(Unknown.ToString(), KeepCurrentValue: true, Now);
+            string json = JournalJson(Before, Target, OptimizerStatus.Success, after: Target.ToString(), conflictDecision: decision);
+
+            var result = Validate(request, json, current: Unknown);
             Assert.False(result.IsValid);
         }
     }

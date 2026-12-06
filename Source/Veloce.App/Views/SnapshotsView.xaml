@@ -47,7 +47,7 @@
                                             <TextBlock Text="{Binding Id, StringFormat={}{0:N}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding CreatedAtLocal, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,8" />
 
                                     <TextBlock Text="{Binding ResultDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <ItemsControl ItemsSource="{Binding ChangedItems}">

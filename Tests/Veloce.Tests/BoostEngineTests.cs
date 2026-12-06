@@ -31,17 +31,17 @@ namespace Veloce.Tests
             var engine = new BoostEngine(snapshots);
 
             var summary = await engine.BoostAsync("TestGame", "test", PerformanceProfileType.Safe);
+            Assert.NotEmpty(summary.Results);
+            Assert.NotNull(summary.Snapshot);
 
-            var sb = new System.Text.StringBuilder();
-            foreach (var r in summary.Results) {
-                sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
+            try
+            {
+                _ = await engine.RestoreSnapshotAsync(summary.Snapshot);
             }
-
-            string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "debug.log");
-            System.IO.File.WriteAllText(logPath, sb.ToString());
-
-            bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
-            snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            finally
+            {
+                snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            }
         }
     }
 }

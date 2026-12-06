@@ -44,10 +44,14 @@ public partial class MainViewModel
     public IEnumerable<ScheduledTaskRow> ScheduledTaskRows => _scheduledTasks.Select(task => new ScheduledTaskRow(
         task, Loc[task.StateKey ?? "Session_Unknown"]));
     public string? ScheduledTaskError => _scheduledTaskError;
-    public RelayCommand RefreshScheduledTasksCommand => new(async _ => await RefreshScheduledTasksAsync());
+    private RelayCommand? _refreshScheduledTasksCommand;
+    public RelayCommand RefreshScheduledTasksCommand => _refreshScheduledTasksCommand ??= new RelayCommand(async _ => await RefreshScheduledTasksAsync());
 
-    public RelayCommand ToggleScheduledTaskCommand => new(async _ => await ChangeScheduledTaskAsync(restore: false));
-    public RelayCommand RestoreScheduledTaskCommand => new(async _ => await ChangeScheduledTaskAsync(restore: true));
+    private RelayCommand? _toggleScheduledTaskCommand;
+    public RelayCommand ToggleScheduledTaskCommand => _toggleScheduledTaskCommand ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: false));
+
+    private RelayCommand? _restoreScheduledTaskCommand;
+    public RelayCommand RestoreScheduledTaskCommand => _restoreScheduledTaskCommand ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: true));
 
     private async Task ChangeScheduledTaskAsync(bool restore)
     {

@@ -41,11 +41,16 @@ public sealed class ConfirmButton : Button
 
         var body = new StackPanel { Margin = new Thickness(20) };
         body.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold });
-        body.Children.Add(new TextBlock
+        body.Children.Add(new ScrollViewer
         {
-            Text = Prompt,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 10, 0, 0)
+            MaxHeight = 280,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(0, 10, 0, 0),
+            Content = new TextBlock
+            {
+                Text = Prompt,
+                TextWrapping = TextWrapping.Wrap
+            }
         });
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
@@ -61,6 +66,7 @@ public sealed class ConfirmButton : Button
 
         dialog.Content = body;
         AutomationProperties.SetName(dialog, title);
+        dialog.SourceInitialized += (_, _) => App.ApplyTitleBarTheme(dialog);
         dialog.Loaded += (_, _) => cancel.Focus();
         if (dialog.ShowDialog() == true && Command.CanExecute(CommandParameter))
             base.OnClick();

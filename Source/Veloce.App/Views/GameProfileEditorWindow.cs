@@ -30,6 +30,7 @@ internal sealed class GameProfileEditorWindow : Window
         ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "BgMainBrush");
         SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        SourceInitialized += (_, _) => App.ApplyTitleBarTheme(this);
 
         var body = new StackPanel { Margin = new Thickness(20) };
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body };
