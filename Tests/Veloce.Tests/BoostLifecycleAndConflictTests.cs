@@ -41,7 +41,8 @@ namespace Veloce.Tests
 
             Assert.False(BoostPolicy.IsOptimizerEnabledInConfig("MouseAcceleration", config));
             Assert.False(BoostPolicy.IsOptimizerEnabledInConfig("NetworkDns", config));
-            Assert.True(BoostPolicy.IsOptimizerEnabledInConfig("GameDvr", config));
+            Assert.False(BoostPolicy.IsOptimizerEnabledInConfig("GameDvr", config));
+            Assert.True(BoostPolicy.IsOptimizerEnabledInConfig("GameMode", config));
 
             var profileWithMouse = new GameProfile { Name = "FPS", ProcessName = "fps", DisableMouseAcceleration = true };
             Assert.True(BoostPolicy.IsOptimizerEnabledInConfig("MouseAcceleration", config, profileWithMouse));

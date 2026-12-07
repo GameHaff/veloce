@@ -142,11 +142,12 @@ namespace Veloce.Tests
         [Fact]
         public async Task WindowedGameFlipOptimizer_PreservesExistingDirectXTokens_AndGatesOnWin11_22H2()
         {
+            using var isolation = new TestDataIsolation("flip-opt");
             var registry = new FakeStringRegistryBackend();
             registry.Store[(WindowedGameFlipOptimizer.RegistryPath, WindowedGameFlipOptimizer.ValueName)] = "VRROptimizeEnable=1;";
 
             var opt = new WindowedGameFlipOptimizer(registry);
-            var snapshot = new SnapshotRecord { Id = Guid.NewGuid().ToString("N") };
+            var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
 
             using (WindowsVersionInfo.OverrideForTesting(19045))
             {
@@ -176,9 +177,10 @@ namespace Veloce.Tests
         [Fact]
         public async Task MouseAccelerationOptimizer_SavesAndRestoresThreeIntTuple_AndFlagsExternalConflict()
         {
+            using var isolation = new TestDataIsolation("mouse-opt");
             var mouse = new FakeMouseProvider { Current = new[] { 6, 10, 1 } };
             var opt = new MouseAccelerationOptimizer(mouse, isCustomProvider: true);
-            var snapshot = new SnapshotRecord { Id = Guid.NewGuid().ToString("N") };
+            var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
 
             var applyRes = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
             Assert.Equal(OptimizerStatus.Success, applyRes.Status);
@@ -200,9 +202,10 @@ namespace Veloce.Tests
         [Fact]
         public async Task ProcessEcoQosOptimizer_VerifiesTripleIdentity_AndRefusesReusedPidOnRestore()
         {
+            using var isolation = new TestDataIsolation("ecoqos-opt");
             var backend = new FakeEcoQosBackend();
             var opt = new ProcessEcoQosOptimizer(backend);
-            var snapshot = new SnapshotRecord { Id = Guid.NewGuid().ToString("N") };
+            var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
             var startUtc = new DateTime(2026, 12, 7, 1, 0, 0, DateTimeKind.Utc);
             const string exePath = @"C:\Games\Shooter.exe";
 
@@ -267,7 +270,7 @@ namespace Veloce.Tests
             using var isolation = new TestDataIsolation("nvidia-opt");
             var backend = new FakeNvidiaBackend();
             var opt = new NvidiaTelemetryOptimizer(backend);
-            var snapshot = new SnapshotRecord { Id = Guid.NewGuid().ToString("N") };
+            var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
 
             Assert.True(opt.IsSupported());
             var applyRes = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
@@ -291,7 +294,7 @@ namespace Veloce.Tests
 
             var provider = new FakeNetworkDnsProvider();
             var opt = new NetworkDnsOptimizer(provider);
-            var snapshot = new SnapshotRecord { Id = Guid.NewGuid().ToString("N") };
+            var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
 
             var applyRes = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
             Assert.Equal(OptimizerStatus.Success, applyRes.Status);

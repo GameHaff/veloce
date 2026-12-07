@@ -41,11 +41,11 @@ namespace Veloce.Tests
             Assert.NotNull(scanResults);
             Assert.Equal(6, scanResults.Count); // Temp, WindowsTemp, ShaderCache, RecycleBin, DeliveryOptimizationCache, CrashDumps
 
-            var doCache = Assert.Single(scanResults, r => r.CategoryName == "DeliveryOptimizationCache");
+            var doCache = Assert.Single(scanResults, r => r.CategoryName == "Delivery Optimization Cache");
             Assert.False(doCache.IsSelected);
             Assert.True(doCache.RequiresExplicitSelection);
 
-            var crashDumps = Assert.Single(scanResults, r => r.CategoryName == "CrashDumps");
+            var crashDumps = Assert.Single(scanResults, r => r.CategoryName == "Application Crash Dumps");
             Assert.False(crashDumps.IsSelected);
             Assert.True(crashDumps.RequiresExplicitSelection);
 

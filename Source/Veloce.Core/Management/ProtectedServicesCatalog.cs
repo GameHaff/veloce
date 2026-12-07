@@ -20,7 +20,8 @@ namespace Veloce.Core.Management
             "BrokerInfrastructure", "SystemEventsBroker", "LSM", "SamSs",
             "UserManager", "CoreMessagingRegistrar", "StateRepository",
             "Appinfo", "Power", "Schedule", "Winmgmt", "ProfSvc",
-            "UsoSvc", "WaaSMedicSvc", "NlaSvc", "netprofm", "nsi", "WinHttpAutoProxySvc"
+            "UsoSvc", "WaaSMedicSvc", "NlaSvc", "netprofm", "nsi", "WinHttpAutoProxySvc",
+            "vgc", "vgk", "FACEIT", "FACEITService", "EAAntiCheatService"
         };
 
         public static bool IsProtected(string? serviceName) =>

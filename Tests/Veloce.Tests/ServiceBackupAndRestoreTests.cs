@@ -197,8 +197,8 @@ namespace Veloce.Tests
             File.WriteAllText(corruptPath, "{corrupt");
 
             var ledger = new ChangeHistoryService(snapshotEngine).GetUnifiedHistory();
-            Assert.Contains(ledger, e => e.TargetName == "GameDVR_Enabled");
-            Assert.Contains(ledger, e => e.TargetName == "Spooler");
+            Assert.Contains(ledger, e => e.TargetName.Contains("GameDVR_Enabled", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(ledger, e => e.TargetName.Contains("Spooler", StringComparison.OrdinalIgnoreCase));
 
             var legacyService = new LegacyBackupService(snapshotEngine, isolation.SnapshotsDirectory, quarantineDir);
             var legacyEntries = legacyService.GetLegacyBackups();

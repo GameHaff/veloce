@@ -176,7 +176,7 @@ namespace Veloce.Optimization
 
                 try
                 {
-                    bool enabled = selectedOptimizerIds != null || approvedPowerPlan != null || processOnly
+                    bool enabled = selectedOptimizerIds != null || approvedPowerPlan != null
                         ? true
                         : BoostPolicy.IsOptimizerEnabledInConfig(optimizer.Id, config, requestedProfile);
 

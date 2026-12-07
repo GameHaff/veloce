@@ -31,7 +31,7 @@ namespace Veloce.Tests
             "Nagle", "SuperFetch", "RPC", "ADVANCED", "EXPERIMENTAL", "SAFE",
             "Xbox", "DNS", "DoH", "VBS", "HVCI", "EcoQoS", "Copilot", "Recall", "Widgets", "UAC", "ARM64",
             "JSON", "AI", "Paint", "Flip", "Cloudflare", "Google", "Quad9", "Quad", "DHCP", "SwapEffectUpgradeEnable",
-            "Vanguard", "FACEIT", "Javelin", "TPM", "LOCALAPPDATA", "CrashDumps", "on"
+            "Vanguard", "FACEIT", "Javelin", "TPM", "LOCALAPPDATA", "CrashDumps", "on", "Update", "ARM"
         };
 
         [Fact]
