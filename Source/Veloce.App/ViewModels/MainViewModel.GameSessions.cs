@@ -103,21 +103,16 @@ public partial class MainViewModel
         }
     }
 
-    internal async Task OnGameStartedAsync(GameProfile profile, Process process, GameSessionRecord session)
+    internal Task OnGameStartedAsync(GameProfile profile, Process process, GameSessionRecord session)
     {
-        if (_snapshotEngine == null || App.IsSafeMode) return;
+        if (_snapshotEngine == null || App.IsSafeMode) return Task.CompletedTask;
         var active = new ActiveGameSession(session);
-        if (!_gameSessions.TryAdd(session.Id, active)) return;
+        if (!_gameSessions.TryAdd(session.Id, active)) return Task.CompletedTask;
         AddLog(string.Format(Loc["Session_Detected"], profile.Name));
 
-        // Only execute automatic session boost when BOTH global EnableAutoBoost AND profile.AutoBoost are explicitly enabled.
-        if (Config.EnableAutoBoost && profile.AutoBoost && _boostEngine != null)
-        {
-            using var target = OpenDetectedProcess(process);
-            active.Snapshot = await RunSessionBoostInternalAsync(profile, target, session).ConfigureAwait(false);
-        }
-
+        // Existing profile selections are retained, but passive game detection alone is never consent to mutate Windows.
         RefreshDashboardState();
+        return Task.CompletedTask;
     }
 
     private static Process? OpenDetectedProcess(Process detected)

@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
@@ -142,6 +144,47 @@ namespace Veloce.Tests
             // Asking only for Session optimizer in ApplyPersistentTweaksAsync must skip/filter to Persistent only
             var summary = await engine.ApplyPersistentTweaksAsync(new[] { "PowerPlan", "NetworkDns" });
             Assert.DoesNotContain(summary.Results, r => r.OptimizerName == engine.Optimizers.First(o => o.Id == "PowerPlan").Name);
+        }
+
+        [Fact]
+        public async Task PassiveGameStart_WithAutoBoostEnabled_DoesNotMutateSystemBeforeConsent()
+        {
+            using var isolation = new TestDataIsolation("passive-game-start-consent");
+            bool previousAutoBoost = ConfigurationManager.Current.EnableAutoBoost;
+            try
+            {
+                ConfigurationManager.Current.EnableAutoBoost = true;
+                var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
+                var fakePowerPlan = new SessionFakeOptimizer { Id = "PowerPlan" };
+                var profile = new GameProfile
+                {
+                    Name = "Consent Guard Game",
+                    ProcessName = "consent-guard",
+                    AutoBoost = true,
+                    PowerPlanGuid = "high"
+                };
+
+                await WpfTestHost.RunAsync(() =>
+                {
+                    var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { fakePowerPlan }));
+                    vm.OnGameStartedAsync(
+                        profile,
+                        Process.GetCurrentProcess(),
+                        new GameSessionRecord { ProfileId = profile.Id }).GetAwaiter().GetResult();
+                });
+
+                Assert.Equal("A", fakePowerPlan.CurrentValue);
+                Assert.Empty(snapshots.GetAllSnapshots());
+            }
+            finally
+            {
+                ConfigurationManager.Current.EnableAutoBoost = previousAutoBoost;
+            }
+        }
+
+        private sealed class SessionFakeOptimizer : FakeResourceOptimizer, IOptimizer
+        {
+            OptimizationScope IOptimizer.Scope => OptimizationScope.Session;
         }
     }
 }
