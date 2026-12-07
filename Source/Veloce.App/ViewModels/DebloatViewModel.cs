@@ -1,12 +1,15 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using Veloce.Core.Localization;
 using Veloce.Management;
 using Veloce.Core.Logging;
+using Veloce.Core.Models;
 
 namespace Veloce.App.ViewModels
 {
@@ -16,6 +19,7 @@ namespace Veloce.App.ViewModels
         public LocalizationManager Loc => LocalizationManager.Instance;
 
         public ObservableCollection<AppxPackageItem> DebloatPackages { get; } = new ObservableCollection<AppxPackageItem>();
+        public ObservableCollection<DebloatHistoryRecord> DebloatHistory { get; } = new ObservableCollection<DebloatHistoryRecord>();
         public ICollectionView DebloatItemsView { get; }
 
         private string _debloatLastUpdated = "-";
@@ -47,6 +51,9 @@ namespace Veloce.App.ViewModels
         }
 
         private string _currentDebloatFilter = "All";
+        public bool IsShowingDebloatHistory => string.Equals(_currentDebloatFilter, "History", StringComparison.OrdinalIgnoreCase);
+        public bool IsShowingDebloatPackages => !IsShowingDebloatHistory;
+        public bool IsDebloatHistoryEmpty => DebloatHistory.Count == 0;
 
         public ICommand RefreshDebloatCommand { get; }
         public ICommand SetDebloatFilterCommand { get; }
@@ -65,10 +72,16 @@ namespace Veloce.App.ViewModels
                 if (param is string filter)
                 {
                     _currentDebloatFilter = filter;
+                    if (IsShowingDebloatHistory)
+                        RefreshHistory();
                     DebloatItemsView.Refresh();
                     UpdateDebloatSearchResultText();
+                    OnPropertyChanged(nameof(IsShowingDebloatHistory));
+                    OnPropertyChanged(nameof(IsShowingDebloatPackages));
+                    OnPropertyChanged(nameof(IsDebloatHistoryEmpty));
                 }
             });
+            RefreshHistory();
         }
 
         private bool FilterDebloatItem(object obj)
@@ -83,6 +96,7 @@ namespace Veloce.App.ViewModels
                 "Protected" => item.IsProtected || item.RecommendationCode == "Protected",
                 "Optional" => item.RecommendationCode == "Optional",
                 "Needs Review" => item.RecommendationCode == "NeedsReview" || item.RecommendationCode == "Unknown",
+                "History" => false,
                 _ => true
             };
 
@@ -98,9 +112,33 @@ namespace Veloce.App.ViewModels
 
         private void UpdateDebloatSearchResultText()
         {
+            if (IsShowingDebloatHistory)
+            {
+                DebloatSearchResultText = $"{DebloatHistory.Count}개 항목";
+                return;
+            }
+
             int count = 0;
             foreach (var item in DebloatItemsView) count++;
             DebloatSearchResultText = $"{count}개 항목";
+        }
+
+        public void RefreshHistory()
+        {
+            var records = _debloatManager.GetRemovalHistory();
+            void Apply()
+            {
+                DebloatHistory.Clear();
+                foreach (var r in records)
+                    DebloatHistory.Add(r);
+                OnPropertyChanged(nameof(IsDebloatHistoryEmpty));
+                UpdateDebloatSearchResultText();
+            }
+
+            if (Application.Current?.Dispatcher != null && !Application.Current.Dispatcher.CheckAccess())
+                Application.Current.Dispatcher.Invoke(Apply);
+            else
+                Apply();
         }
 
         public async Task RefreshDebloatAsync()
@@ -121,6 +159,7 @@ namespace Veloce.App.ViewModels
                         Logger.Error($"Debloat scan failed: {result.ErrorMessage}", "DebloatVM");
                     }
                     DebloatItemsView.Refresh();
+                    RefreshHistory();
                     UpdateDebloatSearchResultText();
                     DebloatLastUpdated = DateTime.Now.ToString("HH:mm");
                 });
@@ -131,20 +170,29 @@ namespace Veloce.App.ViewModels
             }
         }
 
-        public async Task RemoveDebloatPackageAsync(AppxPackageItem package)
+        public Task RemoveDebloatPackageAsync(AppxPackageItem package) =>
+            RemoveDebloatPackageCoreAsync(package, allowUnclassifiedConfirmed: false);
+
+        public Task RemoveUnclassifiedPackageAsync(AppxPackageItem package) =>
+            RemoveDebloatPackageCoreAsync(package, allowUnclassifiedConfirmed: true);
+
+        private async Task RemoveDebloatPackageCoreAsync(AppxPackageItem package, bool allowUnclassifiedConfirmed)
         {
-            if (package == null || !package.IsRemovable) return;
-            
+            if (package == null) return;
+            if (!package.IsRemovable && !(allowUnclassifiedConfirmed && package.CanRemoveWithConsent))
+                return;
+
             SetBusyAction(true, $"제거 중: {package.Name}...");
             try
             {
-                var state = await _debloatManager.RemovePackageAsync(package);
+                var state = await _debloatManager.RemovePackageAsync(package, allowUnclassifiedConfirmed);
                 App.Current.Dispatcher.Invoke(() =>
                 {
                     if (state == DebloatRemovalState.RemoveVerified)
                     {
                         DebloatPackages.Remove(package);
                     }
+                    RefreshHistory();
                     DebloatItemsView.Refresh();
                     UpdateDebloatSearchResultText();
                 });
@@ -153,6 +201,28 @@ namespace Veloce.App.ViewModels
             {
                 SetBusyAction(false, string.Empty);
             }
+        }
+
+        public async Task<(bool Success, string Message)> ReRegisterPackageAsync(DebloatHistoryRecord record)
+        {
+            if (record == null) return (false, string.Empty);
+            SetBusyAction(true, Loc["Debloat_Btn_ReRegister"]);
+            try
+            {
+                var res = await _debloatManager.ReRegisterPackageAsync(record);
+                RefreshHistory();
+                return res;
+            }
+            finally
+            {
+                SetBusyAction(false, string.Empty);
+            }
+        }
+
+        public bool OpenStoreRecoveryPage(DebloatHistoryRecord record)
+        {
+            if (record == null) return false;
+            return DebloatManager.OpenStoreRecoveryPage(record.PackageFamilyName);
         }
     }
 }

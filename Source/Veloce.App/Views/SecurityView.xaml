@@ -46,7 +46,12 @@
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
-                                        <TextBlock Text="{Binding Vendor}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Vendor}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10">
+                                                <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Security_SourceLabel], Mode=OneWay}" /><Run Text="{Binding DetectionSource, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
                                     </StackPanel>
                                     <TextBlock Text="{Binding RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
@@ -62,7 +67,10 @@
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center" />
 
                                 <!-- Official Uninstaller Button -->
-                                <controls:ConfirmButton Prompt="{Binding Path=DataContext.Loc[Ui_ConfirmUninstaller], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Path=DataContext.Loc[Security_UninstallBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue='제거'}"
+                                <controls:ConfirmButton Prompt="{Binding Path=DataContext.Loc[Ui_ConfirmUninstaller], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        OfferRestorePoint="True"
+                                        RestorePointDescription="Veloce Pre-Security-Uninstall"
+                                        Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Path=DataContext.Loc[Security_UninstallBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue='제거'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchUninstallerCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" VerticalAlignment="Center" />
                             </Grid>

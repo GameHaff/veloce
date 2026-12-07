@@ -14,6 +14,8 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_HPET"];
         public string Description => LocalizationManager.Instance["Opt_HPET_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Experimental;
+        public string CategoryKey => "Audit";
+        public string TechnicalTarget => @"WMI Win32_PnPEntity PNP0103 (Read-Only)";
 
         public bool IsSupported() => true;
 

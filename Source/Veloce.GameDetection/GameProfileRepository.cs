@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.Storage;
 
 namespace Veloce.GameDetection
 {
@@ -12,8 +13,6 @@ namespace Veloce.GameDetection
 
     public class GameProfileRepository
     {
-        private static readonly string DefaultStorageDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce");
         private readonly string _storageDirectory;
         private readonly string _storagePath;
         private readonly string _legacyStoragePath;
@@ -21,7 +20,7 @@ namespace Veloce.GameDetection
         private readonly List<GameProfile> _profiles = new();
         private readonly object _lock = new();
 
-        public GameProfileRepository() : this(DefaultStorageDir) { }
+        public GameProfileRepository() : this(VeloceDataPaths.GetBaseDirectory()) { }
 
         internal GameProfileRepository(string directory)
         {

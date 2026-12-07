@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using Veloce.Core.Models;
+using Veloce.Core.Storage;
 
 namespace Veloce.Core.Logging
 {
@@ -24,9 +25,7 @@ namespace Veloce.Core.Logging
 
     public static class Logger
     {
-        private static readonly string LogDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "Logs");
+        private static string LogDirectory => VeloceDataPaths.LogsDirectory;
 
         private static readonly object FileLock = new();
         private static readonly object EntriesLock = new();

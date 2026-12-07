@@ -45,6 +45,8 @@
     <Color x:Key="BadgeRemovalText">#D97706</Color>
     <Color x:Key="BadgeUnknownBg">#F3F4F6</Color>
     <Color x:Key="BadgeUnknownText">#4B5563</Color>
+    <Color x:Key="BadgeElevatedBg">#FEF3C7</Color>
+    <Color x:Key="BadgeElevatedText">#92400E</Color>
 
     <!-- Brushes -->
     <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}" />
@@ -86,6 +88,8 @@
     <SolidColorBrush x:Key="BadgeRemovalTextBrush" Color="{StaticResource BadgeRemovalText}" />
     <SolidColorBrush x:Key="BadgeUnknownBgBrush" Color="{StaticResource BadgeUnknownBg}" />
     <SolidColorBrush x:Key="BadgeUnknownTextBrush" Color="{StaticResource BadgeUnknownText}" />
+    <SolidColorBrush x:Key="BadgeElevatedBgBrush" Color="{StaticResource BadgeElevatedBg}" />
+    <SolidColorBrush x:Key="BadgeElevatedTextBrush" Color="{StaticResource BadgeElevatedText}" />
 
     <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
 

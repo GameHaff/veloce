@@ -28,7 +28,10 @@ namespace Veloce.Tests
             "Terminal", "Core", "Parking", "High", "Performance", "Balanced", "Power", "Saver", "Ultimate",
             "RealTime", "Normal", "AboveNormal", "Low", "Medium", "English", "Korean", "Dark", "Light", "System",
             "Mode", "Active", "Running", "Stopped", "Starting", "Stopping", "Paused", "Disabled", "Enabled", "Automatic", "Manual",
-            "Nagle", "SuperFetch", "RPC", "ADVANCED", "EXPERIMENTAL", "SAFE"
+            "Nagle", "SuperFetch", "RPC", "ADVANCED", "EXPERIMENTAL", "SAFE",
+            "Xbox", "DNS", "DoH", "VBS", "HVCI", "EcoQoS", "Copilot", "Recall", "Widgets", "UAC", "ARM64",
+            "JSON", "AI", "Paint", "Flip", "Cloudflare", "Google", "Quad9", "Quad", "DHCP", "SwapEffectUpgradeEnable",
+            "Vanguard", "FACEIT", "Javelin", "TPM", "LOCALAPPDATA", "CrashDumps", "on"
         };
 
         [Fact]
@@ -228,6 +231,42 @@ namespace Veloce.Tests
             Assert.False(string.IsNullOrWhiteSpace(coreParking.Description));
             Assert.Contains("Timer Resolution", timerRes.Name);
             Assert.Contains("Hardware-Accelerated", hags.Name);
+
+            var newModules = new (string Id, Func<string> Name, Func<string> Desc)[]
+            {
+                ("GameDvr", () => new GameDvrOptimizer().Name, () => new GameDvrOptimizer().Description),
+                ("WindowedGameFlip", () => new WindowedGameFlipOptimizer().Name, () => new WindowedGameFlipOptimizer().Description),
+                ("MouseAcceleration", () => new MouseAccelerationOptimizer().Name, () => new MouseAccelerationOptimizer().Description),
+                ("ProcessEcoQos", () => new ProcessEcoQosOptimizer().Name, () => new ProcessEcoQosOptimizer().Description),
+                ("WindowsCopilot", () => new WindowsCopilotOptimizer().Name, () => new WindowsCopilotOptimizer().Description),
+                ("WindowsRecall", () => new WindowsRecallOptimizer().Name, () => new WindowsRecallOptimizer().Description),
+                ("WindowsWidgets", () => new WindowsWidgetsOptimizer().Name, () => new WindowsWidgetsOptimizer().Description),
+                ("BuiltInAppAi", () => new BuiltInAppAiOptimizer().Name, () => new BuiltInAppAiOptimizer().Description),
+                ("WindowsUpdateDriverPolicy", () => new WindowsUpdateDriverPolicyOptimizer().Name, () => new WindowsUpdateDriverPolicyOptimizer().Description),
+                ("WindowsUpdateNoAutoReboot", () => new WindowsUpdateNoAutoRebootOptimizer().Name, () => new WindowsUpdateNoAutoRebootOptimizer().Description),
+                ("OsTelemetryPolicy", () => new OsTelemetryPolicyOptimizer().Name, () => new OsTelemetryPolicyOptimizer().Description),
+                ("NvidiaTelemetry", () => new NvidiaTelemetryOptimizer().Name, () => new NvidiaTelemetryOptimizer().Description),
+                ("NetworkDns", () => new NetworkDnsOptimizer().Name, () => new NetworkDnsOptimizer().Description),
+                ("VbsHvci", () => new VbsHvciQueryAudit().Name, () => new VbsHvciQueryAudit().Description)
+            };
+
+            foreach (var mod in newModules)
+            {
+                loc.CurrentLanguage = "ko-KR";
+                string koName = mod.Name();
+                string koDesc = mod.Desc();
+                Assert.False(string.IsNullOrWhiteSpace(koName), $"{mod.Id} ko-KR Name empty");
+                Assert.False(string.IsNullOrWhiteSpace(koDesc), $"{mod.Id} ko-KR Desc empty");
+                Assert.DoesNotContain("Opt_", koName);
+
+                loc.CurrentLanguage = "en-US";
+                string enName = mod.Name();
+                string enDesc = mod.Desc();
+                Assert.False(string.IsNullOrWhiteSpace(enName), $"{mod.Id} en-US Name empty");
+                Assert.False(string.IsNullOrWhiteSpace(enDesc), $"{mod.Id} en-US Desc empty");
+                Assert.DoesNotContain("Opt_", enName);
+                Assert.NotEqual(koName, enName);
+            }
 
             loc.CurrentLanguage = "ko-KR";
         }

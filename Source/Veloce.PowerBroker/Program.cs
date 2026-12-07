@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Principal;
@@ -6,17 +7,13 @@ using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Veloce.Core.PowerBroker;
 using Veloce.Native;
-using Veloce.Optimization.Optimizers;
 
 namespace Veloce.PowerBroker
 {
     /// <summary>
-    /// The elevated half of the power plan flow. It performs exactly one validated
-    /// operation: activate the power scheme named by a request that the validator
-    /// corroborated against the requester's own recovery record. It never writes to
-    /// the recovery store itself, and it resolves every path from the requester's
-    /// SID, so approving the prompt with a different administrator account still
-    /// reads and reports in the requesting user's profile.
+    /// The elevated half of Veloce. Executes either legacy v1 active power-scheme switches
+    /// or v2 whitelisted action batches corroborated against the requester's own snapshot
+    /// and backup records resolved from ProfileList\&lt;RequesterSid&gt;.
     /// </summary>
     internal static class Program
     {
@@ -39,13 +36,14 @@ namespace Veloce.PowerBroker
             catch { return ExitBadRequest; }
             if (request == null) return ExitBadRequest;
 
-            var schemes = PowerPlanOptimizer.EnumerateAllSchemes().Select(scheme => scheme.Guid).ToList();
-            Guid active = PowerPlanOptimizer.GetActiveSchemeGuid();
-            var validation = PowerBrokerRequestValidator.Validate(
+            var schemes = ElevatedActionExecutor.EnumeratePowerSchemeGuids();
+            Guid active = ElevatedActionExecutor.GetActivePowerSchemeGuid();
+            var validation = PowerBrokerRequestValidator.ValidateBatch(
                 request,
                 requestPath!,
                 ProfilePathForSid,
                 snapshotId => ReadSnapshot(request, snapshotId),
+                relativePath => ReadRelativeDataFile(request, relativePath),
                 schemes,
                 active,
                 DateTime.UtcNow);
@@ -64,23 +62,54 @@ namespace Veloce.PowerBroker
             {
                 if (validation.DataDirectory != null)
                     TryWriteResult(validation.DataDirectory, request, PowerBrokerOutcome.Refused, active,
-                        validation.Error ?? "The request was refused.");
+                        validation.Error ?? "The request was refused.", new List<PowerBrokerActionResult>());
                 return ExitRefused;
             }
 
-            // Consume single-use request before mutating system power state.
+            // Consume single-use request before mutating any system state.
             TryDelete(requestPath!);
 
-            var target = request.TargetSchemeGuid;
-            uint setResult = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref target);
-            Guid observed = PowerPlanOptimizer.GetActiveSchemeGuid();
-            bool applied = setResult == 0 && observed == target;
-            if (!TryWriteResult(validation.DataDirectory, request,
-                    applied ? PowerBrokerOutcome.Applied : PowerBrokerOutcome.Failed,
-                    observed,
-                    applied ? "Applied." : $"PowerSetActiveScheme returned {setResult}; the active scheme is {observed}."))
+            if (request.Version == PowerBrokerProtocol.CurrentVersion)
+            {
+                var target = request.TargetSchemeGuid;
+                uint setResult = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref target);
+                Guid observed = ElevatedActionExecutor.GetActivePowerSchemeGuid();
+                bool applied = setResult == 0 && observed == target;
+                if (!TryWriteResult(validation.DataDirectory, request,
+                        applied ? PowerBrokerOutcome.Applied : PowerBrokerOutcome.Failed,
+                        observed,
+                        applied ? "Applied." : $"PowerSetActiveScheme returned {setResult}; the active scheme is {observed}.",
+                        new List<PowerBrokerActionResult>()))
+                    return ExitRefused;
+                return applied ? ExitApplied : ExitFailed;
+            }
+
+            var actionResults = new List<PowerBrokerActionResult>(request.Actions.Count);
+            for (int i = 0; i < request.Actions.Count; i++)
+            {
+                var result = ElevatedActionExecutor.ExecuteAction(
+                    i,
+                    request.Actions[i],
+                    relativePath => ReadRelativeDataFile(request, relativePath));
+                actionResults.Add(result);
+            }
+
+            bool allApplied = actionResults.All(r => r.Outcome == PowerBrokerOutcome.Applied);
+            Guid observedScheme = ElevatedActionExecutor.GetActivePowerSchemeGuid();
+            string summaryMessage = allApplied
+                ? $"Applied {actionResults.Count} whitelisted action(s)."
+                : $"{actionResults.Count(r => r.Outcome == PowerBrokerOutcome.Applied)}/{actionResults.Count} action(s) applied.";
+
+            if (!TryWriteResult(
+                    validation.DataDirectory,
+                    request,
+                    allApplied ? PowerBrokerOutcome.Applied : PowerBrokerOutcome.Failed,
+                    observedScheme,
+                    summaryMessage,
+                    actionResults))
                 return ExitRefused;
-            return applied ? ExitApplied : ExitFailed;
+
+            return allApplied ? ExitApplied : ExitFailed;
         }
 
         private static bool IsReadableBrokerFile(string? path, int maxBytes, bool requireRequestFileName)
@@ -103,15 +132,24 @@ namespace Veloce.PowerBroker
 
         private static string? ReadSnapshot(PowerBrokerRequest request, string snapshotId)
         {
-            // The snapshot path is derived from the requester's profile, never from
-            // this process's own data directory: the broker may run under a different
-            // administrator account than the user who asked for the change.
+            return ReadRelativeDataFile(request, Path.Combine("Snapshots", snapshotId + ".json"));
+        }
+
+        private static string? ReadRelativeDataFile(PowerBrokerRequest request, string relativePath)
+        {
+            // Every path is resolved from the requester's ProfileList\<SID>, never from
+            // the broker's own environment or arbitrary inputs.
             string? profile = ProfilePathForSid(request.RequesterSid);
             if (profile == null) return null;
-            string path = Path.Combine(profile, "AppData", "Local", "Veloce", "Snapshots", snapshotId + ".json");
-            if (!IsReadableBrokerFile(path, PowerBrokerProtocol.MaxSnapshotFileBytes, requireRequestFileName: false))
+            string dataRoot = Path.GetFullPath(Path.Combine(profile, "AppData", "Local", "Veloce"));
+            string normalizedRel = relativePath.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+            string fullPath = Path.GetFullPath(Path.Combine(dataRoot, normalizedRel));
+            string rootWithSep = Path.TrimEndingDirectorySeparator(dataRoot) + Path.DirectorySeparatorChar;
+            if (!fullPath.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
                 return null;
-            return File.ReadAllText(path);
+            if (!IsReadableBrokerFile(fullPath, PowerBrokerProtocol.MaxSnapshotFileBytes, requireRequestFileName: false))
+                return null;
+            return File.ReadAllText(fullPath);
         }
 
         private static string? ProfilePathForSid(string sid)
@@ -123,20 +161,27 @@ namespace Veloce.PowerBroker
             return null;
         }
 
-        private static bool TryWriteResult(string dataDirectory, PowerBrokerRequest request,
-            PowerBrokerOutcome outcome, Guid observed, string message)
+        private static bool TryWriteResult(
+            string dataDirectory,
+            PowerBrokerRequest request,
+            PowerBrokerOutcome outcome,
+            Guid observed,
+            string message,
+            List<PowerBrokerActionResult> actionResults)
         {
             try
             {
                 using var identity = WindowsIdentity.GetCurrent();
                 var result = new PowerBrokerResult
                 {
+                    Version = request.Version,
                     RequestId = request.RequestId,
                     Outcome = outcome,
                     ObservedActiveSchemeGuid = observed,
                     BrokerSid = identity.User?.Value ?? string.Empty,
                     Message = message,
-                    CompletedUtc = DateTime.UtcNow
+                    CompletedUtc = DateTime.UtcNow,
+                    ActionResults = actionResults
                 };
                 PowerBrokerProtocol.WriteFileAtomic(
                     PowerBrokerProtocol.GetResultPath(dataDirectory, request.RequestId),

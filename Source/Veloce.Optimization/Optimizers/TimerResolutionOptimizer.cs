@@ -17,6 +17,12 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_TimerResolution"];
         public string Description => LocalizationManager.Instance["Opt_TimerResolution_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Experimental;
+        public OptimizationScope Scope => OptimizationScope.Session;
+        public string CategoryKey => "Gaming";
+        public bool RequiresElevation => false;
+        public bool RequiresReboot => false;
+        public string TechnicalTarget => "ntdll!NtSetTimerResolution (5000 = 0.50ms during game session)";
+        public string TargetValueDisplay => "0.50ms";
 
         public bool IsSupported() => true;
 
@@ -32,6 +38,13 @@ namespace Veloce.Optimization.Optimizers
             }
             catch { }
             return Task.FromResult("Default (15.6ms)");
+        }
+
+        public async Task<OptimizerLiveState> QueryLiveStateAsync()
+        {
+            string cur = await QueryCurrentValueAsync().ConfigureAwait(false);
+            bool active = Volatile.Read(ref _activeRequestCount) > 0;
+            return new OptimizerLiveState(active ? OptimizerLiveStatus.Optimized : OptimizerLiveStatus.Default, cur, cur);
         }
 
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)

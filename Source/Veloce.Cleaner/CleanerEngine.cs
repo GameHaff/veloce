@@ -18,6 +18,8 @@ namespace Veloce.Cleaner
             _modules.Add(new TempCleaner());
             _modules.Add(new WindowsTempCleaner());
             _modules.Add(new ShaderCacheCleaner());
+            _modules.Add(new DeliveryOptimizationCacheCleaner());
+            _modules.Add(new CrashDumpCleaner());
             _modules.Add(new RecycleBinCleaner());
         }
 
@@ -43,7 +45,11 @@ namespace Veloce.Cleaner
 
         public async Task<CleanerCleanSummary> CleanAllAsync()
         {
-            return await CleanSelectedAsync(_modules.Where(module => module is not RecycleBinCleaner).Select(module => module.Name));
+            return await CleanSelectedAsync(_modules
+                .Where(module => module is not RecycleBinCleaner &&
+                                 module is not DeliveryOptimizationCacheCleaner &&
+                                 module is not CrashDumpCleaner)
+                .Select(module => module.Name));
         }
 
         public async Task<CleanerCleanSummary> CleanSelectedAsync(IEnumerable<string> selectedCategoryNames)
@@ -113,6 +119,22 @@ namespace Veloce.Cleaner
                     item.ImpactDescription = isKr ? "정리 시 게임 첫 로딩이 일시적으로 길어질 수 있으나, 그래픽 깨짐 오류를 해결할 때 유용합니다." : "First game load may recompile shaders; useful for resolving graphic stutter and artifacts.";
                     item.Recommendation = isKr ? "선택 사항 (그래픽 오류 시 권장)" : "Optional (Recommended on graphical glitches)";
                     item.RiskLevel = isKr ? "낮음" : "Low";
+                    break;
+
+                case "delivery optimization cache":
+                    item.DisplayName = loc["Cleaner_Item_DeliveryOpt"];
+                    item.RoleDescription = isKr ? "Windows Update 전송 최적화(DO)에서 다운로드한 과거 업데이트 캐시 조각입니다." : "Previous Windows Update delivery optimization download cache files.";
+                    item.ImpactDescription = isKr ? "업데이트 서비스는 유지한 채 오래된 캐시 파일만 안전하게 정리합니다." : "Safely cleans stale delivery cache files without altering the Windows Update service.";
+                    item.Recommendation = isKr ? "선택 사항 (직접 선택 시 정리)" : "Optional (Select explicitly to clean)";
+                    item.RiskLevel = isKr ? "낮음" : "Low";
+                    break;
+
+                case "application crash dumps":
+                    item.DisplayName = loc["Cleaner_Item_CrashDumps"];
+                    item.RoleDescription = isKr ? "앱 비정상 종료 시 %LOCALAPPDATA%\\CrashDumps에 생성된 사용자 덤프 파일입니다." : "User-mode crash dump (.dmp) files saved under %LOCALAPPDATA%\\CrashDumps.";
+                    item.ImpactDescription = isKr ? "과거 크래시 분석용 덤프 파일만 삭제되며 설치된 앱이나 개인 파일에는 영향이 없습니다." : "Removes diagnostic crash dumps only without affecting installed apps or personal documents.";
+                    item.Recommendation = isKr ? "선택 사항 (직접 선택 시 정리)" : "Optional (Select explicitly to clean)";
+                    item.RiskLevel = isKr ? "안전" : "Safe";
                     break;
 
                 case "recycle bin":

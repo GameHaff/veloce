@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using System.ComponentModel;
 
@@ -88,11 +89,37 @@ public sealed record FrameEvidence(int PairedFrames, int LongFrames, double Typi
 
 public static class PresentMonCapture
 {
+    private static Func<bool>? _architectureSupportedOverride;
+
+    public static bool IsCurrentArchitectureSupported()
+    {
+        if (_architectureSupportedOverride != null)
+            return _architectureSupportedOverride();
+
+        return RuntimeInformation.ProcessArchitecture != Architecture.Arm64 &&
+               RuntimeInformation.OSArchitecture != Architecture.Arm64;
+    }
+
+    internal static IDisposable OverrideArchitectureSupportForTesting(bool isSupported)
+    {
+        var previous = _architectureSupportedOverride;
+        _architectureSupportedOverride = () => isSupported;
+        return new ArchitectureRestoreScope(previous);
+    }
+
+    private sealed class ArchitectureRestoreScope(Func<bool>? previous) : IDisposable
+    {
+        public void Dispose() => _architectureSupportedOverride = previous;
+    }
+
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
         TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null,
         Action<FrameMetric>? firstFrame = null, DateTime? expectedStartTime = null)
     {
+        if (!IsCurrentArchitectureSupported())
+            throw new PlatformNotSupportedException("PresentMon 2.6.0 x64 capture is not supported on Windows on ARM64.");
+
         using var target = Process.GetProcessById(pid);
         var started = target.StartTime;
         if (target.HasExited || (expectedStartTime.HasValue && started != expectedStartTime.Value))

@@ -1,6 +1,12 @@
 #ifndef AppVersion
   #define AppVersion "2.0.0.0"
 #endif
+#ifndef SourceDir
+  #define SourceDir "..\Build\Standalone"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\Build\Installer"
+#endif
 
 [Setup]
 AppId={{D6C4BB10-30A7-4B8F-B0D8-E0B2DC5C0AA2}
@@ -13,8 +19,12 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputDir=..\Build\Installer
+OutputDir={#OutputDir}
 OutputBaseFilename=Veloce-Setup-win-x64
+#ifdef SignToolName
+SignTool={#SignToolName}
+SignedUninstaller=yes
+#endif
 SetupIconFile=..\Source\Veloce.App\Assets\Veloce.ico
 UninstallDisplayIcon={app}\Veloce.exe
 Compression=lzma2
@@ -32,8 +42,8 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
-Source: "..\Build\Standalone\Veloce.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\Build\Standalone\Veloce.PowerBroker.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Veloce.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Veloce.PowerBroker.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Veloce"; Filename: "{app}\Veloce.exe"

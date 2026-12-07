@@ -32,6 +32,7 @@ namespace Veloce.Core.Models
             : Priority.ToString();
         public string PowerPlanGuid { get; set; } = GameProfile.KeepCurrentPowerPlan;
         public PerformanceProfileType ProfileType { get; set; } = PerformanceProfileType.Gaming;
+        public bool DisableMouseAcceleration { get; set; } = false;
         public string? LaunchArguments { get; set; }
         public DateTime LastPlayed { get; set; }
         public DateTime LastDiscoveredAt { get; set; } = DateTime.Now;
@@ -50,10 +51,15 @@ namespace Veloce.Core.Models
                 : (LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? "직접 추가" : "MANUAL");
     }
 
-    public sealed record GameProfileSettings(bool AutoBoost, bool AutoRestore, ProcessPriorityLevel Priority, string PowerPlanGuid)
+    public sealed record GameProfileSettings(
+        bool AutoBoost,
+        bool AutoRestore,
+        ProcessPriorityLevel Priority,
+        string PowerPlanGuid,
+        bool DisableMouseAcceleration = false)
     {
         public static GameProfileSettings From(GameProfile profile) =>
-            new(profile.AutoBoost, profile.AutoRestore, profile.Priority, profile.PowerPlanGuid);
+            new(profile.AutoBoost, profile.AutoRestore, profile.Priority, profile.PowerPlanGuid, profile.DisableMouseAcceleration);
 
         public void ApplyTo(GameProfile profile)
         {
@@ -61,6 +67,7 @@ namespace Veloce.Core.Models
             profile.AutoRestore = AutoRestore;
             profile.Priority = Priority;
             profile.PowerPlanGuid = PowerPlanGuid;
+            profile.DisableMouseAcceleration = DisableMouseAcceleration;
         }
     }
 }

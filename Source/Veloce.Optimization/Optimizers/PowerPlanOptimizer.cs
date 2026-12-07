@@ -46,6 +46,12 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_PowerPlan"];
         public string Description => LocalizationManager.Instance["Opt_PowerPlan_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+        public OptimizationScope Scope => OptimizationScope.Session;
+        public string CategoryKey => "Gaming";
+        public bool RequiresElevation => true;
+        public bool RequiresReboot => false;
+        public string TechnicalTarget => @"PowrProf!PowerSetActiveScheme (GUID_MIN_POWER_SAVINGS / Profile Plan)";
+        public string TargetValueDisplay => "High Performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)";
 
         public static readonly Guid GUID_OEM_HIGH_PERFORMANCE_1 = new Guid("8d8b1b6a-966d-4bf1-825a-02142648e613");
         public static readonly Guid GUID_OEM_HIGH_PERFORMANCE_2 = new Guid("b1302cdd-e652-498a-a66c-d95f39192055");
@@ -56,6 +62,20 @@ namespace Veloce.Optimization.Optimizers
         {
             Guid activeGuid = GetActiveSchemeGuid();
             return Task.FromResult(GetPlanFriendlyName(activeGuid));
+        }
+
+        public Task<OptimizerLiveState> QueryLiveStateAsync()
+        {
+            Guid activeGuid = GetActiveSchemeGuid();
+            string friendly = GetPlanFriendlyName(activeGuid);
+            bool isHighPerf = activeGuid == NativeMethods.GUID_MIN_POWER_SAVINGS ||
+                              activeGuid == NativeMethods.GUID_ULTIMATE_PERFORMANCE ||
+                              activeGuid == GUID_OEM_HIGH_PERFORMANCE_1 ||
+                              activeGuid == GUID_OEM_HIGH_PERFORMANCE_2;
+            var status = activeGuid == Guid.Empty
+                ? OptimizerLiveStatus.Unknown
+                : isHighPerf ? OptimizerLiveStatus.Optimized : OptimizerLiveStatus.Default;
+            return Task.FromResult(new OptimizerLiveState(status, friendly, activeGuid.ToString("D")));
         }
 
         public async Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)

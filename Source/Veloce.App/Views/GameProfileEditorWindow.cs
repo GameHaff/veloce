@@ -37,10 +37,12 @@ internal sealed class GameProfileEditorWindow : Window
         body.Children.Add(new TextBlock { Text = gameName, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         string boostLabel = loc["Games_AutoBoost"];
         string restoreLabel = loc["Settings_AutoRestore"];
+        string mouseAccelLabel = loc["Opt_MouseAcceleration"];
         string priorityLabel = Text("프로세스 우선순위", "Process priority");
         string powerLabel = Text("Windows 전원 계획", "Windows power plan");
         var boost = AddToggle(body, boostLabel, original.AutoBoost, "GameProfile.AutoBoost");
         var restore = AddToggle(body, restoreLabel, original.AutoRestore, "GameProfile.AutoRestore");
+        var disableMouseAccel = AddToggle(body, mouseAccelLabel, original.DisableMouseAcceleration, "GameProfile.DisableMouseAcceleration");
         var priorities = new[]
         {
             new Option<ProcessPriorityLevel>(ProcessPriorityLevel.Unchanged, loc["Games_ProfileKeepCurrent"]),
@@ -96,7 +98,8 @@ internal sealed class GameProfileEditorWindow : Window
 
         GameProfileSettings Draft() => new(boost.IsChecked == true, restore.IsChecked == true,
             (priority.SelectedItem as Option<ProcessPriorityLevel>)?.Value ?? original.Priority,
-            (power.SelectedItem as Option<string>)?.Value ?? original.PowerPlanGuid);
+            (power.SelectedItem as Option<string>)?.Value ?? original.PowerPlanGuid,
+            disableMouseAccel.IsChecked == true);
 
         string Enabled(bool value) => value ? Text("켜짐", "On") : Text("꺼짐", "Off");
         void UpdatePreview()
@@ -111,6 +114,7 @@ internal sealed class GameProfileEditorWindow : Window
 
             Add(boostLabel, original.AutoBoost, draft.AutoBoost, Enabled);
             Add(restoreLabel, original.AutoRestore, draft.AutoRestore, Enabled);
+            Add(mouseAccelLabel, original.DisableMouseAcceleration, draft.DisableMouseAcceleration, Enabled);
             Add(priorityLabel, original.Priority, draft.Priority,
                 value => priorities.FirstOrDefault(option => option.Value == value)?.Label ?? value.ToString());
             Add(powerLabel, original.PowerPlanGuid, draft.PowerPlanGuid,
@@ -123,6 +127,8 @@ internal sealed class GameProfileEditorWindow : Window
         boost.Unchecked += (_, _) => UpdatePreview();
         restore.Checked += (_, _) => UpdatePreview();
         restore.Unchecked += (_, _) => UpdatePreview();
+        disableMouseAccel.Checked += (_, _) => UpdatePreview();
+        disableMouseAccel.Unchecked += (_, _) => UpdatePreview();
         priority.SelectionChanged += (_, _) => UpdatePreview();
         power.SelectionChanged += (_, _) => UpdatePreview();
         save.Click += (_, _) =>

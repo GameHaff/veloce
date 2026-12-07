@@ -570,6 +570,11 @@ namespace Veloce.App.ViewModels
             BindingOperations.EnableCollectionSynchronization(FilteredServices, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(FilteredStartupItems, _startupLock);
             BindingOperations.EnableCollectionSynchronization(FilteredSecurityModules, _securityLock);
+            BindingOperations.EnableCollectionSynchronization(OptimizerCards, _optimizerCardsLock);
+            BindingOperations.EnableCollectionSynchronization(FilteredOptimizerCards, _optimizerCardsLock);
+            BindingOperations.EnableCollectionSynchronization(SessionOptimizerCards, _optimizerCardsLock);
+            BindingOperations.EnableCollectionSynchronization(ChangeHistoryEntries, _recoveryLock);
+            BindingOperations.EnableCollectionSynchronization(LegacyBackupEntries, _recoveryLock);
 
             _stateMachine = new VeloceStateMachine();
 
@@ -637,6 +642,8 @@ namespace Veloce.App.ViewModels
             if (snapshots != null)
             {
                 ReloadSnapshots();
+                ReloadOptimizers();
+                ReloadRecoveryLedgers();
                 return;
             }
 
@@ -795,12 +802,18 @@ namespace Veloce.App.ViewModels
             await ExecuteRestoreAsync();
         }
 
-        public Task ExecuteBoostForProfileAsync(GameProfile? profile)
+        public async Task ExecuteBoostForProfileAsync(GameProfile? profile)
         {
-            CurrentView = "Performance";
-            if (_gameDetectionEngine?.GetActiveTarget() is { } game && game.Profile.Id == profile?.Id)
-                SelectedCaptureSessionId = game.SessionId;
-            return Task.CompletedTask;
+            var targetProfile = profile ?? new GameProfile
+            {
+                Name = "Global Gaming",
+                ProcessName = "System",
+                ProfileType = Config.DefaultPerformanceProfile,
+                PowerPlanGuid = Config.DefaultPowerPlanGuid,
+                Priority = Config.DefaultProcessPriority
+            };
+            CurrentView = "Boost";
+            await RunSessionBoostForProfileAsync(targetProfile);
         }
 
         public Task ExecuteRestoreAsync() => RestoreSnapshotsAsync();
@@ -949,7 +962,11 @@ namespace Veloce.App.ViewModels
                         RiskLevel = pkg.RiskLevel,
                         RecommendationCode = pkg.RecommendationCode ?? "Keep",
                         IsProtected = pkg.IsProtected,
-                        SourceInfo = isKr ? "AppX 패키지 메타데이터" : "AppX Package Metadata"
+                        SourceInfo = isKr ? "AppX 패키지 메타데이터" : "AppX Package Metadata",
+                        TechnicalTarget = pkg.PackageFullName ?? "",
+                        SourceModel = pkg,
+                        CanUnclassifiedAppRemove = pkg.CanRemoveWithConsent,
+                        UnclassifiedRemoveConsent = false
                     };
                 }
                 else if (item is WindowsServiceItem svc)
@@ -967,7 +984,14 @@ namespace Veloce.App.ViewModels
                         RiskLevel = svc.IsProtected ? "Protected" : "Low",
                         RecommendationCode = svc.RecommendationCode ?? "Keep",
                         IsProtected = svc.IsProtected,
-                        SourceInfo = isKr ? $"시작 유형: {svc.StartTypeDisplay} | 상태: {svc.StatusDisplay}" : $"Start Type: {svc.StartType} | Status: {svc.Status}"
+                        SourceInfo = isKr ? $"시작 유형: {svc.StartTypeDisplay} | 상태: {svc.StatusDisplay}" : $"Start Type: {svc.StartType} | Status: {svc.Status}",
+                        TechnicalTarget = svc.ServiceName ?? "",
+                        CurrentValueDisplay = $"{svc.StartTypeDisplay} ({svc.StatusDisplay})",
+                        TargetValueDisplay = svc.HasBackup
+                            ? $"{svc.BackupOriginalStartType} ({svc.BackupOriginalStatus})"
+                            : (isKr ? "수동 (중지)" : "Manual (Stopped)"),
+                        RequiresElevation = svc.RequiresElevation,
+                        SourceModel = svc
                     };
                 }
                 else if (item is StartupItem st)
@@ -985,7 +1009,10 @@ namespace Veloce.App.ViewModels
                         RiskLevel = st.RiskLevel,
                         RecommendationCode = st.RecommendationCode ?? "Keep",
                         IsProtected = st.IsProtected,
-                        SourceInfo = st.LocationDisplay ?? ""
+                        SourceInfo = st.LocationDisplay ?? "",
+                        TechnicalTarget = string.IsNullOrWhiteSpace(st.Command) ? (st.Location ?? "") : st.Command,
+                        RequiresElevation = st.RequiresElevation,
+                        SourceModel = st
                     };
                 }
                 else if (item is DetectedSecurityModule sec)
@@ -1022,6 +1049,32 @@ namespace Veloce.App.ViewModels
                         RecommendationCode = "Optional",
                         IsProtected = false,
                         SourceInfo = cln.SizeDisplay ?? ""
+                    };
+                }
+                else if (item is OptimizerCardViewModel card)
+                {
+                    SelectedDrawerItem = new ItemExplanation
+                    {
+                        Identifier = card.Id,
+                        DisplayName = card.Name,
+                        Publisher = "Veloce Optimization Engine",
+                        Category = card.ScopeDisplay,
+                        RoleDescription = card.Description,
+                        ImpactDescription = card.IsAudit
+                            ? (isKr ? "읽기 전용 감사 모듈이며 시스템 설정을 변경하지 않습니다." : "Read-only audit module; never modifies system settings.")
+                            : (isKr ? "변경 전 현재 값을 스냅샷에 저장하며 스냅샷/복원 버튼으로 언제든 되돌릴 수 있습니다." : "Persists the original value to a snapshot before changing so you can restore anytime."),
+                        RecommendationText = card.IsAudit ? card.LastAuditMessage : card.LiveStatusDisplay,
+                        RiskText = card.RiskLevel.ToString(),
+                        RiskLevel = card.RiskLevel.ToString(),
+                        RecommendationCode = card.IsAudit ? "Keep" : "Optional",
+                        IsProtected = card.IsAudit,
+                        SourceInfo = card.CategoryKey,
+                        TechnicalTarget = card.TechnicalTarget,
+                        CurrentValueDisplay = card.CurrentValueDisplay,
+                        TargetValueDisplay = card.TargetValueDisplay,
+                        RequiresElevation = card.RequiresElevation,
+                        RequiresReboot = card.RequiresReboot,
+                        SourceModel = card
                     };
                 }
                 
@@ -1088,6 +1141,16 @@ namespace Veloce.App.ViewModels
             if (page == "Performance")
             {
                 await LoadGraphicsAdaptersAsync();
+                return;
+            }
+            if (page is "Optimizer" or "Boost")
+            {
+                await RefreshOptimizerStatesAsync();
+                return;
+            }
+            if (page == "Snapshots")
+            {
+                ReloadRecoveryLedgers();
                 return;
             }
             if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat") ||
@@ -1337,6 +1400,7 @@ namespace Veloce.App.ViewModels
                     }
                 }
             });
+            RebuildOptimizerCards();
         }
 
         public void RefreshLogs()
@@ -1431,6 +1495,14 @@ namespace Veloce.App.ViewModels
                 ApplyServicesFilters();
                 ApplyStartupFilters();
                 ApplyGameFilters();
+                lock (_optimizerCardsLock)
+                {
+                    foreach (var card in OptimizerCards)
+                        card.NotifyLocalizedProperties();
+                }
+                OnPropertyChanged(nameof(BatchApplySummaryText));
+                DebloatVM.RefreshHistory();
+                ReloadRecoveryLedgers();
             });
         }
 
@@ -1496,6 +1568,14 @@ namespace Veloce.App.ViewModels
             OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
             OnPropertyChanged(nameof(ScheduledTaskRows));
             OnPropertyChanged(nameof(ScheduledTaskDetails));
+            lock (_optimizerCardsLock)
+            {
+                foreach (var card in OptimizerCards)
+                    card.NotifyLocalizedProperties();
+            }
+            OnPropertyChanged(nameof(BatchApplySummaryText));
+            DebloatVM.RefreshHistory();
+            ReloadRecoveryLedgers();
             RefreshDashboardSnapshots();
         });
 

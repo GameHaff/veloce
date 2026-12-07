@@ -4,12 +4,19 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Border Style="{StaticResource SurfaceCard}">
             <StackPanel>
+                <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10"
+                        Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Loc[Perf_Arm64Unsupported], Mode=OneWay}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource BadgeElevatedTextBrush}" FontWeight="SemiBold" FontSize="12" />
+                </Border>
                 <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="{Binding Loc[Perf_PresentMonHelp], Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,4"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
                 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_DownloadPresentMon], Mode=OneWay}"
                         Command="{Binding OpenPresentMonDownloadCommand}" HorizontalAlignment="Left"
+                        IsEnabled="{Binding IsPresentMonArchitectureSupported}"
                         AutomationProperties.AutomationId="Performance.DownloadPresentMon" />
                 <TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap" />
                 <TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120"

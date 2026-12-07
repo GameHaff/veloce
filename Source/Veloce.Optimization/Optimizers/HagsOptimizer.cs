@@ -13,6 +13,8 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_HAGS"];
         public string Description => LocalizationManager.Instance["Opt_HAGS_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+        public string CategoryKey => "Audit";
+        public string TechnicalTarget => @"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode (Read-Only)";
         public bool RequiresReboot => true;
 
         public bool IsSupported()

@@ -90,10 +90,18 @@
 
                             <!-- Title, ServiceName & Role -->
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding ServiceName}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontFamily="Consolas, Segoe UI" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,2" />
+                                    <TextBlock Text="{Binding ServiceName}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontFamily="Consolas, Segoe UI" VerticalAlignment="Center" Margin="0,0,8,2" />
+                                    <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,2"
+                                            Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold" />
+                                    </Border>
+                                    <Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BadgeKeepTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,2"
+                                            Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_BackupBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeKeepTextBrush}" FontSize="10" FontWeight="Bold" />
+                                    </Border>
+                                </WrapPanel>
                                 <TextBlock Text="{Binding RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
 
@@ -109,13 +117,17 @@
 
                             <!-- Control Buttons -->
                             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}"
+                                <controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}"
                                         IsEnabled="{Binding IsProtected, Converter={StaticResource InvertBool}}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StopServiceCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="0,0,6,0" />
                                 <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Start], Mode=OneWay, FallbackValue='시작'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StartServiceCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" />
+                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_ConfirmRestoreBackup], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_RestoreBackup], Mode=OneWay}"
+                                        Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreServiceCommand}" 
+                                        CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="6,0,0,0" />
                             </StackPanel>
                         </Grid>
                     </Border>

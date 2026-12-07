@@ -12,7 +12,12 @@
                     Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,8" />
                 <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Restore], Mode=OneWay}"
                     Command="{Binding RestoreScheduledTaskCommand}" IsEnabled="{Binding CanRestoreTask}"
-                    Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,0,8" />
+                    Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,8,8" />
+                <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,0,8" VerticalAlignment="Center"
+                        Visibility="{Binding IsTaskBrokerUacRequired, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold" />
+                </Border>
             </WrapPanel>
             <TextBlock Text="{Binding ScheduledTaskError}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />

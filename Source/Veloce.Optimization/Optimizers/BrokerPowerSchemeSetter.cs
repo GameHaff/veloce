@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Veloce.Core.PowerBroker;
+using Veloce.Core.Storage;
 using Veloce.Native;
 
 namespace Veloce.Optimization.Optimizers
@@ -31,7 +32,7 @@ namespace Veloce.Optimization.Optimizers
 
         public BrokerPowerSchemeSetter()
             : this(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce"),
+                VeloceDataPaths.GetBaseDirectory(),
                 Path.Combine(AppContext.BaseDirectory, BrokerFileName),
                 null, null, null)
         {

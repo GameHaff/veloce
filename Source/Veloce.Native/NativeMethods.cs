@@ -77,8 +77,33 @@ namespace Veloce.Native
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr handle);
 
-        [DllImport("psapi.dll", SetLastError = true)]
-        public static extern bool EmptyWorkingSet(IntPtr hProcess);
+        public enum PROCESS_INFORMATION_CLASS
+        {
+            ProcessMemoryPriority = 0,
+            ProcessMemoryExhaustionInfo = 1,
+            ProcessAppMemoryInfo = 2,
+            ProcessInPrivateInfo = 3,
+            ProcessPowerThrottling = 4
+        }
+
+        public const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+        public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PROCESS_POWER_THROTTLING_STATE
+        {
+            public uint Version;
+            public uint ControlMask;
+            public uint StateMask;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetProcessInformation(
+            IntPtr hProcess,
+            PROCESS_INFORMATION_CLASS ProcessInformationClass,
+            ref PROCESS_POWER_THROTTLING_STATE ProcessInformation,
+            uint ProcessInformationSize);
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         public static extern ushort GetActiveProcessorGroupCount();
@@ -115,6 +140,7 @@ namespace Veloce.Native
 
         [DllImport("kernel32.dll", EntryPoint = "Process32NextW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool Process32Next(Microsoft.Win32.SafeHandles.SafeFileHandle snapshot, ref PROCESSENTRY32 entry);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetProcessTimes(IntPtr process, out long creationTime,
             out long exitTime, out long kernelTime, out long userTime);
@@ -172,14 +198,70 @@ namespace Veloce.Native
         #endregion
 
         #region User32
+        public const uint SPI_GETMOUSE = 0x0003;
+        public const uint SPI_SETMOUSE = 0x0004;
+        public const uint SPIF_UPDATEINIFILE = 0x0001;
+        public const uint SPIF_SENDCHANGE = 0x0002;
+
         [DllImport("user32.dll")]
         public static extern bool SetForegroundWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, [In, Out] int[] pvParam, uint fWinIni);
+
         public const int SW_RESTORE = 9;
         public const int SW_SHOW = 5;
+        #endregion
+
+        #region Advapi32
+        public const uint SC_MANAGER_CONNECT = 0x0001;
+        public const uint SERVICE_QUERY_CONFIG = 0x0001;
+        public const uint SERVICE_CHANGE_CONFIG = 0x0002;
+        public const uint SERVICE_NO_CHANGE = 0xFFFFFFFF;
+        public const uint SERVICE_AUTO_START = 0x00000002;
+        public const uint SERVICE_DEMAND_START = 0x00000003;
+        public const uint SERVICE_DISABLED = 0x00000004;
+        public const uint SERVICE_CONFIG_DELAYED_AUTO_START_INFO = 3;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct SERVICE_DELAYED_AUTO_START_INFO
+        {
+            [MarshalAs(UnmanagedType.Bool)]
+            public bool fDelayedAutostart;
+        }
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr OpenSCManager(string? machineName, string? databaseName, uint dwAccess);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr OpenService(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool ChangeServiceConfig(
+            IntPtr hService,
+            uint dwServiceType,
+            uint dwStartType,
+            uint dwErrorControl,
+            string? lpBinaryPathName,
+            string? lpLoadOrderGroup,
+            IntPtr lpdwTagId,
+            string? lpDependencies,
+            string? lpServiceStartName,
+            string? lpPassword,
+            string? lpDisplayName);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool ChangeServiceConfig2(IntPtr hService, uint dwInfoLevel, ref SERVICE_DELAYED_AUTO_START_INFO lpInfo);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CloseServiceHandle(IntPtr hSCObject);
         #endregion
 
         #region Ntdll

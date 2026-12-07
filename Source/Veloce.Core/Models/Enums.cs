@@ -72,4 +72,29 @@ namespace Veloce.Core.Models
         Error,
         Debug
     }
+
+    public enum OptimizationScope
+    {
+        Session,
+        Persistent
+    }
+
+    public enum OptimizerLiveStatus
+    {
+        Unknown,
+        Optimized,
+        Default,
+        Custom,
+        Unsupported
+    }
+
+    public enum RestorePointOutcome
+    {
+        Created,
+        SystemProtectionDisabled,
+        FrequencyLimitReached,
+        ElevationCancelled,
+        Unsupported,
+        Failed
+    }
 }

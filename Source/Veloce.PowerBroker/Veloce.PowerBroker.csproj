@@ -11,9 +11,11 @@
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <FileVersion>2.0.0.0</FileVersion>
     <Product>Veloce Power Broker</Product>
-    <Description>Elevated helper that applies validated Veloce power plan changes.</Description>
+    <Description>Elevated helper that applies validated, whitelisted Veloce system changes.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
     <ProjectReference Include="..\Veloce.Optimization\Veloce.Optimization.csproj" />

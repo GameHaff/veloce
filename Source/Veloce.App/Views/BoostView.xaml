@@ -12,15 +12,55 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay, FallbackValue='Apply system-wide low latency power scheme, core unparking, and priority tuning.'}" 
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <TextBlock Text="{Binding Loc[Boost_DefaultProfileLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedBoostProfile, Mode=TwoWay}"
+                                      DisplayMemberPath="Name" Width="220" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}"
-                                Command="{Binding OneClickBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
+                                Command="{Binding ExecuteSelectedSessionBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
                         <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}"
                                 Command="{Binding StopRestoreCommand}" Height="36" Padding="18,0" />
                     </StackPanel>
                 </Grid>
             </Border>
+
+            <TextBlock Text="{Binding Loc[Boost_SessionModulesTitle], Mode=OneWay}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
+            <ItemsControl ItemsSource="{Binding SessionOptimizerCards}" Margin="0,0,0,14">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                    <WrapPanel Margin="0,0,0,3">
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,0,8,2" />
+                                        <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,2"
+                                                Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold" />
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding LiveStatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="Bold" />
+                                </Border>
+                                <Button Grid.Column="2" Style="{StaticResource SecondaryButton}"
+                                        Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay}"
+                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}"
+                                        CommandParameter="{Binding}" Height="28" Padding="10,0" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <TextBlock Text="{Binding Loc[Boost_ResultsTitle], Mode=OneWay, FallbackValue='APPLIED OPTIMIZATION LOG'}" 
                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />

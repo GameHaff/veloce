@@ -30,6 +30,7 @@ public partial class MainViewModel
     }
     public bool CanToggleTask => _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: false };
     public bool CanRestoreTask => _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: true };
+    public bool IsTaskBrokerUacRequired => _taskManagementElevated == true && !ScheduledTasks.IsElevated();
     public string ScheduledTaskDetails
     {
         get
@@ -38,7 +39,8 @@ public partial class MainViewModel
             var info = string.Format(Loc["Task_Details"], task.LastRun?.ToString("g") ?? Loc["Session_Unknown"],
                 task.NextRun?.ToString("g") ?? Loc["Session_Unknown"], task.LastResult?.ToString("X8") ?? Loc["Session_Unknown"]);
             if (task.IsProtected) return info + Environment.NewLine + Loc["Task_Protected"];
-            return _taskManagementElevated == false ? info + Environment.NewLine + Loc["Task_AdminRequired"] : info;
+            if (_taskManagementElevated == false) return info + Environment.NewLine + Loc["Task_AdminRequired"];
+            return !ScheduledTasks.IsElevated() ? info + Environment.NewLine + Loc["Task_BrokerReady"] : info;
         }
     }
     public IEnumerable<ScheduledTaskRow> ScheduledTaskRows => _scheduledTasks.Select(task => new ScheduledTaskRow(
@@ -72,6 +74,7 @@ public partial class MainViewModel
         }
         finally { _readingTasks = false; }
         await RefreshScheduledTasksAsync();
+        ReloadRecoveryLedgers();
     }
 
     private async Task RefreshScheduledTasksAsync()
@@ -83,9 +86,10 @@ public partial class MainViewModel
         try
         {
             _scheduledTasks = await ScheduledTasks.ReadAsync();
-            _taskManagementElevated = ScheduledTasks.IsElevated();
+            _taskManagementElevated = ScheduledTasks.CanManageWithBroker();
             SelectedTask = null;
             OnPropertyChanged(nameof(ScheduledTaskRows));
+            OnPropertyChanged(nameof(IsTaskBrokerUacRequired));
         }
         catch (Exception ex)
         {

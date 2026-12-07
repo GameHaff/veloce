@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.Storage;
 
 namespace Veloce.Core.Configuration
 {
@@ -26,8 +27,23 @@ namespace Veloce.Core.Configuration
         public bool EnableGameModeOptimization { get; set; } = false;
         public bool EnableProcessPriorityOptimization { get; set; } = true;
         public bool KeepNormalPriorityOnBattery { get; set; } = false;
+        // Retained solely for backwards-compatible deserialization of older config.json files.
         public bool EnableWorkingSetOptimization { get; set; } = false;
         public bool EnableRegistryOptimization { get; set; } = false;
+        public bool EnableProcessEcoQosOptimization { get; set; } = true;
+        public bool EnableMouseAccelerationOptimization { get; set; } = false;
+        public bool EnableGameDvrOptimization { get; set; } = false;
+        public bool EnableWindowedGameOptimization { get; set; } = false;
+        public bool EnableCopilotControl { get; set; } = false;
+        public bool EnableRecallControl { get; set; } = false;
+        public bool EnableWidgetsControl { get; set; } = false;
+        public bool EnableBuiltInAppAiControl { get; set; } = false;
+        public bool EnableWindowsUpdateDriverPolicy { get; set; } = false;
+        public bool EnableWindowsUpdateNoAutoReboot { get; set; } = false;
+        public bool EnableOsTelemetryControl { get; set; } = false;
+        public bool EnableNvidiaTelemetryControl { get; set; } = false;
+        public string PreferredDnsPreset { get; set; } = "Cloudflare";
+        public bool EnableNetworkDnsOptimization { get; set; } = false;
         public bool CleanTempOnBoost { get; set; } = false;
         public bool CleanShaderCacheOnBoost { get; set; } = false;
         public string Language { get; set; } = "ko-KR";
@@ -36,20 +52,34 @@ namespace Veloce.Core.Configuration
 
     public static class ConfigurationManager
     {
-        private static readonly string ConfigPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "config.json");
+        private static string CurrentConfigPath => VeloceDataPaths.ConfigPath;
 
         private static readonly object _sync = new();
         private static AppConfig? _current;
+        private static string? _loadedPath;
+
         public static AppConfig Current
         {
             get
             {
                 lock (_sync)
                 {
-                    return _current ??= Load();
+                    string path = CurrentConfigPath;
+                    if (_current == null || !string.Equals(_loadedPath, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Load();
+                    }
+                    return _current;
                 }
+            }
+        }
+
+        internal static void ReloadFromCurrentPath()
+        {
+            lock (_sync)
+            {
+                _current = null;
+                _loadedPath = null;
             }
         }
 
@@ -57,15 +87,17 @@ namespace Veloce.Core.Configuration
         {
             lock (_sync)
             {
+                string configPath = CurrentConfigPath;
                 try
                 {
-                    if (File.Exists(ConfigPath))
+                    if (File.Exists(configPath))
                     {
-                        var config = ReadFile(ConfigPath);
+                        var config = ReadFile(configPath);
                         if (config != null)
                         {
                             config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000);
                             _current = config;
+                            _loadedPath = configPath;
                             return config;
                         }
                     }
@@ -75,11 +107,9 @@ namespace Veloce.Core.Configuration
                     Logger.Error($"Failed to load configuration (corrupt): {ex.Message}. Backing up and resetting.", "Configuration");
                     try
                     {
-                        if (File.Exists(ConfigPath))
+                        if (File.Exists(configPath))
                         {
-                            string dir = Path.GetDirectoryName(ConfigPath)!;
-                            string backupPath = Path.Combine(dir, $"config.json.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}");
-                            File.Move(ConfigPath, backupPath, true);
+                            string backupPath = AtomicFileStore.BackupCorruptFile(configPath);
                             Logger.Info($"Corrupted configuration backed up to: {backupPath}", "Configuration");
                         }
                     }
@@ -89,6 +119,7 @@ namespace Veloce.Core.Configuration
                 var freshConfig = new AppConfig();
                 Save(freshConfig);
                 _current = freshConfig;
+                _loadedPath = configPath;
                 return freshConfig;
             }
         }
@@ -97,11 +128,13 @@ namespace Veloce.Core.Configuration
         {
             lock (_sync)
             {
+                string configPath = CurrentConfigPath;
                 try
                 {
                     config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000);
-                    WriteFile(ConfigPath, config);
+                    WriteFile(configPath, config);
                     _current = config;
+                    _loadedPath = configPath;
                     Logger.Info("Configuration saved successfully", "Configuration");
                 }
                 catch (Exception ex)
@@ -116,21 +149,7 @@ namespace Veloce.Core.Configuration
 
         internal static void WriteFile(string path, AppConfig config)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    JsonSerializer.Serialize(output, config, new JsonSerializerOptions { WriteIndented = true });
-                    output.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, path, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
+            AtomicFileStore.WriteJsonAtomic(path, config);
         }
     }
 }

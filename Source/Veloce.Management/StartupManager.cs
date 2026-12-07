@@ -1,12 +1,15 @@
-using Veloce.Core.Metadata;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Veloce.Core.Logging;
 using Veloce.Core.Localization;
+using Veloce.Core.Logging;
+using Veloce.Core.Metadata;
+using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
+using Veloce.Core.Storage;
 
 namespace Veloce.Management
 {
@@ -15,6 +18,7 @@ namespace Veloce.Management
         public string Name { get; set; } = string.Empty;
         public string Command { get; set; } = string.Empty;
         public string Location { get; set; } = string.Empty;
+        public bool Use32BitView { get; set; }
         public string LocationDisplay => LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
             ? (Location switch
             {
@@ -42,23 +46,27 @@ namespace Veloce.Management
         public string RiskLevel { get; set; } = "Low";
         public string RecommendationCode { get; set; } = "Optional";
         public bool IsProtected { get; set; }
+        public bool RequiresElevation => string.Equals(Location, "Registry (System)", StringComparison.OrdinalIgnoreCase);
     }
 
     public class StartupManager
     {
         private const string RunRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string DisabledRunKey = @"Software\Veloce\DisabledStartup";
-        private static readonly string DisabledFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "DisabledStartup");
+        private static readonly object BackupLock = new();
+        private static string DisabledFolder => Path.Combine(VeloceDataPaths.GetBaseDirectory(), "DisabledStartup");
 
-        public StartupManager()
+        private readonly PowerBrokerClient _brokerClient;
+
+        public StartupManager() : this(new PowerBrokerClient()) { }
+
+        internal StartupManager(PowerBrokerClient brokerClient)
         {
+            _brokerClient = brokerClient;
             try
             {
                 if (!Directory.Exists(DisabledFolder))
-                {
                     Directory.CreateDirectory(DisabledFolder);
-                }
             }
             catch { }
         }
@@ -70,94 +78,24 @@ namespace Veloce.Management
                 var list = new List<StartupItem>();
 
                 // 1. HKCU Run (Active)
-                try
-                {
-                    using var key = Registry.CurrentUser.OpenSubKey(RunRegistryKey, false);
-                    if (key != null)
-                    {
-                        foreach (var name in key.GetValueNames())
-                        {
-                            var exp = ExplanationMetadataRepository.GetStartupExplanation(name);
-                            list.Add(new StartupItem
-                            {
-                                Name = name,
-                                Command = key.GetValue(name)?.ToString() ?? "",
-                                Location = "Registry (User)",
-                                IsEnabled = true,
-                                Impact = EstimateImpact(name),
-                                Publisher = exp.Publisher,
-                                RoleDescription = exp.RoleDescription,
-                                ImpactDescription = exp.ImpactDescription,
-                                RecommendationText = exp.RecommendationText,
-                                RiskText = exp.RiskText,
-                                RiskLevel = exp.RiskLevel,
-                                RecommendationCode = exp.RecommendationCode,
-                                IsProtected = exp.IsProtected
-                            });
-                        }
-                    }
-                }
-                catch { }
+                ReadRegistryRunItems(list, Registry.CurrentUser, RunRegistryKey, "Registry (User)", isEnabled: true, use32Bit: false);
 
                 // 2. HKCU Disabled Run (Inactive)
-                try
-                {
-                    using var key = Registry.CurrentUser.OpenSubKey(DisabledRunKey, false);
-                    if (key != null)
-                    {
-                        foreach (var name in key.GetValueNames())
-                        {
-                            var exp = ExplanationMetadataRepository.GetStartupExplanation(name);
-                            list.Add(new StartupItem
-                            {
-                                Name = name,
-                                Command = key.GetValue(name)?.ToString() ?? "",
-                                Location = "Registry (User)",
-                                IsEnabled = false,
-                                Impact = EstimateImpact(name),
-                                Publisher = exp.Publisher,
-                                RoleDescription = exp.RoleDescription,
-                                ImpactDescription = exp.ImpactDescription,
-                                RecommendationText = exp.RecommendationText,
-                                RiskText = exp.RiskText,
-                                RiskLevel = exp.RiskLevel,
-                                RecommendationCode = exp.RecommendationCode,
-                                IsProtected = exp.IsProtected
-                            });
-                        }
-                    }
-                }
-                catch { }
+                ReadRegistryRunItems(list, Registry.CurrentUser, DisabledRunKey, "Registry (User)", isEnabled: false, use32Bit: false);
 
-                // 3. HKLM Run (Active - System)
-                try
+                // 3. HKLM Run (Active - 64-bit & 32-bit views)
+                using (var hklm64 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 {
-                    using var key = Registry.LocalMachine.OpenSubKey(RunRegistryKey, false);
-                    if (key != null)
-                    {
-                        foreach (var name in key.GetValueNames())
-                        {
-                            var exp = ExplanationMetadataRepository.GetStartupExplanation(name);
-                            list.Add(new StartupItem
-                            {
-                                Name = name,
-                                Command = key.GetValue(name)?.ToString() ?? "",
-                                Location = "Registry (System)",
-                                IsEnabled = true,
-                                Impact = EstimateImpact(name),
-                                Publisher = exp.Publisher,
-                                RoleDescription = exp.RoleDescription,
-                                ImpactDescription = exp.ImpactDescription,
-                                RecommendationText = exp.RecommendationText,
-                                RiskText = exp.RiskText,
-                                RiskLevel = exp.RiskLevel,
-                                RecommendationCode = exp.RecommendationCode,
-                                IsProtected = exp.IsProtected
-                            });
-                        }
-                    }
+                    ReadRegistryRunItems(list, hklm64, RunRegistryKey, "Registry (System)", isEnabled: true, use32Bit: false);
+                    ReadRegistryRunItems(list, hklm64, DisabledRunKey, "Registry (System)", isEnabled: false, use32Bit: false);
                 }
-                catch { }
+
+                if (Environment.Is64BitOperatingSystem)
+                {
+                    using var hklm32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+                    ReadRegistryRunItems(list, hklm32, RunRegistryKey, "Registry (System)", isEnabled: true, use32Bit: true);
+                    ReadRegistryRunItems(list, hklm32, DisabledRunKey, "Registry (System)", isEnabled: false, use32Bit: true);
+                }
 
                 // 4. Startup Folder (Active)
                 try
@@ -169,22 +107,7 @@ namespace Veloce.Management
                         {
                             string n = Path.GetFileNameWithoutExtension(file);
                             var exp = ExplanationMetadataRepository.GetStartupExplanation(n);
-                            list.Add(new StartupItem
-                            {
-                                Name = n,
-                                Command = file,
-                                Location = "Startup Folder",
-                                IsEnabled = true,
-                                Impact = EstimateImpact(n),
-                                Publisher = exp.Publisher,
-                                RoleDescription = exp.RoleDescription,
-                                ImpactDescription = exp.ImpactDescription,
-                                RecommendationText = exp.RecommendationText,
-                                RiskText = exp.RiskText,
-                                RiskLevel = exp.RiskLevel,
-                                RecommendationCode = exp.RecommendationCode,
-                                IsProtected = exp.IsProtected
-                            });
+                            list.Add(BuildStartupItem(n, file, "Startup Folder", isEnabled: true, use32Bit: false, exp));
                         }
                     }
                 }
@@ -199,22 +122,7 @@ namespace Veloce.Management
                         {
                             string n = Path.GetFileNameWithoutExtension(file);
                             var exp = ExplanationMetadataRepository.GetStartupExplanation(n);
-                            list.Add(new StartupItem
-                            {
-                                Name = n,
-                                Command = file,
-                                Location = "Startup Folder",
-                                IsEnabled = false,
-                                Impact = EstimateImpact(n),
-                                Publisher = exp.Publisher,
-                                RoleDescription = exp.RoleDescription,
-                                ImpactDescription = exp.ImpactDescription,
-                                RecommendationText = exp.RecommendationText,
-                                RiskText = exp.RiskText,
-                                RiskLevel = exp.RiskLevel,
-                                RecommendationCode = exp.RecommendationCode,
-                                IsProtected = exp.IsProtected
-                            });
+                            list.Add(BuildStartupItem(n, file, "Startup Folder", isEnabled: false, use32Bit: false, exp));
                         }
                     }
                 }
@@ -223,6 +131,49 @@ namespace Veloce.Management
                 return list;
             });
         }
+
+        private static void ReadRegistryRunItems(List<StartupItem> target, RegistryKey root, string subKey, string location, bool isEnabled, bool use32Bit)
+        {
+            try
+            {
+                using var key = root.OpenSubKey(subKey, false);
+                if (key == null) return;
+                foreach (var name in key.GetValueNames())
+                {
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    if (target.Any(existing =>
+                        string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(existing.Location, location, StringComparison.OrdinalIgnoreCase) &&
+                        existing.IsEnabled == isEnabled &&
+                        existing.Use32BitView == use32Bit))
+                        continue;
+
+                    var exp = ExplanationMetadataRepository.GetStartupExplanation(name);
+                    string command = key.GetValue(name, string.Empty, RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString() ?? string.Empty;
+                    target.Add(BuildStartupItem(name, command, location, isEnabled, use32Bit, exp));
+                }
+            }
+            catch { }
+        }
+
+        private static StartupItem BuildStartupItem(string name, string command, string location, bool isEnabled, bool use32Bit, ItemExplanation exp) =>
+            new()
+            {
+                Name = name,
+                Command = command,
+                Location = location,
+                Use32BitView = use32Bit,
+                IsEnabled = isEnabled,
+                Impact = EstimateImpact(name),
+                Publisher = exp.Publisher,
+                RoleDescription = exp.RoleDescription,
+                ImpactDescription = exp.ImpactDescription,
+                RecommendationText = exp.RecommendationText,
+                RiskText = exp.RiskText,
+                RiskLevel = exp.RiskLevel,
+                RecommendationCode = exp.RecommendationCode,
+                IsProtected = exp.IsProtected
+            };
 
         public async Task<(bool Success, string Message)> ToggleStartupItemAsync(StartupItem item)
         {
@@ -255,7 +206,6 @@ namespace Veloce.Management
                                 disabledKey.SetValue(item.Name, rawVal, kind);
 
                             runKey.DeleteValue(item.Name, false);
-
                             item.IsEnabled = false;
                             Logger.Info($"Disabled startup registry item: {item.Name}", "StartupManager");
                             return (true, isKr ? $"시작 프로그램 '{item.Name}'이(가) 비활성화되었습니다." : $"Disabled startup item '{item.Name}'");
@@ -272,13 +222,54 @@ namespace Veloce.Management
 
                             runKey.SetValue(item.Name, rawVal ?? item.Command, kind);
                             disabledKey?.DeleteValue(item.Name, false);
-
                             item.IsEnabled = true;
                             Logger.Info($"Enabled startup registry item: {item.Name}", "StartupManager");
                             return (true, isKr ? $"시작 프로그램 '{item.Name}'이(가) 활성화되었습니다." : $"Enabled startup item '{item.Name}'");
                         }
                     }
-                    else if (item.Location == "Startup Folder")
+
+                    if (item.Location == "Registry (System)")
+                    {
+                        bool targetEnabled = !item.IsEnabled;
+                        RecordHklmStartupBackup(item, targetEnabled);
+
+                        var action = new PowerBrokerActionItem
+                        {
+                            ActionType = PowerBrokerActionType.ToggleHklmStartup,
+                            EntryName = item.Name,
+                            Use32BitView = item.Use32BitView,
+                            TargetEnabled = targetEnabled
+                        };
+
+                        PowerBrokerActionResult execResult;
+                        if (_brokerClient.IsElevatedInstance)
+                        {
+                            execResult = ElevatedActionExecutor.ExecuteAction(0, action, _ => null);
+                        }
+                        else
+                        {
+                            var brokerResult = _brokerClient.ExecuteBatchAsync(new[] { action }).GetAwaiter().GetResult();
+                            execResult = brokerResult.ActionResults.FirstOrDefault() ?? new PowerBrokerActionResult
+                            {
+                                Outcome = brokerResult.Outcome,
+                                Message = brokerResult.Message
+                            };
+                        }
+
+                        if (execResult.Outcome != PowerBrokerOutcome.Applied)
+                        {
+                            return (false, execResult.Message);
+                        }
+
+                        MarkHklmStartupCompleted(item);
+                        item.IsEnabled = targetEnabled;
+                        Logger.Info($"Toggled HKLM startup item '{item.Name}' -> Enabled={item.IsEnabled}", "StartupManager");
+                        return (true, item.IsEnabled
+                            ? (isKr ? $"시스템 시작 프로그램 '{item.Name}'이(가) 활성화되었습니다." : $"Enabled system startup item '{item.Name}'")
+                            : (isKr ? $"시스템 시작 프로그램 '{item.Name}'이(가) 비활성화되었습니다." : $"Disabled system startup item '{item.Name}'"));
+                    }
+
+                    if (item.Location == "Startup Folder")
                     {
                         string startupFolder = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
                         if (string.IsNullOrWhiteSpace(startupFolder))
@@ -303,7 +294,11 @@ namespace Veloce.Management
                             : (isKr ? $"시작 폴더 항목 '{item.Name}'이(가) 비활성화되었습니다." : $"Disabled startup folder item '{item.Name}'"));
                     }
 
-                    return (false, isKr ? "시스템 전체(HKLM) 시작 프로그램 수정은 관리자 권한 설정이 필요합니다." : "Modification of system-wide HKLM startup items requires manual Administrator configuration");
+                    return (false, isKr ? "지원되지 않는 시작 프로그램 위치입니다." : "Unsupported startup item location.");
+                }
+                catch (OperationCanceledException)
+                {
+                    return (false, isKr ? "관리자 권한 승인이 취소되었습니다." : "Administrator approval was cancelled.");
                 }
                 catch (Exception ex)
                 {
@@ -311,6 +306,56 @@ namespace Veloce.Management
                     return (false, ex.Message);
                 }
             });
+        }
+
+        private static void RecordHklmStartupBackup(StartupItem item, bool targetEnabled)
+        {
+            string kindStr = "String";
+            try
+            {
+                var view = item.Use32BitView ? RegistryView.Registry32 : RegistryView.Registry64;
+                using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var key = hklm.OpenSubKey(item.IsEnabled ? RunRegistryKey : DisabledRunKey, false);
+                if (key?.GetValue(item.Name) != null)
+                    kindStr = key.GetValueKind(item.Name).ToString();
+            }
+            catch { }
+
+            lock (BackupLock)
+            {
+                string path = VeloceDataPaths.GetManagementBackupPath("startup.json");
+                var records = AtomicFileStore.ReadJsonOrDefault<List<StartupBackupRecord>>(path) ?? new List<StartupBackupRecord>();
+                records.RemoveAll(r =>
+                    string.Equals(r.Name, item.Name, StringComparison.OrdinalIgnoreCase) &&
+                    r.Use32BitView == item.Use32BitView);
+                records.Add(new StartupBackupRecord
+                {
+                    Name = item.Name,
+                    Location = item.Location,
+                    Use32BitView = item.Use32BitView,
+                    OriginalValueKind = kindStr,
+                    OriginalValue = item.Command,
+                    TargetEnabled = targetEnabled,
+                    IsPendingOrApplied = true,
+                    ChangedAtUtc = DateTime.UtcNow
+                });
+                AtomicFileStore.WriteJsonAtomic(path, records);
+            }
+        }
+
+        private static void MarkHklmStartupCompleted(StartupItem item)
+        {
+            lock (BackupLock)
+            {
+                string path = VeloceDataPaths.GetManagementBackupPath("startup.json");
+                var records = AtomicFileStore.ReadJsonOrDefault<List<StartupBackupRecord>>(path) ?? new List<StartupBackupRecord>();
+                var match = records.FirstOrDefault(r =>
+                    string.Equals(r.Name, item.Name, StringComparison.OrdinalIgnoreCase) &&
+                    r.Use32BitView == item.Use32BitView);
+                if (match == null) return;
+                match.IsPendingOrApplied = false;
+                AtomicFileStore.WriteJsonAtomic(path, records);
+            }
         }
 
         private static bool TryResolveContainedFile(string candidatePath, string expectedDirectory, out string fullPath, out string fileName)

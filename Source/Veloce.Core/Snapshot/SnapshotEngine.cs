@@ -6,21 +6,19 @@ using System.Text.Json;
 using System.Threading;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.Storage;
 
 namespace Veloce.Core.Snapshot
 {
     public class SnapshotEngine
     {
-        private static readonly string DefaultSnapshotDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Veloce", "Snapshots");
-
         private static readonly object FileLock = new();
 
         private readonly string _snapshotDirectory;
+        public string SnapshotDirectory => _snapshotDirectory;
         public bool HasUnreadableSnapshots { get; private set; }
 
-        public SnapshotEngine() : this(DefaultSnapshotDirectory) { }
+        public SnapshotEngine() : this(VeloceDataPaths.SnapshotsDirectory) { }
 
         public SnapshotEngine(string snapshotDirectory)
         {
@@ -61,31 +59,11 @@ namespace Veloce.Core.Snapshot
             try
             {
                 string filePath = Path.Combine(_snapshotDirectory, $"{snapshot.Id}.json");
-                string tempPath = filePath + ".tmp";
-                
                 string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
-                
+
                 lock (FileLock)
                 {
-                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                    {
-                        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-                        fs.Write(bytes, 0, bytes.Length);
-                        fs.Flush(true);
-                    }
-                    for (int attempt = 0; ; attempt++)
-                    {
-                        try
-                        {
-                            File.Move(tempPath, filePath, overwrite: true);
-                            break;
-                        }
-                        catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
-                        {
-                            // External readers can briefly hold the destination without delete sharing.
-                            Thread.Sleep(20 << attempt);
-                        }
-                    }
+                    AtomicFileStore.WriteTextAtomic(filePath, json);
                 }
                 
                 snapshot.IsPersisted = true;

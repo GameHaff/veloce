@@ -18,10 +18,19 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_ProcessPriority"];
         public string Description => LocalizationManager.Instance["Opt_ProcessPriority_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+        public OptimizationScope Scope => OptimizationScope.Session;
+        public string CategoryKey => "Gaming";
+        public bool RequiresElevation => false;
+        public bool RequiresReboot => false;
+        public string TechnicalTarget => "Kernel32!SetPriorityClass (PID + StartTime + ExecutablePath verified)";
+        public string TargetValueDisplay => "High / AboveNormal (per-game session)";
 
         public bool IsSupported() => true;
 
         public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic per game process");
+
+        public Task<OptimizerLiveState> QueryLiveStateAsync() =>
+            Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, "Dynamic per game process", "Session"));
 
         public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
         {

@@ -114,6 +114,11 @@ public partial class MainViewModel
     private RelayCommand? _openPresentMonDownloadCommand;
     public RelayCommand OpenPresentMonDownloadCommand => _openPresentMonDownloadCommand ??= new RelayCommand(_ =>
     {
+        if (!IsPresentMonArchitectureSupported)
+        {
+            ShowCaptureStatus("Perf_Arm64Unsupported");
+            return;
+        }
         try
         {
             using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
@@ -123,7 +128,10 @@ public partial class MainViewModel
         {
             ShowCaptureStatus("Perf_Error", ex.Message);
         }
-    });
+    }, _ => IsPresentMonArchitectureSupported);
+
+    public bool IsPresentMonArchitectureSupported => PresentMonCapture.IsCurrentArchitectureSupported();
+    public bool IsPresentMonUnsupportedOnArm64 => !PresentMonCapture.IsCurrentArchitectureSupported();
 
     internal void SetTelemetryVisibility(bool visible)
     {
@@ -217,7 +225,9 @@ public partial class MainViewModel
     }
 
     private RelayCommand? _startFrameCaptureCommand;
-    public RelayCommand StartFrameCaptureCommand => _startFrameCaptureCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync());
+    public RelayCommand StartFrameCaptureCommand => _startFrameCaptureCommand ??= new RelayCommand(
+        async _ => await StartFrameCaptureAsync(),
+        _ => IsPresentMonArchitectureSupported);
 
     private RelayCommand? _stopFrameCaptureCommand;
     public RelayCommand StopFrameCaptureCommand => _stopFrameCaptureCommand ??= new RelayCommand(async _ =>
@@ -238,7 +248,7 @@ public partial class MainViewModel
 
     private RelayCommand? _captureBenchmarkTrialCommand;
     public RelayCommand CaptureBenchmarkTrialCommand => _captureBenchmarkTrialCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
-        _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete);
+        _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete && IsPresentMonArchitectureSupported);
 
     private RelayCommand? _resetBoostBenchmarkCommand;
     public RelayCommand ResetBoostBenchmarkCommand => _resetBoostBenchmarkCommand ??= new RelayCommand(async _ =>
@@ -336,6 +346,11 @@ public partial class MainViewModel
 
     private Task StartFrameCaptureAsync(bool benchmarkTrial = false)
     {
+        if (!IsPresentMonArchitectureSupported)
+        {
+            ShowCaptureStatus("Perf_Arm64Unsupported");
+            return Task.CompletedTask;
+        }
         if (_captureTask is { IsCompleted: false } || _captureCancellation != null) return Task.CompletedTask;
         var task = RunFrameCaptureCoreAsync(benchmarkTrial);
         _captureTask = task;
@@ -344,6 +359,11 @@ public partial class MainViewModel
 
     private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial)
     {
+        if (!IsPresentMonArchitectureSupported)
+        {
+            ShowCaptureStatus("Perf_Arm64Unsupported");
+            return;
+        }
         if (App.IsSafeMode || SelectedCaptureSessionId is not { } selected ||
             _gameDetectionEngine?.GetActiveTarget(selected) is not { } detected ||
             !_gameSessions.TryGetValue(detected.SessionId, out var active))

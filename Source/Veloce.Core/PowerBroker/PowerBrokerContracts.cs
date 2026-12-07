@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace Veloce.Core.PowerBroker
 {
@@ -14,10 +16,79 @@ namespace Veloce.Core.PowerBroker
         Failed = 2
     }
 
+    public enum PowerBrokerActionType
+    {
+        SetPowerScheme = 0,
+        SetWhitelistedRegistryValue = 1,
+        SetServiceStateAndStartType = 2,
+        SetScheduledTaskState = 3,
+        ToggleHklmStartup = 4,
+        CreateSystemRestorePoint = 5,
+        SetNetworkAdapterDns = 6
+    }
+
+    public sealed class PowerBrokerActionItem
+    {
+        public PowerBrokerActionType ActionType { get; set; }
+        public string SnapshotId { get; set; } = string.Empty;
+        public string OptimizerId { get; set; } = string.Empty;
+
+        // 1. SetPowerScheme / CoreParking
+        public Guid TargetSchemeGuid { get; set; }
+        public Guid ExpectedActiveSchemeGuid { get; set; }
+        public int? CoreParkingMinCoresPercent { get; set; }
+        public int? ExpectedCoreParkingPercent { get; set; }
+
+        // 2. SetWhitelistedRegistryValue
+        public string SubKeyPath { get; set; } = string.Empty;
+        public string ValueName { get; set; } = string.Empty;
+        public RegistryValueKind ValueKind { get; set; } = RegistryValueKind.DWord;
+        public string ValueData { get; set; } = string.Empty;
+        public bool DeleteValue { get; set; }
+        public string ExpectedCurrentValue { get; set; } = string.Empty;
+
+        // 3. SetServiceStateAndStartType
+        public string ServiceName { get; set; } = string.Empty;
+        public string TargetStartType { get; set; } = string.Empty;
+        public string TargetStatus { get; set; } = string.Empty;
+        public string ExpectedCurrentStartType { get; set; } = string.Empty;
+        public string ExpectedCurrentStatus { get; set; } = string.Empty;
+
+        // 4. SetScheduledTaskState
+        public string TaskPath { get; set; } = string.Empty;
+        public bool TargetEnabled { get; set; }
+
+        // 5. ToggleHklmStartup
+        public string EntryName { get; set; } = string.Empty;
+        public bool Use32BitView { get; set; }
+
+        // 6. CreateSystemRestorePoint
+        public string RestorePointDescription { get; set; } = string.Empty;
+
+        // 7. SetNetworkAdapterDns
+        public string AdapterName { get; set; } = string.Empty;
+        public string InterfaceGuid { get; set; } = string.Empty;
+        public string DnsPresetId { get; set; } = string.Empty;
+        public bool UseDhcp { get; set; }
+        public List<string> Ipv4Servers { get; set; } = new();
+        public List<string> Ipv6Servers { get; set; } = new();
+        public string DohTemplate { get; set; } = string.Empty;
+
+        public bool IsRestore { get; set; }
+    }
+
+    public sealed class PowerBrokerActionResult
+    {
+        public int Index { get; set; }
+        public PowerBrokerActionType ActionType { get; set; }
+        public PowerBrokerOutcome Outcome { get; set; }
+        public string ObservedValue { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+    }
+
     /// <summary>
     /// A single-use request from the unelevated app to the elevated power broker.
-    /// The request is written into the requesting user's own data store after the
-    /// recovery record for the change has already been persisted.
+    /// Supports both legacy v1 single power-scheme requests and v2 whitelisted batch requests.
     /// </summary>
     public sealed class PowerBrokerRequest
     {
@@ -29,6 +100,7 @@ namespace Veloce.Core.PowerBroker
         public string SnapshotId { get; set; } = string.Empty;
         public string RequesterSid { get; set; } = string.Empty;
         public DateTime CreatedUtc { get; set; }
+        public List<PowerBrokerActionItem> Actions { get; set; } = new();
     }
 
     /// <summary>The broker's report, written back into the requesting user's own data store.</summary>
@@ -41,15 +113,19 @@ namespace Veloce.Core.PowerBroker
         public string BrokerSid { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; }
+        public List<PowerBrokerActionResult> ActionResults { get; set; } = new();
     }
 
     public static class PowerBrokerProtocol
     {
         public const int CurrentVersion = 1;
+        public const int BatchVersion = 2;
         public const string SetActiveSchemeOperation = "SetActivePowerScheme";
+        public const string ExecuteBatchOperation = "ExecuteBatch";
         public const string BrokerDirectoryName = "PowerBroker";
         public const int MaxRequestFileBytes = 64 * 1024;
         public const int MaxSnapshotFileBytes = 2 * 1024 * 1024;
+        public const int MaxBatchActions = 32;
         public static readonly TimeSpan MaxRequestAge = TimeSpan.FromMinutes(5);
         public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(1);
 

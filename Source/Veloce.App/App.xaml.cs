@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Veloce.App.Cli;
 using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
@@ -213,6 +214,18 @@ namespace Veloce.App
             catch (Exception ex)
             {
                 LogBoot($"Localization error (recovered): {ex.Message}");
+            }
+
+            // 5b. Intercept Headless CLI Commands before single-instance mutex and WPF UI creation
+            if (HeadlessCliRunner.IsHeadlessCommand(e.Args))
+            {
+                if (!Console.IsOutputRedirected)
+                    AttachConsole(-1);
+
+                int cliExitCode = Task.Run(() => HeadlessCliRunner.ExecuteAsync(e.Args, Console.Out)).GetAwaiter().GetResult();
+                Logger.Flush(TimeSpan.FromSeconds(2));
+                Shutdown(cliExitCode);
+                return;
             }
 
             // 6. Single Instance Check & Wake-Up Signal

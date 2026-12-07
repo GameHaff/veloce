@@ -34,10 +34,8 @@ public partial class MainViewModel
 
     private bool IsKoreanHistory => Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
     public SessionHistoryLabels HistoryLabels => IsKoreanHistory ? KoreanHistoryLabels : EnglishHistoryLabels;
-    public bool IsShowingSessionHistory => IsShowingSnapshotList && _sessionHistorySelected;
-    public bool IsShowingRawSnapshots => IsShowingSnapshotList && !_sessionHistorySelected;
-    public string SessionHistoryHeader => _sessionHistorySelected ? HistoryLabels.Title : Loc["Snapshots_Title"];
-    public string SessionDetailsBackLabel => _sessionHistorySelected ? HistoryLabels.BackToHistory : Loc["Session_AllSnapshots"];
+    public string SessionHistoryHeader => _snapshotActiveSubTab == "History" ? HistoryLabels.Title : Loc["Snapshots_Title"];
+    public string SessionDetailsBackLabel => _snapshotActiveSubTab == "History" ? HistoryLabels.BackToHistory : Loc["Session_AllSnapshots"];
 
     public string SessionHistoryQuery
     {
@@ -67,18 +65,27 @@ public partial class MainViewModel
         ? HistoryLabels.Loading : HistoryLabels.Empty;
 
     private RelayCommand? _showSessionHistoryCommand;
-    public RelayCommand ShowSessionHistoryCommand => _showSessionHistoryCommand ??= new RelayCommand(_ => { _sessionHistorySelected = true; RefreshSessionHistory(); });
+    public RelayCommand ShowSessionHistoryCommand => _showSessionHistoryCommand ??= new RelayCommand(_ =>
+    {
+        _sessionHistorySelected = true;
+        _snapshotActiveSubTab = "History";
+        RefreshSessionHistory();
+    });
 
     private RelayCommand? _showRawSnapshotsCommand;
-    public RelayCommand ShowRawSnapshotsCommand => _showRawSnapshotsCommand ??= new RelayCommand(_ => { _sessionHistorySelected = false; RefreshSessionHistory(); });
+    public RelayCommand ShowRawSnapshotsCommand => _showRawSnapshotsCommand ??= new RelayCommand(_ =>
+    {
+        _sessionHistorySelected = false;
+        _snapshotActiveSubTab = "Raw";
+        RefreshSessionHistory();
+    });
 
     private RelayCommand<string>? _openHistorySessionCommand;
     public RelayCommand<string> OpenHistorySessionCommand => _openHistorySessionCommand ??= new RelayCommand<string>(id => { if (id != null) SetSessionDetails(id); });
 
     private void RefreshSessionHistory()
     {
-        OnPropertyChanged(nameof(IsShowingSessionHistory));
-        OnPropertyChanged(nameof(IsShowingRawSnapshots));
+        NotifySnapshotSubTabsChanged();
         OnPropertyChanged(nameof(SessionHistoryHeader));
         OnPropertyChanged(nameof(SessionDetailsBackLabel));
         OnPropertyChanged(nameof(HistoryLabels));

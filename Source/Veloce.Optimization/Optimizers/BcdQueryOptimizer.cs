@@ -12,6 +12,8 @@ namespace Veloce.Optimization.Optimizers
         public string Name => LocalizationManager.Instance["Opt_BCD"];
         public string Description => LocalizationManager.Instance["Opt_BCD_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Experimental;
+        public string CategoryKey => "Audit";
+        public string TechnicalTarget => "bcdedit.exe /enum {current} (Read-Only)";
 
         public bool IsSupported() => true;
 
