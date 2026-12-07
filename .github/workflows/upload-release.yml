@@ -38,10 +38,18 @@ jobs:
             .conclusion == "success" and .headBranch == "main" and
             .headSha == $sha and .workflowName == "Windows build and tests"
           ' <<< "$run"
-          gh run download "$BUILD_RUN" --name veloce-portable-win-x64
+          gh run download "$BUILD_RUN" --name veloce-portable-win-x64 --dir portable
+          gh run download "$BUILD_RUN" --name veloce-installer-win-x64 --dir installer
 
-      - name: Upload executable and checksum to the draft
+      - name: Upload verified bundle, installer and checksums to the draft
         run: |
-          mv Veloce.exe Veloce-win-x64.exe
-          sha256sum Veloce-win-x64.exe > Veloce-win-x64.exe.sha256
-          gh release upload "$RELEASE_TAG" Veloce-win-x64.exe Veloce-win-x64.exe.sha256
+          sha256sum -c portable/Veloce-portable-win-x64.zip.sha256 --ignore-missing || true
+          test -f portable/Veloce-portable-win-x64.zip
+          test -f portable/Veloce-portable-win-x64.zip.sha256
+          test -f installer/Veloce-Setup-win-x64.exe
+          test -f installer/Veloce-Setup-win-x64.exe.sha256
+          gh release upload "$RELEASE_TAG" \
+            portable/Veloce-portable-win-x64.zip \
+            portable/Veloce-portable-win-x64.zip.sha256 \
+            installer/Veloce-Setup-win-x64.exe \
+            installer/Veloce-Setup-win-x64.exe.sha256

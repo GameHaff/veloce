@@ -46,10 +46,18 @@ namespace Veloce.Management
     {
         private static readonly HashSet<string> ProtectedCoreServices = new(StringComparer.OrdinalIgnoreCase)
         {
-            "RpcSs", "EventLog", "CryptSvc", "DcomLaunch", "WinDefend", "DWM", "PlugPlay",
-            "Dnscache", "Dhcp", "TrustedInstaller", "wuauserv", "LanmanWorkstation", "LanmanServer",
-            "mpssvc", "BrokerInfrastructure", "LSM", "SamSs", "UserManager", "CoreMessagingRegistrar"
+            "RpcSs", "RpcEptMapper", "EventLog", "EventSystem", "SENS",
+            "CryptSvc", "DcomLaunch", "WinDefend", "SecurityHealthService",
+            "BFE", "mpssvc", "PlugPlay", "DeviceInstall",
+            "Dnscache", "Dhcp", "TrustedInstaller", "wuauserv",
+            "LanmanWorkstation", "LanmanServer",
+            "BrokerInfrastructure", "SystemEventsBroker", "LSM", "SamSs",
+            "UserManager", "CoreMessagingRegistrar", "StateRepository",
+            "Appinfo", "Power", "Schedule", "Winmgmt", "ProfSvc"
         };
+
+        internal static bool IsProtectedService(string serviceName) =>
+            !string.IsNullOrWhiteSpace(serviceName) && ProtectedCoreServices.Contains(serviceName);
 
         public Task<List<WindowsServiceItem>> GetAllServicesAsync()
         {

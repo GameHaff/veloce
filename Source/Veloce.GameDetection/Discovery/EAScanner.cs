@@ -24,32 +24,46 @@ namespace Veloce.GameDetection.Discovery
                     foreach (var root in eaRoots)
                     {
                         if (ct.IsCancellationRequested) break;
-                        if (!Directory.Exists(root)) continue;
+                        string? normalizedRoot = ExecutableCandidate.TryNormalizePath(root);
+                        if (normalizedRoot == null || !Directory.Exists(normalizedRoot)) continue;
 
-                        foreach (var sub in Directory.GetDirectories(root))
+                        IEnumerable<string> subDirs;
+                        try { subDirs = Directory.EnumerateDirectories(normalizedRoot); }
+                        catch { continue; }
+
+                        foreach (var sub in subDirs)
                         {
                             if (ct.IsCancellationRequested) break;
-                            string gameName = Path.GetFileName(sub);
-                            var exes = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly)
-                                .Where(e => !ExecutableCandidate.IsAuxiliary(e))
-                                .OrderByDescending(e => new FileInfo(e).Length)
-                                .ToList();
-
-                            if (exes.Count > 0)
+                            try
                             {
-                                var mainExe = exes[0];
-                                list.Add(new GameProfile
+                                string? normSub = ExecutableCandidate.TryNormalizePath(sub);
+                                if (normSub == null) continue;
+
+                                string gameName = Path.GetFileName(normSub);
+                                var mainExe = Directory.GetFiles(normSub, "*.exe", SearchOption.TopDirectoryOnly)
+                                    .Select(ExecutableCandidate.TryNormalizePath)
+                                    .Where(e => e != null && !ExecutableCandidate.IsAuxiliary(e) &&
+                                                ExecutableCandidate.TryResolveContainedPath(normSub, Path.GetFileName(e), requireExe: true) != null)
+                                    .Select(e => e!)
+                                    .OrderByDescending(ExecutableCandidate.SafeFileLength)
+                                    .FirstOrDefault();
+
+                                if (mainExe != null)
                                 {
-                                    Name = gameName,
-                                    ExecutablePath = mainExe,
-                                    ProcessName = Path.GetFileNameWithoutExtension(mainExe),
-                                    Launcher = "EA",
-                                    DiscoverySource = "AutoDiscovered",
-                                    InstallationDirectory = sub,
-                                    AutoRestore = true,
-                                    ProfileType = PerformanceProfileType.Gaming
-                                });
+                                    list.Add(new GameProfile
+                                    {
+                                        Name = gameName,
+                                        ExecutablePath = mainExe,
+                                        ProcessName = Path.GetFileNameWithoutExtension(mainExe),
+                                        Launcher = "EA",
+                                        DiscoverySource = "AutoDiscovered",
+                                        InstallationDirectory = normSub,
+                                        AutoRestore = true,
+                                        ProfileType = PerformanceProfileType.Gaming
+                                    });
+                                }
                             }
+                            catch { }
                         }
                     }
                 }

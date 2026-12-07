@@ -43,13 +43,13 @@ namespace Veloce.GameDetection.Discovery
                             if (ct.IsCancellationRequested) break;
                             try
                             {
-                                var (gameName, installDir) = ParseManifest(manifest);
-                                if (string.IsNullOrEmpty(gameName) || string.IsNullOrEmpty(installDir)) continue;
+                                var (gameName, installDir, isInstalled) = ParseManifest(File.ReadAllText(manifest));
+                                if (!isInstalled || string.IsNullOrWhiteSpace(gameName) || string.IsNullOrWhiteSpace(installDir)) continue;
 
-                                string gameFolder = Path.Combine(commonDir, installDir);
-                                if (!Directory.Exists(gameFolder)) continue;
+                                string? gameFolder = ExecutableCandidate.TryResolveContainedPath(commonDir, installDir, requireExe: false);
+                                if (gameFolder == null || !Directory.Exists(gameFolder)) continue;
 
-                                string? primaryExe = FindPrimaryExecutable(gameFolder);
+                                string? primaryExe = ExecutableCandidate.TryNormalizePath(FindPrimaryExecutable(gameFolder));
                                 if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
                                 {
                                     string procName = Path.GetFileNameWithoutExtension(primaryExe);
@@ -83,47 +83,78 @@ namespace Veloce.GameDetection.Discovery
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-                if (key?.GetValue("SteamPath") is string path) return path;
+                if (key?.GetValue("SteamPath") is string path &&
+                    ExecutableCandidate.TryNormalizePath(path) is { } normalizedHkcu)
+                {
+                    return normalizedHkcu;
+                }
 
                 using var key64 = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam");
-                if (key64?.GetValue("InstallPath") is string p64) return p64;
+                if (key64?.GetValue("InstallPath") is string p64 &&
+                    ExecutableCandidate.TryNormalizePath(p64) is { } normalizedHklm)
+                {
+                    return normalizedHklm;
+                }
             }
             catch { }
 
             string def = @"C:\Program Files (x86)\Steam";
-            return Directory.Exists(def) ? def : null;
+            return Directory.Exists(def) ? ExecutableCandidate.TryNormalizePath(def) : null;
         }
 
-        private static List<string> GetSteamLibraries(string steamPath)
+        internal static List<string> ParseLibraryPathsFromVdf(string steamPath, string vdfContent)
         {
-            var libs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { steamPath };
-            string vdfPath = Path.Combine(steamPath, "steamapps", "libraryfolders.vdf");
-            if (File.Exists(vdfPath))
+            var libs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (ExecutableCandidate.TryNormalizePath(steamPath) is { } rootLib)
+                libs.Add(rootLib);
+
+            var matches = Regex.Matches(vdfContent, "\"path\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
+            foreach (Match m in matches)
             {
-                try
-                {
-                    string content = File.ReadAllText(vdfPath);
-                    var matches = Regex.Matches(content, "\"path\"\\s+\"([^\"]+)\"");
-                    foreach (Match m in matches)
-                    {
-                        if (m.Groups.Count > 1)
-                        {
-                            string p = m.Groups[1].Value.Replace(@"\\", @"\");
-                            if (Directory.Exists(p)) libs.Add(p);
-                        }
-                    }
-                }
-                catch { }
+                if (m.Groups.Count <= 1) continue;
+                string raw = UnescapeVdfString(m.Groups[1].Value);
+                if (ExecutableCandidate.TryNormalizePath(raw) is { } normalized)
+                    libs.Add(normalized);
             }
             return libs.ToList();
         }
 
-        private static (string Name, string InstallDir) ParseManifest(string acfPath)
+        private static string UnescapeVdfString(string value)
         {
-            string content = File.ReadAllText(acfPath);
-            var mName = Regex.Match(content, "\"name\"\\s+\"([^\"]+)\"");
-            var mDir = Regex.Match(content, "\"installdir\"\\s+\"([^\"]+)\"");
-            return (mName.Success ? mName.Groups[1].Value : "", mDir.Success ? mDir.Groups[1].Value : "");
+            if (value.StartsWith(@"\\\\", StringComparison.Ordinal))
+                return @"\\" + value[4..].Replace(@"\\", @"\", StringComparison.Ordinal);
+            if (value.StartsWith(@"\\", StringComparison.Ordinal))
+                return @"\\" + value[2..].Replace(@"\\", @"\", StringComparison.Ordinal);
+            return value.Replace(@"\\", @"\", StringComparison.Ordinal);
+        }
+
+        private static List<string> GetSteamLibraries(string steamPath)
+        {
+            string normalizedSteam = ExecutableCandidate.TryNormalizePath(steamPath) ?? steamPath;
+            string vdfPath = Path.Combine(normalizedSteam, "steamapps", "libraryfolders.vdf");
+            if (!File.Exists(vdfPath))
+                return new List<string> { normalizedSteam };
+
+            try
+            {
+                string content = File.ReadAllText(vdfPath);
+                return ParseLibraryPathsFromVdf(normalizedSteam, content)
+                    .Where(Directory.Exists)
+                    .ToList();
+            }
+            catch
+            {
+                return new List<string> { normalizedSteam };
+            }
+        }
+
+        internal static (string Name, string InstallDir, bool IsInstalled) ParseManifest(string content)
+        {
+            var mName = Regex.Match(content, "\"name\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
+            var mDir = Regex.Match(content, "\"installdir\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
+            var mFlags = Regex.Match(content, "\"StateFlags\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase);
+            bool isInstalled = !mFlags.Success || (int.TryParse(mFlags.Groups[1].Value, out int flags) && (flags & 4) != 0);
+            return (mName.Success ? mName.Groups[1].Value : "", mDir.Success ? mDir.Groups[1].Value : "", isInstalled);
         }
 
         internal static string? FindPrimaryExecutable(string folder)
@@ -132,36 +163,16 @@ namespace Veloce.GameDetection.Discovery
             {
                 var exes = Directory.GetFiles(folder, "*.exe", SearchOption.TopDirectoryOnly)
                     .Where(e => !IsExcludedExe(e))
-                    .OrderByDescending(e => new FileInfo(e).Length)
+                    .OrderByDescending(SafeFileLength)
                     .ToList();
 
                 if (exes.Count > 0) return exes[0];
 
-                // Search up to 2 levels of subdirectories (e.g. Binaries/Win64, bin/x64) without full disk crawl
+                // Search up to 3 levels of subdirectories (e.g. Binaries/Win64, Game/Binaries/Win64) without full disk crawl
                 var subExes = new List<string>();
-                foreach (var sub in Directory.GetDirectories(folder))
-                {
-                    try
-                    {
-                        var found = Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly)
-                            .Where(e => !IsExcludedExe(e));
-                        subExes.AddRange(found);
+                CollectSubdirectoryExes(folder, remainingDepth: 3, subExes);
 
-                        foreach (var sub2 in Directory.GetDirectories(sub))
-                        {
-                            try
-                            {
-                                var found2 = Directory.GetFiles(sub2, "*.exe", SearchOption.TopDirectoryOnly)
-                                    .Where(e => !IsExcludedExe(e));
-                                subExes.AddRange(found2);
-                            }
-                            catch { }
-                        }
-                    }
-                    catch { }
-                }
-
-                return subExes.OrderByDescending(e => new FileInfo(e).Length).FirstOrDefault();
+                return subExes.OrderByDescending(SafeFileLength).FirstOrDefault();
             }
             catch
             {
@@ -169,10 +180,31 @@ namespace Veloce.GameDetection.Discovery
             }
         }
 
-        private static bool IsExcludedExe(string path)
+        private static void CollectSubdirectoryExes(string directory, int remainingDepth, List<string> output)
         {
-            string name = Path.GetFileName(path).ToLowerInvariant();
-            return ExecutableCandidate.IsAuxiliary(name);
+            if (remainingDepth <= 0) return;
+            string[] children;
+            try { children = Directory.GetDirectories(directory); }
+            catch { return; }
+
+            foreach (var sub in children)
+            {
+                try
+                {
+                    output.AddRange(Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly)
+                        .Where(e => !IsExcludedExe(e)));
+                    CollectSubdirectoryExes(sub, remainingDepth - 1, output);
+                }
+                catch { }
+            }
         }
+
+        private static long SafeFileLength(string path)
+        {
+            try { return new FileInfo(path).Length; }
+            catch { return -1; }
+        }
+
+        private static bool IsExcludedExe(string path) => ExecutableCandidate.IsAuxiliary(path);
     }
 }

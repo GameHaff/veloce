@@ -9,6 +9,7 @@ namespace Veloce.Native
         public const uint PROCESS_QUERY_INFORMATION = 0x0400;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         public const uint PROCESS_SET_INFORMATION = 0x0200;
+        public const uint PROCESS_SET_QUOTA = 0x0100;
 
         public const uint NORMAL_PRIORITY_CLASS = 0x00000020;
         public const uint BELOW_NORMAL_PRIORITY_CLASS = 0x00004000;
@@ -186,7 +187,7 @@ namespace Veloce.Native
         public static extern int NtQueryTimerResolution(out uint MinimumResolution, out uint MaximumResolution, out uint CurrentResolution);
 
         [DllImport("ntdll.dll", SetLastError = true)]
-        public static extern int NtSetTimerResolution(uint DesiredResolution, bool SetResolution, out uint CurrentResolution);
+        public static extern int NtSetTimerResolution(uint DesiredResolution, [MarshalAs(UnmanagedType.U1)] bool SetResolution, out uint CurrentResolution);
         #endregion
     }
 }

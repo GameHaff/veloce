@@ -35,7 +35,7 @@ namespace Veloce.GameDetection
         {
             lock (_lock)
             {
-                return _profiles.ToList();
+                return _profiles.Select(p => p.Copy()).ToList();
             }
         }
 
@@ -54,7 +54,7 @@ namespace Veloce.GameDetection
                     p.ProcessName.Equals(processName, StringComparison.OrdinalIgnoreCase) ||
                     (!string.IsNullOrEmpty(p.ExecutablePath) && (
                         Path.GetFileNameWithoutExtension(p.ExecutablePath).Equals(cleanProcName, StringComparison.OrdinalIgnoreCase) ||
-                        Path.GetFileName(p.ExecutablePath).Equals(processName, StringComparison.OrdinalIgnoreCase))));
+                        Path.GetFileName(p.ExecutablePath).Equals(processName, StringComparison.OrdinalIgnoreCase))))?.Copy();
             }
         }
 
@@ -62,20 +62,116 @@ namespace Veloce.GameDetection
         {
             lock (_lock)
             {
+                NormalizePaths(profile);
                 int index = _profiles.FindIndex(p => p.Id == profile.Id || 
                     (!string.IsNullOrEmpty(p.ExecutablePath) && !string.IsNullOrEmpty(profile.ExecutablePath) && 
-                     Path.GetFullPath(p.ExecutablePath).Equals(Path.GetFullPath(profile.ExecutablePath), StringComparison.OrdinalIgnoreCase)));
+                     string.Equals(Discovery.ExecutableCandidate.TryNormalizePath(p.ExecutablePath),
+                         Discovery.ExecutableCandidate.TryNormalizePath(profile.ExecutablePath), StringComparison.OrdinalIgnoreCase)));
 
                 if (index >= 0)
                 {
-                    _profiles[index] = profile;
+                    _profiles[index] = profile.Copy();
                 }
                 else
                 {
-                    _profiles.Add(profile);
+                    _profiles.Add(profile.Copy());
                 }
-                SaveProfiles();
+                if (!SaveProfiles())
+                    Logger.Warning($"Failed to persist game profile [{profile.Name}].", "GameDetection");
             }
+        }
+
+        public int MergeProfiles(IEnumerable<GameProfile> discovered)
+        {
+            lock (_lock)
+            {
+                int changed = 0;
+                var existingMap = new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in _profiles)
+                {
+                    string key = NormalizeKey(p.ExecutablePath, p.ProcessName);
+                    if (!string.IsNullOrEmpty(key) && !existingMap.ContainsKey(key))
+                        existingMap[key] = p;
+                }
+
+                foreach (var game in discovered)
+                {
+                    NormalizePaths(game);
+                    string key = NormalizeKey(game.ExecutablePath, game.ProcessName);
+                    existingMap.TryGetValue(key, out var existingProfile);
+
+                    if (existingProfile == null && game.Launcher == "Riot" && game.Name == "VALORANT")
+                    {
+                        var gameDirectory = Path.GetDirectoryName(game.ExecutablePath);
+                        if (gameDirectory != null)
+                        {
+                            var oldPath = Discovery.ExecutableCandidate.TryNormalizePath(
+                                Path.Combine(gameDirectory, "..", "..", "..", "VALORANT.exe"));
+                            existingProfile = _profiles.FirstOrDefault(profile => !profile.IsCustom &&
+                                profile.DiscoverySource == "AutoDiscovered" && profile.Launcher == "Riot" &&
+                                profile.Name == "VALORANT" && oldPath != null &&
+                                string.Equals(Discovery.ExecutableCandidate.TryNormalizePath(profile.ExecutablePath),
+                                    oldPath, StringComparison.OrdinalIgnoreCase));
+                            if (existingProfile != null)
+                            {
+                                existingProfile.ExecutablePath = game.ExecutablePath;
+                                existingProfile.ProcessName = game.ProcessName;
+                                existingProfile.InstallationDirectory = game.InstallationDirectory;
+                            }
+                        }
+                    }
+
+                    if (existingProfile == null && game.Launcher == "Roblox")
+                    {
+                        existingProfile = _profiles.FirstOrDefault(profile =>
+                            profile.Launcher == "Roblox" && profile.DiscoverySource == "AutoDiscovered" &&
+                            string.Equals(profile.ProcessName, game.ProcessName, StringComparison.OrdinalIgnoreCase));
+                        if (existingProfile != null)
+                        {
+                            existingProfile.ExecutablePath = game.ExecutablePath;
+                            existingProfile.InstallationDirectory = game.InstallationDirectory;
+                        }
+                    }
+
+                    if (existingProfile == null)
+                    {
+                        var copy = game.Copy();
+                        _profiles.Add(copy);
+                        if (!string.IsNullOrEmpty(key)) existingMap[key] = copy;
+                        changed++;
+                        continue;
+                    }
+
+                    existingProfile.Launcher = game.Launcher;
+                    existingProfile.DiscoverySource = "AutoDiscovered";
+                    existingProfile.LastDiscoveredAt = DateTime.Now;
+                    if (string.IsNullOrEmpty(existingProfile.ExecutablePath))
+                        existingProfile.ExecutablePath = game.ExecutablePath;
+                    changed++;
+                }
+
+                if (changed > 0 && !SaveProfiles())
+                    Logger.Warning("Failed to save merged discovered game profiles.", "GameDetection");
+
+                return changed;
+            }
+        }
+
+        private static void NormalizePaths(GameProfile profile)
+        {
+            if (!string.IsNullOrWhiteSpace(profile.ExecutablePath) &&
+                Discovery.ExecutableCandidate.TryNormalizePath(profile.ExecutablePath) is { } normExe)
+                profile.ExecutablePath = normExe;
+            if (!string.IsNullOrWhiteSpace(profile.InstallationDirectory) &&
+                Discovery.ExecutableCandidate.TryNormalizePath(profile.InstallationDirectory) is { } normDir)
+                profile.InstallationDirectory = normDir;
+        }
+
+        private static string NormalizeKey(string? exePath, string? processName)
+        {
+            if (Discovery.ExecutableCandidate.TryNormalizePath(exePath) is { } normExe)
+                return normExe.ToLowerInvariant();
+            return (processName ?? string.Empty).Trim().ToLowerInvariant();
         }
 
         public void DeleteProfile(string id)
@@ -83,7 +179,8 @@ namespace Veloce.GameDetection
             lock (_lock)
             {
                 _profiles.RemoveAll(p => p.Id == id);
-                SaveProfiles();
+                if (!SaveProfiles())
+                    Logger.Warning($"Failed to persist game profile deletion [{id}].", "GameDetection");
             }
         }
 
@@ -113,7 +210,8 @@ namespace Veloce.GameDetection
                 var profile = _profiles.Find(profile => profile.Id == profileId);
                 if (profile == null) return;
                 profile.LastPlayed = when;
-                SaveProfiles();
+                if (!SaveProfiles())
+                    Logger.Warning($"Failed to persist LastPlayed timestamp for profile [{profileId}].", "GameDetection");
             }
         }
 
@@ -132,7 +230,11 @@ namespace Veloce.GameDetection
                         var loaded = JsonSerializer.Deserialize<List<GameProfile>>(json);
                         if (loaded != null && loaded.Count > 0)
                         {
-                            _profiles.AddRange(loaded);
+                            foreach (var p in loaded)
+                            {
+                                NormalizePaths(p);
+                                _profiles.Add(p);
+                            }
                         }
                     }
                     catch (Exception ex)

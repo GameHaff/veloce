@@ -86,117 +86,68 @@ namespace Veloce.App
             }
 
             // Stage 3: Hardware Monitor Engine
-            try
-            {
-                progress?.Report(new InitializationProgress { Stage = InitializationStage.HardwareEngine, Message = "Initializing hardware monitor" });
-                container.HardwareEngine = new HardwareMonitorEngine();
-                LogStage("3. Hardware Engine", true);
-            }
-            catch (Exception ex)
-            {
-                container.HardwareEngine ??= new HardwareMonitorEngine();
-                LogStage($"3. Hardware Engine warning: {ex.Message}", false);
-            }
+            container.HardwareEngine = TryInitialize("3. Hardware Engine", InitializationStage.HardwareEngine,
+                "Initializing hardware monitor", progress, () => new HardwareMonitorEngine())!;
 
             // Stage 4: Game Repository
-            try
-            {
-                progress?.Report(new InitializationProgress { Stage = InitializationStage.GameRepository, Message = "Loading game repository" });
-                container.GameRepo = new GameProfileRepository();
-                LogStage("4. Game Repository", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"4. Game Repository warning: {ex.Message}", false);
-                container.GameRepo = new GameProfileRepository();
-            }
+            container.GameRepo = TryInitialize("4. Game Repository", InitializationStage.GameRepository,
+                "Loading game repository", progress, () => new GameProfileRepository())!;
 
             // Stage 5: Snapshot Engine
-            try
-            {
-                progress?.Report(new InitializationProgress { Stage = InitializationStage.SnapshotEngine, Message = "Loading snapshot engine" });
-                container.SnapshotEngine = new SnapshotEngine();
-                LogStage("5. Snapshot Engine", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"5. Snapshot Engine warning: {ex.Message}", false);
-                container.SnapshotEngine = new SnapshotEngine();
-            }
+            container.SnapshotEngine = TryInitialize("5. Snapshot Engine", InitializationStage.SnapshotEngine,
+                "Loading snapshot engine", progress, () => new SnapshotEngine())!;
 
             // Stage 6: Crash Recovery
-            try
-            {
-                progress?.Report(new InitializationProgress { Stage = InitializationStage.CrashRecovery, Message = "Checking session recovery" });
-                container.RecoveryEngine = new CrashRecoveryEngine(container.SnapshotEngine);
-                LogStage("6. Crash Recovery Engine", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"6. Crash Recovery warning: {ex.Message}", false);
-                container.RecoveryEngine = new CrashRecoveryEngine(container.SnapshotEngine);
-            }
+            container.RecoveryEngine = TryInitialize("6. Crash Recovery Engine", InitializationStage.CrashRecovery,
+                "Checking session recovery", progress,
+                () => container.SnapshotEngine != null ? new CrashRecoveryEngine(container.SnapshotEngine) : null!)!;
 
             // Stage 7: Boost Engine
-            try
-            {
-                progress?.Report(new InitializationProgress { Stage = InitializationStage.BoostEngine, Message = "Loading boost optimizers" });
-                container.BoostEngine = new BoostEngine(container.SnapshotEngine);
-                LogStage("7. Boost Engine", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"7. Boost Engine error: {ex.Message}", false);
-                container.BoostEngine = new BoostEngine(container.SnapshotEngine);
-            }
+            container.BoostEngine = TryInitialize("7. Boost Engine", InitializationStage.BoostEngine,
+                "Loading boost optimizers", progress,
+                () => container.SnapshotEngine != null ? new BoostEngine(container.SnapshotEngine) : null!)!;
 
             // Stage 8: Game Discovery & Detection Engine
-            try
-            {
-                container.DiscoveryEngine = new GameDiscoveryEngine();
-                container.GameDetectionEngine = new GameDetectionEngine(container.GameRepo);
-                LogStage("8. Game Detection & Discovery", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"8. Game Detection warning: {ex.Message}", false);
-                container.DiscoveryEngine ??= new GameDiscoveryEngine();
-                container.GameDetectionEngine ??= new GameDetectionEngine(container.GameRepo);
-            }
+            container.DiscoveryEngine = TryInitialize("8a. Game Discovery", InitializationStage.Completed,
+                null, null, () => new GameDiscoveryEngine())!;
+            container.GameDetectionEngine = TryInitialize("8b. Game Detection", InitializationStage.Completed,
+                null, null, () => container.GameRepo != null ? new GameDetectionEngine(container.GameRepo) : null!)!;
 
             // Stage 9: Cleaner Engine
-            try
-            {
-                container.CleanerEngine = new CleanerEngine();
-                LogStage("9. Cleaner Engine", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"9. Cleaner Engine warning: {ex.Message}", false);
-                container.CleanerEngine = new CleanerEngine();
-            }
+            container.CleanerEngine = TryInitialize("9. Cleaner Engine", InitializationStage.Completed,
+                null, null, () => new CleanerEngine())!;
 
             // Stage 10: Management Subsystems (Debloat, Services, Security, Startup)
-            try
-            {
-                container.DebloatManager = new DebloatManager();
-                container.ServiceManager = new ServiceManager();
-                container.SecurityScanner = new SecurityScanner();
-                container.StartupManager = new StartupManager();
-                LogStage("10. Management Subsystems", true);
-            }
-            catch (Exception ex)
-            {
-                LogStage($"10. Management Subsystems warning: {ex.Message}", false);
-                container.DebloatManager ??= new DebloatManager();
-                container.ServiceManager ??= new ServiceManager();
-                container.SecurityScanner ??= new SecurityScanner();
-                container.StartupManager ??= new StartupManager();
-            }
+            container.DebloatManager = TryInitialize("10a. Debloat Manager", InitializationStage.Completed,
+                null, null, () => new DebloatManager())!;
+            container.ServiceManager = TryInitialize("10b. Service Manager", InitializationStage.Completed,
+                null, null, () => new ServiceManager())!;
+            container.SecurityScanner = TryInitialize("10c. Security Scanner", InitializationStage.Completed,
+                null, null, () => new SecurityScanner())!;
+            container.StartupManager = TryInitialize("10d. Startup Manager", InitializationStage.Completed,
+                null, null, () => new StartupManager())!;
 
             progress?.Report(new InitializationProgress { Stage = InitializationStage.Completed, Message = "Subsystems ready" });
             LogStage("=== All Subsystems Initialized ===", true);
             return Task.FromResult(container);
+        }
+
+        private static T? TryInitialize<T>(string label, InitializationStage stage, string? statusMessage,
+            IProgress<InitializationProgress>? progress, Func<T> factory) where T : class
+        {
+            try
+            {
+                if (statusMessage != null)
+                    progress?.Report(new InitializationProgress { Stage = stage, Message = statusMessage });
+                var instance = factory();
+                LogStage(label, instance != null);
+                return instance;
+            }
+            catch (Exception ex)
+            {
+                LogStage($"{label} failed: {ex.Message}", false);
+                return null;
+            }
         }
 
         private static void LogStage(string stage, bool success)
@@ -205,7 +156,7 @@ namespace Veloce.App
             Logger.Info(msg, "InitializationManager");
             try
             {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
+                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Logs");
                 Directory.CreateDirectory(logDir);
                 string startupLog = Path.Combine(logDir, "startup.log");
                 File.AppendAllText(startupLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");

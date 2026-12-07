@@ -18,12 +18,14 @@ try {
     Invoke-Installer $setupPath $args
     Invoke-Installer $setupPath $args
     $exe = Join-Path $destination 'Veloce.exe'
+    $broker = Join-Path $destination 'Veloce.PowerBroker.exe'
     $uninstaller = Join-Path $destination 'unins000.exe'
-    if (!(Test-Path $exe) -or !(Test-Path $uninstaller)) { throw 'Installed application or uninstaller missing.' }
+    if (!(Test-Path $exe) -or !(Test-Path $broker) -or !(Test-Path $uninstaller)) { throw 'Installed application, power broker, or uninstaller missing.' }
     if ((Get-FileHash $exe).Hash -ne (Get-FileHash 'Build/Standalone/Veloce.exe').Hash) { throw 'Installed executable differs from build.' }
+    if ((Get-FileHash $broker).Hash -ne (Get-FileHash 'Build/Standalone/Veloce.PowerBroker.exe').Hash) { throw 'Installed power broker differs from build.' }
     if ((Get-Content $marker) -ne 'preserve-me') { throw 'Update changed user data.' }
     Invoke-Installer $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-    if (Test-Path $exe) { throw 'Uninstall left the installed executable behind.' }
+    if ((Test-Path $exe) -or (Test-Path $broker)) { throw 'Uninstall left installed binaries behind.' }
     if ((Get-Content $marker) -ne 'preserve-me') { throw 'Uninstall did not preserve user data.' }
     Invoke-Installer $setupPath $args
     Invoke-Installer $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PURGEDATA')

@@ -76,7 +76,9 @@ try {
     $selfElevationType = [VeloceTokenCheck]::GetElevationType([Diagnostics.Process]::GetCurrentProcess().Handle)
     Write-Host "Token elevation types: app=$appElevationType, launching context=$selfElevationType (1=Default, 2=Full, 3=Limited)"
     if ($appElevationType -eq 2 -and $selfElevationType -ne 2) { throw 'The app started with an elevated token.' }
-    Write-Host 'The installer finish page launched Veloce without elevation beyond the launching context.'
+    $brokerRunning = Get-Process -Name Veloce.PowerBroker -ErrorAction SilentlyContinue
+    if ($brokerRunning) { throw 'The elevated power broker started unexpectedly at launch.' }
+    Write-Host 'The installer finish page launched Veloce without elevating or starting the power broker.'
 } finally {
     if ($app -and !$app.HasExited) { Stop-Process -Id $app.Id -Force }
     if ($installer -and !$installer.HasExited) { Stop-Process -Id $installer.Id -Force -ErrorAction SilentlyContinue }

@@ -63,7 +63,15 @@ namespace Veloce.Management
             return Task.Run(() =>
             {
                 var detected = new List<DetectedSecurityModule>();
-                var runningProcesses = Process.GetProcesses().Select(p => p.ProcessName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var runningProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var proc in Process.GetProcesses())
+                {
+                    using (proc)
+                    {
+                        try { runningProcesses.Add(proc.ProcessName); }
+                        catch { }
+                    }
+                }
 
                 foreach (var mod in KnownModules)
                 {
@@ -101,23 +109,51 @@ namespace Veloce.Management
         {
             try
             {
-                if (!string.IsNullOrEmpty(module.UninstallerPath) && File.Exists(module.UninstallerPath))
+                if (!TryValidateUninstallerPath(module.DetectedPath, module.UninstallerPath, out string validatedPath))
+                    return false;
+
+                Logger.Info($"Launching official vendor uninstaller for '{module.Name}': {validatedPath}", "SecurityScanner");
+                using var started = Process.Start(new ProcessStartInfo
                 {
-                    Logger.Info($"Launching official vendor uninstaller for '{module.Name}': {module.UninstallerPath}", "SecurityScanner");
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = module.UninstallerPath,
-                        UseShellExecute = true
-                    });
-                    module.State = SecurityModuleState.UninstallerLaunched;
-                    return true;
-                }
+                    FileName = validatedPath,
+                    UseShellExecute = true
+                });
+                module.State = SecurityModuleState.UninstallerLaunched;
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.Error($"Failed to launch uninstaller for {module.Name}: {ex.Message}", "SecurityScanner");
             }
             return false;
+        }
+
+        private static bool TryValidateUninstallerPath(string detectedRoot, string? uninstallerPath, out string validatedPath)
+        {
+            validatedPath = string.Empty;
+            if (string.IsNullOrWhiteSpace(detectedRoot) || string.IsNullOrWhiteSpace(uninstallerPath))
+                return false;
+
+            try
+            {
+                string fullExe = Path.GetFullPath(uninstallerPath);
+                string fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(detectedRoot)) + Path.DirectorySeparatorChar;
+                if (new Uri(fullExe).IsUnc ||
+                    !fullExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                    !fullExe.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(fullExe) ||
+                    (File.GetAttributes(fullExe) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return false;
+                }
+
+                validatedPath = fullExe;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public async Task<SecurityModuleState> VerifyUninstallationAsync(DetectedSecurityModule module)

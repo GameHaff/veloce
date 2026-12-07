@@ -17,30 +17,44 @@ namespace Veloce.Optimization.Optimizers
 
         public Task<string> QueryCurrentValueAsync()
         {
-            return Task.Run(() =>
+            return Task.Run(async () =>
             {
                 try
                 {
+                    string systemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                    string bcdPath = string.IsNullOrWhiteSpace(systemDir) ? "bcdedit.exe" : System.IO.Path.Combine(systemDir, "bcdedit.exe");
                     var psi = new ProcessStartInfo
                     {
-                        FileName = "bcdedit.exe",
+                        FileName = bcdPath,
                         Arguments = "/enum {current}",
                         RedirectStandardOutput = true,
+                        RedirectStandardError = true,
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(3000);
-                        if (output.Contains("useplatformclock", StringComparison.OrdinalIgnoreCase))
+                        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+                        var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
+                        try
                         {
-                            return "BCD: useplatformclock present";
+                            await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+                            string output = await outTask.ConfigureAwait(false);
+                            _ = await errTask.ConfigureAwait(false);
+                            if (output.Contains("useplatformclock", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return "BCD: useplatformclock present";
+                            }
+                            if (output.Contains("disabledynamictick", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return "BCD: disabledynamictick present";
+                            }
                         }
-                        if (output.Contains("disabledynamictick", StringComparison.OrdinalIgnoreCase))
+                        catch (OperationCanceledException)
                         {
-                            return "BCD: disabledynamictick present";
+                            try { proc.Kill(entireProcessTree: true); } catch { }
                         }
                     }
                 }

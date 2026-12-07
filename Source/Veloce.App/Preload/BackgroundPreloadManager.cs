@@ -116,9 +116,13 @@ namespace Veloce.App.Preload
 
         public async Task StartPreloadAsync(SubsystemContainer container, CancellationToken externalToken = default)
         {
-            _preloadCts?.Cancel();
-            _preloadCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-            var token = _preloadCts.Token;
+            if (_disposed) return;
+
+            var nextCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+            var previousCts = Interlocked.Exchange(ref _preloadCts, nextCts);
+            try { previousCts?.Cancel(); } catch { }
+            try { previousCts?.Dispose(); } catch { }
+            var token = nextCts.Token;
 
             _completedModules = 0;
             Logger.Info("[Preload] Starting non-blocking read-only system discovery...", "PreloadManager");
@@ -143,12 +147,13 @@ namespace Veloce.App.Preload
 
         private async Task ExecuteBoundedTaskAsync(string moduleName, Func<Task> taskFunc, CancellationToken token)
         {
+            if (_disposed || token.IsCancellationRequested) return;
             bool entered = false;
             try
             {
                 await _concurrencyThrottler.WaitAsync(token);
                 entered = true;
-                if (token.IsCancellationRequested) return;
+                if (_disposed || token.IsCancellationRequested) return;
 
                 await taskFunc();
             }
@@ -156,13 +161,19 @@ namespace Veloce.App.Preload
             {
                 Logger.Info($"[Preload] Module {moduleName} cancelled.", "PreloadManager");
             }
+            catch (ObjectDisposedException)
+            {
+            }
             catch (Exception ex)
             {
                 Logger.Error($"[Preload] Module {moduleName} error: {ex.Message}", "PreloadManager");
             }
             finally
             {
-                if (entered) _concurrencyThrottler.Release();
+                if (entered)
+                {
+                    try { _concurrencyThrottler.Release(); } catch (ObjectDisposedException) { }
+                }
                 Interlocked.Increment(ref _completedModules);
                 PreloadProgressChanged?.Invoke(moduleName, _completedModules, _totalModules);
             }
@@ -210,7 +221,7 @@ namespace Veloce.App.Preload
                 () => Task.FromResult(snapshotEngine.GetAllSnapshots().ToList()));
 
         public Task PreloadLogsAsync(CancellationToken token) =>
-            PopulateAsync(LogCache, () => Task.FromResult(Logger.RecentLogs.Select(log => log.ToString()).ToList()));
+            PopulateAsync(LogCache, () => Task.FromResult(Logger.GetRecentLogs().Select(log => log.ToString()).ToList()));
 
         public async Task PreloadGamesAsync(GameDiscoveryEngine? discoveryEngine, GameProfileRepository? repo, CancellationToken token)
         {
@@ -243,13 +254,13 @@ namespace Veloce.App.Preload
             catch (Exception ex)
             {
                 GameDiscoveryCache.ErrorMessage = ex.Message;
-                GameDiscoveryCache.Status = PreloadStatus.Ready;
+                GameDiscoveryCache.Status = PreloadStatus.Failed;
             }
         }
 
         public void Cancel()
         {
-            _preloadCts?.Cancel();
+            try { _preloadCts?.Cancel(); } catch { }
         }
 
         public void Dispose()
@@ -257,8 +268,9 @@ namespace Veloce.App.Preload
             if (!_disposed)
             {
                 _disposed = true;
-                _preloadCts?.Cancel();
-                _preloadCts?.Dispose();
+                var cts = Interlocked.Exchange(ref _preloadCts, null);
+                try { cts?.Cancel(); } catch { }
+                try { cts?.Dispose(); } catch { }
                 _concurrencyThrottler.Dispose();
             }
         }

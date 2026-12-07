@@ -22,7 +22,7 @@ public sealed class FrameCaptureStore(string directory)
         if (captureId == Guid.Empty) return null;
         var path = PathFor(sessionId, $"{captureId:N}.frames");
         if (!File.Exists(path)) return null;
-        await using var input = File.OpenRead(path);
+        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var capture = await JsonSerializer.DeserializeAsync<FrameCapture>(input);
         return capture?.CaptureId == captureId && capture.SessionId == sessionId ? capture : null;
     }
@@ -49,7 +49,7 @@ public sealed class FrameCaptureStore(string directory)
         if (!Guid.TryParseExact(id, "N", out _)) return null;
         var path = PathFor(id, "baseline");
         if (!File.Exists(path)) return null;
-        await using var input = File.OpenRead(path);
+        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return await JsonSerializer.DeserializeAsync<FrameCapture>(input);
     }
 
@@ -72,6 +72,10 @@ public sealed class FrameCaptureStore(string directory)
             }
             File.Move(temporary, path, overwrite);
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally
+        {
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
+        }
     }
 }

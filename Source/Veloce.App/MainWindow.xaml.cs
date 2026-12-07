@@ -33,8 +33,9 @@ namespace Veloce.App
                 UpdateTelemetryVisibility();
                 var maximized = WindowState == WindowState.Maximized;
                 MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
-                System.Windows.Automation.AutomationProperties.SetName(MaximizeButton,
-                    Veloce.Core.Localization.LocalizationManager.Instance[maximized ? "Ui_RestoreWindow" : "Ui_Maximize"]);
+                var maximizeLabel = Veloce.Core.Localization.LocalizationManager.Instance[maximized ? "Ui_RestoreWindow" : "Ui_Maximize"];
+                MaximizeButton.ToolTip = maximizeLabel;
+                System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, maximizeLabel);
             };
             IsVisibleChanged += (_, _) => UpdateTelemetryVisibility();
             this.SourceInitialized += MainWindow_SourceInitialized;
@@ -168,40 +169,6 @@ namespace Veloce.App
             ApplyTitleBarTheme();
         }
 
-        public void ApplyTitleBarTheme()
-        {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-
-            string theme = ConfigurationManager.Current.Theme ?? "Dark";
-            bool isDark = theme.Equals("Dark", StringComparison.OrdinalIgnoreCase);
-
-            if (theme.Equals("System", StringComparison.OrdinalIgnoreCase))
-            {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                if (key != null)
-                {
-                    var val = key.GetValue("AppsUseLightTheme");
-                    if (val != null && (int)val == 1)
-                    {
-                        isDark = false;
-                    }
-                    else
-                    {
-                        isDark = true;
-                    }
-                }
-            }
-
-            int useImmersiveDarkMode = isDark ? 1 : 0;
-            if (Environment.OSVersion.Version.Build >= 18985)
-            {
-                DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useImmersiveDarkMode, sizeof(int));
-            }
-            else
-            {
-                DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useImmersiveDarkMode, sizeof(int));
-            }
-        }
+        public void ApplyTitleBarTheme() => App.ApplyTitleBarTheme(this);
     }
 }

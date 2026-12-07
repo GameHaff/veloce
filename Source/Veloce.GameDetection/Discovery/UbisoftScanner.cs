@@ -15,31 +15,38 @@ public sealed class UbisoftScanner : IGameScanner
         var games = new List<GameProfile>();
         foreach (var registryView in new[] { RegistryView.Registry32, RegistryView.Registry64 })
         {
-            ct.ThrowIfCancellationRequested();
-            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, registryView);
-            using var catalog = machine.OpenSubKey(Catalog);
-            if (catalog == null) continue;
-
-            using var sameView = machine.OpenSubKey(Uninstall);
-            using var otherMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
-                registryView == RegistryView.Registry32 ? RegistryView.Registry64 : RegistryView.Registry32);
-            using var otherView = otherMachine.OpenSubKey(Uninstall);
-            foreach (var id in catalog.GetSubKeyNames())
+            if (ct.IsCancellationRequested) break;
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                try
+                using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, registryView);
+                using var catalog = machine.OpenSubKey(Catalog);
+                if (catalog == null) continue;
+
+                using var sameView = machine.OpenSubKey(Uninstall);
+                using var otherMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
+                    registryView == RegistryView.Registry32 ? RegistryView.Registry64 : RegistryView.Registry32);
+                using var otherView = otherMachine.OpenSubKey(Uninstall);
+                foreach (var id in catalog.GetSubKeyNames())
                 {
-                    using var entry = catalog.OpenSubKey(id);
-                    using var display = sameView?.OpenSubKey($"Uplay Install {id}") ??
-                        otherView?.OpenSubKey($"Uplay Install {id}");
-                    var profile = ReadInstalledGame(display?.GetValue("DisplayName") as string,
-                        entry?.GetValue("InstallDir") as string, display?.GetValue("DisplayIcon") as string);
-                    if (profile != null) games.Add(profile);
+                    if (ct.IsCancellationRequested) break;
+                    try
+                    {
+                        using var entry = catalog.OpenSubKey(id);
+                        using var display = sameView?.OpenSubKey($"Uplay Install {id}") ??
+                            otherView?.OpenSubKey($"Uplay Install {id}");
+                        var profile = ReadInstalledGame(display?.GetValue("DisplayName") as string,
+                            entry?.GetValue("InstallDir") as string, display?.GetValue("DisplayIcon") as string);
+                        if (profile != null) games.Add(profile);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                    {
+                        Logger.Warning($"Could not read Ubisoft install {id}: {ex.Message}", "GameDiscovery");
+                    }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    Logger.Warning($"Could not read Ubisoft install {id}: {ex.Message}", "GameDiscovery");
-                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Logger.Warning($"Could not open Ubisoft registry catalog ({registryView}): {ex.Message}", "GameDiscovery");
             }
         }
         return games.DistinctBy(game => game.ExecutablePath, StringComparer.OrdinalIgnoreCase).ToList();

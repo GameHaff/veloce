@@ -227,6 +227,12 @@ namespace Veloce.Management
         public async Task<(bool Success, string Message)> ToggleStartupItemAsync(StartupItem item)
         {
             bool isKr = LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+            if (item.IsProtected)
+            {
+                Logger.Warning($"Attempted to modify protected startup item '{item.Name}'. Operation blocked.", "StartupManager");
+                return (false, isKr ? "보호된 시작 프로그램은 변경할 수 없습니다." : "Protected startup item cannot be modified.");
+            }
+
             return await Task.Run(() =>
             {
                 try
@@ -237,10 +243,18 @@ namespace Veloce.Management
                         {
                             using var runKey = Registry.CurrentUser.OpenSubKey(RunRegistryKey, true);
                             using var disabledKey = Registry.CurrentUser.CreateSubKey(DisabledRunKey);
+                            if (runKey == null)
+                                return (false, isKr ? "시작 프로그램 레지스트리 키를 열 수 없습니다." : "Could not open user Run registry key.");
 
-                            string val = runKey?.GetValue(item.Name)?.ToString() ?? item.Command;
-                            disabledKey.SetValue(item.Name, val);
-                            runKey?.DeleteValue(item.Name, false);
+                            object? rawVal = runKey.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                            if (rawVal == null)
+                                return (false, isKr ? "대상 시작 프로그램 항목을 찾을 수 없습니다." : "Startup registry entry no longer exists.");
+
+                            RegistryValueKind kind = runKey.GetValueKind(item.Name);
+                            if (disabledKey.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) == null)
+                                disabledKey.SetValue(item.Name, rawVal, kind);
+
+                            runKey.DeleteValue(item.Name, false);
 
                             item.IsEnabled = false;
                             Logger.Info($"Disabled startup registry item: {item.Name}", "StartupManager");
@@ -251,8 +265,12 @@ namespace Veloce.Management
                             using var runKey = Registry.CurrentUser.CreateSubKey(RunRegistryKey);
                             using var disabledKey = Registry.CurrentUser.OpenSubKey(DisabledRunKey, true);
 
-                            string val = disabledKey?.GetValue(item.Name)?.ToString() ?? item.Command;
-                            runKey.SetValue(item.Name, val);
+                            object? rawVal = disabledKey?.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                            RegistryValueKind kind = rawVal != null && disabledKey != null
+                                ? disabledKey.GetValueKind(item.Name)
+                                : RegistryValueKind.String;
+
+                            runKey.SetValue(item.Name, rawVal ?? item.Command, kind);
                             disabledKey?.DeleteValue(item.Name, false);
 
                             item.IsEnabled = true;
@@ -263,36 +281,26 @@ namespace Veloce.Management
                     else if (item.Location == "Startup Folder")
                     {
                         string startupFolder = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-                        if (item.IsEnabled)
-                        {
-                            string src = item.Command;
-                            string fileName = Path.GetFileName(src);
-                            string dst = Path.Combine(DisabledFolder, fileName);
+                        if (string.IsNullOrWhiteSpace(startupFolder))
+                            return (false, isKr ? "시작 프로그램 폴더 경로를 확인할 수 없습니다." : "Could not resolve the Startup folder.");
 
-                            if (File.Exists(src))
-                            {
-                                File.Move(src, dst, true);
-                                item.Command = dst;
-                                item.IsEnabled = false;
-                                Logger.Info($"Moved startup shortcut to disabled storage: {fileName}", "StartupManager");
-                                return (true, isKr ? $"시작 폴더 항목 '{item.Name}'이(가) 비활성화되었습니다." : $"Disabled startup folder item '{item.Name}'");
-                            }
-                        }
-                        else
-                        {
-                            string src = item.Command;
-                            string fileName = Path.GetFileName(src);
-                            string dst = Path.Combine(startupFolder, fileName);
+                        string expectedSrcDir = item.IsEnabled ? startupFolder : DisabledFolder;
+                        string expectedDstDir = item.IsEnabled ? DisabledFolder : startupFolder;
+                        if (!TryResolveContainedFile(item.Command, expectedSrcDir, out string src, out string fileName))
+                            return (false, isKr ? "유효하지 않거나 보호된 시작 폴더 경로입니다." : "Invalid or out-of-scope startup folder item path.");
 
-                            if (File.Exists(src))
-                            {
-                                File.Move(src, dst, true);
-                                item.Command = dst;
-                                item.IsEnabled = true;
-                                Logger.Info($"Restored startup shortcut: {fileName}", "StartupManager");
-                                return (true, isKr ? $"시작 폴더 항목 '{item.Name}'이(가) 활성화되었습니다." : $"Enabled startup folder item '{item.Name}'");
-                            }
-                        }
+                        Directory.CreateDirectory(expectedDstDir);
+                        string dst = Path.Combine(expectedDstDir, fileName);
+                        if (File.Exists(dst))
+                            return (false, isKr ? "대상 위치에 동일한 파일이 이미 있습니다." : "A startup file with the same name already exists in the target folder.");
+
+                        File.Move(src, dst, overwrite: false);
+                        item.Command = dst;
+                        item.IsEnabled = !item.IsEnabled;
+                        Logger.Info($"{(item.IsEnabled ? "Restored startup shortcut" : "Moved startup shortcut to disabled storage")}: {fileName}", "StartupManager");
+                        return (true, item.IsEnabled
+                            ? (isKr ? $"시작 폴더 항목 '{item.Name}'이(가) 활성화되었습니다." : $"Enabled startup folder item '{item.Name}'")
+                            : (isKr ? $"시작 폴더 항목 '{item.Name}'이(가) 비활성화되었습니다." : $"Disabled startup folder item '{item.Name}'"));
                     }
 
                     return (false, isKr ? "시스템 전체(HKLM) 시작 프로그램 수정은 관리자 권한 설정이 필요합니다." : "Modification of system-wide HKLM startup items requires manual Administrator configuration");
@@ -303,6 +311,36 @@ namespace Veloce.Management
                     return (false, ex.Message);
                 }
             });
+        }
+
+        private static bool TryResolveContainedFile(string candidatePath, string expectedDirectory, out string fullPath, out string fileName)
+        {
+            fullPath = string.Empty;
+            fileName = string.Empty;
+            if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(expectedDirectory))
+                return false;
+
+            try
+            {
+                string fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(expectedDirectory)) + Path.DirectorySeparatorChar;
+                string resolved = Path.GetFullPath(candidatePath);
+                if (!resolved.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                if (!File.Exists(resolved))
+                    return false;
+                if ((File.GetAttributes(resolved) & FileAttributes.ReparsePoint) != 0)
+                    return false;
+
+                fileName = Path.GetFileName(resolved);
+                if (string.IsNullOrWhiteSpace(fileName))
+                    return false;
+                fullPath = resolved;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string EstimateImpact(string name)

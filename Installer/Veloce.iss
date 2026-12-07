@@ -1,4 +1,4 @@
-﻿#ifndef AppVersion
+#ifndef AppVersion
   #define AppVersion "2.0.0.0"
 #endif
 
@@ -7,7 +7,7 @@ AppId={{D6C4BB10-30A7-4B8F-B0D8-E0B2DC5C0AA2}
 AppName=Veloce
 AppVersion={#AppVersion}
 AppPublisher=GameHaff
-DefaultDirName={localappdata}\Programs\Veloce
+DefaultDirName={autopf}\Veloce
 DefaultGroupName=Veloce
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -125,11 +125,21 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var DataDir: String;
+var DataDir, ErrorText: String;
 begin
-  if (CurUninstallStep = usPostUninstall) and RemoveData then begin
-    DataDir := ExpandConstant('{localappdata}\Veloce');
-    if DirExists(DataDir) and not DelTree(DataDir, True, True, True) then
-      MsgBox('Could not remove user data: ' + DataDir, mbError, MB_OK);
+  if CurUninstallStep = usPostUninstall then begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Veloce');
+    if RemoveData then begin
+      DataDir := ExpandConstant('{localappdata}\Veloce');
+      if DirExists(DataDir) and not DelTree(DataDir, True, True, True) then begin
+        if not UninstallSilent then begin
+          if ActiveLanguage = 'korean' then
+            ErrorText := '사용자 데이터를 삭제할 수 없습니다: ' + DataDir
+          else
+            ErrorText := 'Could not remove user data: ' + DataDir;
+          MsgBox(ErrorText, mbError, MB_OK);
+        end;
+      end;
+    end;
   end;
 end;

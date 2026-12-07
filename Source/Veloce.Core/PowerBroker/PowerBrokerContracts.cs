@@ -48,6 +48,8 @@ namespace Veloce.Core.PowerBroker
         public const int CurrentVersion = 1;
         public const string SetActiveSchemeOperation = "SetActivePowerScheme";
         public const string BrokerDirectoryName = "PowerBroker";
+        public const int MaxRequestFileBytes = 64 * 1024;
+        public const int MaxSnapshotFileBytes = 2 * 1024 * 1024;
         public static readonly TimeSpan MaxRequestAge = TimeSpan.FromMinutes(5);
         public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(1);
 
@@ -60,6 +62,38 @@ namespace Veloce.Core.PowerBroker
         public static string GetResultPath(string dataDirectory, string requestId) =>
             Path.Combine(GetBrokerDirectory(dataDirectory), requestId + ".result.json");
 
+        public static bool IsSafeLocalFilePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0) return false;
+            if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+                return false;
+            return Path.IsPathFullyQualified(path);
+        }
+
+        public static bool HasReparsePointInPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return true;
+            string fullPath = Path.GetFullPath(path);
+            string? root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root)) return true;
+
+            string current = root;
+            if (Directory.Exists(current) && File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+                return true;
+
+            string remainder = fullPath[root.Length..];
+            foreach (string segment in remainder.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                if (Directory.Exists(current) || File.Exists(current))
+                {
+                    if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+                        return true;
+                }
+            }
+            return false;
+        }
+
         public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, SerializerOptions);
 
         public static T? Deserialize<T>(string json) where T : class =>
@@ -70,29 +104,44 @@ namespace Veloce.Core.PowerBroker
             Converters = { new JsonStringEnumConverter() }
         };
 
-        /// <summary>Writes a small file atomically (temp file, flush to disk, move over), mirroring SnapshotEngine.</summary>
+        /// <summary>Writes a small file atomically (temp file, flush to disk, move over), rejecting reparse points.</summary>
         public static void WriteFileAtomic(string path, string content)
         {
+            if (!IsSafeLocalFilePath(path))
+                throw new InvalidOperationException("Refusing to write to a non-local path.");
             string directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("Missing directory.");
+            if (HasReparsePointInPath(directory))
+                throw new InvalidOperationException("Refusing to traverse a reparse point.");
             Directory.CreateDirectory(directory);
-            string tempPath = path + ".tmp";
+            if (HasReparsePointInPath(directory) || HasReparsePointInPath(path))
+                throw new InvalidOperationException("Refusing to write to a reparse point.");
+
+            string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
             byte[] bytes = Encoding.UTF8.GetBytes(content);
-            using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            try
             {
-                fs.Write(bytes, 0, bytes.Length);
-                fs.Flush(true);
+                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(true);
+                }
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        File.Move(tempPath, path, overwrite: true);
+                        return;
+                    }
+                    catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+                    {
+                        Thread.Sleep(20 << attempt);
+                    }
+                }
             }
-            for (int attempt = 0; ; attempt++)
+            finally
             {
-                try
-                {
-                    File.Move(tempPath, path, overwrite: true);
-                    return;
-                }
-                catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
-                {
-                    Thread.Sleep(20 << attempt);
-                }
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch { }
             }
         }
     }

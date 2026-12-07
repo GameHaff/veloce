@@ -62,7 +62,7 @@
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center" />
 
                                 <!-- Official Uninstaller Button -->
-                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmUninstaller], Mode=OneWay}" Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Loc[Security_UninstallBtn], Mode=OneWay, FallbackValue='제거'}"
+                                <controls:ConfirmButton Prompt="{Binding Path=DataContext.Loc[Ui_ConfirmUninstaller], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Path=DataContext.Loc[Security_UninstallBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue='제거'}"
                                         Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchUninstallerCommand}" 
                                         CommandParameter="{Binding}" Height="28" Padding="12,0" VerticalAlignment="Center" />
                             </Grid>

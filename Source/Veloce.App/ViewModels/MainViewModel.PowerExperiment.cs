@@ -26,7 +26,8 @@ public partial class MainViewModel
     }
     public string ExperimentPowerStatus => _experimentPowerStatus ?? Loc["Experiment_Observe"];
 
-    public ICommand LoadExperimentPowerPlansCommand => new RelayCommand(_ =>
+    private ICommand? _loadExperimentPowerPlansCommand;
+    public ICommand LoadExperimentPowerPlansCommand => _loadExperimentPowerPlansCommand ??= new RelayCommand(_ =>
     {
         ExperimentPowerPlans = PowerPlanOptimizer.EnumerateAllSchemes()
             .Select(plan => new ExperimentPowerPlan(plan.Guid, plan.Name)).ToArray();
@@ -39,17 +40,21 @@ public partial class MainViewModel
             SelectedExperimentPowerPlan = preferred;
             OnPropertyChanged(nameof(SelectedExperimentPowerPlan));
         }
+
         CommandManager.InvalidateRequerySuggested();
     });
 
-    public ICommand ApplyExperimentPowerPlanCommand => new RelayCommand(_ => PreviewExperimentPowerPlan(),
+    private ICommand? _applyExperimentPowerPlanCommand;
+    public ICommand ApplyExperimentPowerPlanCommand => _applyExperimentPowerPlanCommand ??= new RelayCommand(_ => PreviewExperimentPowerPlan(),
         _ => !App.IsSafeMode && !IsCapturingFrames && !IsBusy &&
             SelectedCaptureSessionId != null && ExperimentPowerPlans.Length > 0);
 
-    public ICommand ConfirmExperimentPowerPlanCommand => new RelayCommand(async _ => await ConfirmExperimentPowerPlanAsync(),
+    private ICommand? _confirmExperimentPowerPlanCommand;
+    public ICommand ConfirmExperimentPowerPlanCommand => _confirmExperimentPowerPlanCommand ??= new RelayCommand(async _ => await ConfirmExperimentPowerPlanAsync(),
         _ => CanConfirmExperiment);
 
-    public ICommand RestoreExperimentPowerPlanCommand => new RelayCommand(async _ =>
+    private ICommand? _restoreExperimentPowerPlanCommand;
+    public ICommand RestoreExperimentPowerPlanCommand => _restoreExperimentPowerPlanCommand ??= new RelayCommand(async _ =>
     {
         SetExperimentPreview(null);
         _captureCancellation?.Cancel();
@@ -59,13 +64,13 @@ public partial class MainViewModel
             HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
     });
 
-    internal async Task RestoreExperimentPowerPlansAsync()
+    internal async Task RestoreExperimentPowerPlansAsync(bool forceShutdown = false)
     {
         if (_snapshotEngine == null) return;
         var owned = _gameSessions.Values.Select(game => game.Snapshot?.Id).Concat(_deferredRestores).ToHashSet();
         foreach (var id in ReadSnapshots().Where(snapshot => snapshot.IsPowerPlanExperiment && snapshot.CanRetry && owned.Contains(snapshot.Id))
             .Select(snapshot => snapshot.Id).ToArray())
-            await RestoreSnapshotsAsync(id);
+            await RestoreSnapshotsAsync(id, forceShutdown: forceShutdown);
     }
 
     private void UpdateExperimentStatus(string status)

@@ -41,9 +41,17 @@ public static class ScheduledTasks
                 JsonSerializer.Serialize(output, backup);
                 output.Flush(flushToDisk: true);
             }
-            task.Enabled = enabled;
-            if ((bool)task.Enabled != enabled)
-                throw new InvalidOperationException("Task Scheduler did not confirm the selected state.");
+            try
+            {
+                task.Enabled = enabled;
+                if ((bool)task.Enabled != enabled)
+                    throw new InvalidOperationException("Task Scheduler did not confirm the selected state.");
+            }
+            catch
+            {
+                try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+                throw;
+            }
         });
 
     public static Task RestoreAsync(string path) =>
@@ -71,7 +79,10 @@ public static class ScheduledTasks
 
     private static Task ChangeAsync(string path, Action<dynamic, string> operation) => Task.Run(() =>
     {
-        if (!path.StartsWith(@"\", StringComparison.Ordinal) ||
+        if (string.IsNullOrWhiteSpace(path) ||
+            !path.StartsWith(@"\", StringComparison.Ordinal) ||
+            path.Contains("..", StringComparison.Ordinal) ||
+            path.Any(char.IsControl) ||
             path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Protected or invalid scheduled task path.");
         int boundary = path.LastIndexOf('\\');
@@ -86,7 +97,16 @@ public static class ScheduledTasks
                 try
                 {
                     dynamic task = folder.GetTask(path[(boundary + 1)..]);
-                    try { operation(task, BackupPath(path)); }
+                    try
+                    {
+                        string? resolvedPath = task.Path as string;
+                        if (string.IsNullOrWhiteSpace(resolvedPath) ||
+                            !resolvedPath.StartsWith(@"\", StringComparison.Ordinal) ||
+                            resolvedPath.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) ||
+                            !string.Equals(resolvedPath, path, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException("Resolved scheduled task path does not match the requested task.");
+                        operation(task, BackupPath(resolvedPath));
+                    }
                     finally { Release(task); }
                 }
                 finally { Release(folder); }

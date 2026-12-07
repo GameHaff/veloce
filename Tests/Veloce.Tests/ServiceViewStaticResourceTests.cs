@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using Veloce.App.Converters;
 using Veloce.App.ViewModels;
@@ -14,8 +15,8 @@ namespace Veloce.Tests
         public void InverseBoolConverter_InvertsCorrectly()
         {
             var converter = new InverseBoolConverter();
-            Assert.Equal(false, converter.Convert(true, typeof(bool), null, null!));
-            Assert.Equal(true, converter.Convert(false, typeof(bool), null, null!));
+            Assert.Equal(false, converter.Convert(true, typeof(bool), string.Empty, CultureInfo.InvariantCulture));
+            Assert.Equal(true, converter.Convert(false, typeof(bool), string.Empty, CultureInfo.InvariantCulture));
         }
     }
 

@@ -126,7 +126,7 @@ namespace Veloce.Core.Snapshot
                 }
                 else if (isSafeToMigrate)
                 {
-                    Logger.Info($"Safely migrating legacy snapshot [{snap.Id}] to v1.0.9 format.", "SnapshotEngine");
+                    Logger.Info($"Safely migrating legacy snapshot [{snap.Id}] to v2.0.0 format.", "SnapshotEngine");
                     SaveSnapshot(snap);
                 }
             }
@@ -139,15 +139,14 @@ namespace Veloce.Core.Snapshot
             try
             {
                 string filePath = Path.Combine(_snapshotDirectory, $"{id}.json");
-                if (File.Exists(filePath))
+                lock (FileLock)
                 {
-                    string json;
-                    lock (FileLock)
+                    if (File.Exists(filePath))
                     {
-                        json = File.ReadAllText(filePath);
+                        string json = File.ReadAllText(filePath);
+                        var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                        return MigrateLegacySnapshot(snap);
                     }
-                    var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
-                    return MigrateLegacySnapshot(snap);
                 }
             }
             catch (Exception ex)
@@ -163,31 +162,36 @@ namespace Veloce.Core.Snapshot
             HasUnreadableSnapshots = false;
             try
             {
-                if (Directory.Exists(_snapshotDirectory))
+                string[] files;
+                lock (FileLock)
                 {
-                    var files = Directory.GetFiles(_snapshotDirectory, "*.json");
-                    foreach (var file in files)
+                    if (!Directory.Exists(_snapshotDirectory))
+                        return list;
+                    files = Directory.GetFiles(_snapshotDirectory, "*.json");
+                }
+
+                foreach (var file in files)
+                {
+                    try
                     {
-                        try
+                        string json;
+                        lock (FileLock)
                         {
-                            string json;
-                            lock (FileLock)
-                            {
-                                json = File.ReadAllText(file);
-                            }
-                            var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
-                            if (snap == null || !Guid.TryParseExact(snap.Id, "N", out _) ||
-                                !string.Equals(Path.GetFileNameWithoutExtension(file), snap.Id, StringComparison.OrdinalIgnoreCase) ||
-                                snap.Items == null || snap.Items.Any(item => item == null))
-                                throw new InvalidDataException("Invalid snapshot record.");
-                            snap = MigrateLegacySnapshot(snap);
-                            if (snap != null) list.Add(snap);
+                            if (!File.Exists(file)) continue;
+                            json = File.ReadAllText(file);
                         }
-                        catch (Exception ex)
-                        {
-                            HasUnreadableSnapshots = true;
-                            Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
-                        }
+                        var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                        if (snap == null || !Guid.TryParseExact(snap.Id, "N", out _) ||
+                            !string.Equals(Path.GetFileNameWithoutExtension(file), snap.Id, StringComparison.OrdinalIgnoreCase) ||
+                            snap.Items == null || snap.Items.Any(item => item == null))
+                            throw new InvalidDataException("Invalid snapshot record.");
+                        snap = MigrateLegacySnapshot(snap);
+                        if (snap != null) list.Add(snap);
+                    }
+                    catch (Exception ex)
+                    {
+                        HasUnreadableSnapshots = true;
+                        Logger.Error($"Failed to deserialize snapshot file [{file}]: {ex.Message}", "SnapshotEngine");
                     }
                 }
             }
@@ -205,18 +209,73 @@ namespace Veloce.Core.Snapshot
             return GetAllSnapshots().Where(s => s.IsActive && !s.IsRestored).ToList();
         }
 
+        public int QuarantineUnreadableSnapshots()
+        {
+            int quarantined = 0;
+            bool remainingUnreadable = false;
+            try
+            {
+                string quarantineDir = Path.Combine(_snapshotDirectory, "Quarantine");
+                lock (FileLock)
+                {
+                    if (!Directory.Exists(_snapshotDirectory))
+                    {
+                        HasUnreadableSnapshots = false;
+                        return 0;
+                    }
+
+                    foreach (var file in Directory.GetFiles(_snapshotDirectory, "*.json"))
+                    {
+                        bool readable = false;
+                        try
+                        {
+                            string json = File.ReadAllText(file);
+                            var snap = JsonSerializer.Deserialize<SnapshotRecord>(json);
+                            readable = snap != null && Guid.TryParseExact(snap.Id, "N", out _) &&
+                                       string.Equals(Path.GetFileNameWithoutExtension(file), snap.Id, StringComparison.OrdinalIgnoreCase) &&
+                                       snap.Items != null && !snap.Items.Any(item => item == null);
+                        }
+                        catch { readable = false; }
+
+                        if (readable) continue;
+
+                        try
+                        {
+                            Directory.CreateDirectory(quarantineDir);
+                            string dest = Path.Combine(quarantineDir, $"{Path.GetFileName(file)}.corrupt-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
+                            File.Move(file, dest, overwrite: true);
+                            quarantined++;
+                        }
+                        catch (Exception ex)
+                        {
+                            remainingUnreadable = true;
+                            Logger.Error($"Failed to quarantine unreadable snapshot [{file}]: {ex.Message}", "SnapshotEngine");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                remainingUnreadable = true;
+                Logger.Error($"Failed to scan unreadable snapshots for quarantine: {ex.Message}", "SnapshotEngine");
+            }
+
+            HasUnreadableSnapshots = remainingUnreadable;
+            return quarantined;
+        }
+
         public void DeleteSnapshot(string id)
         {
             try
             {
                 string filePath = Path.Combine(_snapshotDirectory, $"{id}.json");
-                if (File.Exists(filePath))
+                lock (FileLock)
                 {
-                    lock (FileLock)
+                    if (File.Exists(filePath))
                     {
                         File.Delete(filePath);
+                        Logger.Info($"Snapshot [{id}] deleted", "SnapshotEngine");
                     }
-                    Logger.Info($"Snapshot [{id}] deleted", "SnapshotEngine");
                 }
             }
             catch (Exception ex)

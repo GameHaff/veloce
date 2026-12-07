@@ -211,8 +211,7 @@ public partial class MainViewModel
             return blocked;
         }
 
-        IsBusy = true;
-        BusyMessage = Loc["State_Boosting"];
+        BeginBusy(Loc["State_Boosting"]);
         try
         {
             if (_stateMachine.CurrentState != OptimizationState.BoostActive)
@@ -234,14 +233,13 @@ public partial class MainViewModel
             AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;
         }
-        finally { IsBusy = false; }
+        finally { EndBusy(); }
     }
 
-    private Task RestoreSnapshotsAsync(string? id = null, IOptimizer? optimizer = null) => RunOptimizationAsync(async () =>
+    private Task RestoreSnapshotsAsync(string? id = null, IOptimizer? optimizer = null, bool forceShutdown = false) => RunOptimizationAsync(async () =>
     {
         if (_boostEngine == null || _snapshotEngine == null) return;
-        IsBusy = true;
-        BusyMessage = Loc["State_Restoring"];
+        BeginBusy(Loc["State_Restoring"]);
         try
         {
             _stateMachine.TransitionTo(OptimizationState.Restoring);
@@ -249,14 +247,19 @@ public partial class MainViewModel
                     (optimizer == null || snapshot.Items.Any(item => item.Category == optimizer.Id && item.NeedsRestore)))
                 .OrderByDescending(snapshot => snapshot.CreatedAt).ToArray();
             var results = new List<SnapshotRestoreResult>();
+            int blockedCount = 0;
             foreach (var snapshot in snapshots)
             {
                 // A shared power plan belongs to all overlapping game sessions.
-                if (_gameSessions.Values.Count(game => !game.Ended) > 1 &&
+                bool hasOtherActiveGame = !forceShutdown &&
+                    _gameSessions.Values.Any(game => !game.Ended &&
+                        !string.Equals(game.Session.Id, snapshot.GameSession?.Id, StringComparison.OrdinalIgnoreCase));
+                if (hasOtherActiveGame &&
                     snapshot.Items.Any(item => item.NeedsRestore && item.Category != "ProcessPriority") &&
                     (optimizer == null || optimizer.Id != "ProcessPriority"))
                 {
                     _deferredRestores.Add(snapshot.Id);
+                    blockedCount++;
                     AddLog(Loc["Conflict_Blocked"]);
                     continue;
                 }
@@ -266,11 +269,12 @@ public partial class MainViewModel
                     ? await _boostEngine.RestoreWithResultAsync(snapshot, optimizer)
                     : new SnapshotRestoreResult(true, _snapshotEngine.SaveSnapshot(snapshot));
                 TrackSave(snapshot, result.Saved);
+                if (result.SettingsRestored) _deferredRestores.Remove(snapshot.Id);
                 results.Add(result);
                 AddLog($"[{snapshot.Id}] {snapshot.GameName} · {snapshot.ResultDisplay}");
             }
 
-            if (results.Count == 0) AddLog(Loc["Session_NoChanges"]);
+            if (results.Count == 0 && blockedCount == 0) AddLog(Loc["Session_NoChanges"]);
             bool sharedSettingsActive = ReadSnapshots().Any(snapshot => snapshot.IsActive &&
                 snapshot.Items.Any(item => item.NeedsRestore) &&
                 (_deferredRestores.Contains(snapshot.Id) ||
@@ -280,7 +284,7 @@ public partial class MainViewModel
                 (snapshot.IsActive && !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
             ReloadSnapshots();
         }
-        finally { IsBusy = false; }
+        finally { EndBusy(); }
     });
 
     private void UpdateRestoreState(IReadOnlyCollection<SnapshotRestoreResult> results, bool otherBoostActive = false)

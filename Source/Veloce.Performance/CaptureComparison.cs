@@ -38,17 +38,30 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
             Mean(candidate, sample => sample.RamUsedGb) - Mean(baseline, sample => sample.RamUsedGb));
     }
 
-    internal static bool HasSampleDuration(FrameCapture capture) =>
-        capture.Frames.Length > 1 && capture.Frames[^1].TimeSeconds - capture.Frames[0].TimeSeconds >= 20;
+    internal static bool HasSampleDuration(FrameCapture capture)
+    {
+        if (capture.Frames is not { Length: > 1 } frames) return false;
+        double minTime = double.PositiveInfinity;
+        double maxTime = double.NegativeInfinity;
+        foreach (var frame in frames)
+        {
+            if (frame.TimeSeconds < minTime) minTime = frame.TimeSeconds;
+            if (frame.TimeSeconds > maxTime) maxTime = frame.TimeSeconds;
+        }
+        return double.IsFinite(minTime) && double.IsFinite(maxTime) && (maxTime - minTime) >= 20;
+    }
 
     private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) =>
         SamplesInWindow(capture).Select(selector).Average();
 
     internal static IEnumerable<CaptureHardwareSample> SamplesInWindow(FrameCapture capture)
     {
-        if (capture.Frames.Length == 0) return [];
-        var start = capture.StartedAt.AddSeconds(capture.Frames[0].TimeSeconds);
-        var end = capture.StartedAt.AddSeconds(capture.Frames[^1].TimeSeconds);
-        return capture.Hardware.Where(sample => sample.Time >= start && sample.Time <= end);
+        if (capture.Frames is not { Length: > 0 } frames || capture.Hardware is not { Length: > 0 } hardware)
+            return [];
+        var minSeconds = frames.Min(frame => frame.TimeSeconds);
+        var maxSeconds = frames.Max(frame => frame.TimeSeconds);
+        var start = capture.StartedAt.AddSeconds(minSeconds);
+        var end = capture.StartedAt.AddSeconds(maxSeconds);
+        return hardware.Where(sample => sample.Time >= start && sample.Time <= end);
     }
 }

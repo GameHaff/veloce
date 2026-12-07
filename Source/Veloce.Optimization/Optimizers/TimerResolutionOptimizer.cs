@@ -1,6 +1,8 @@
 using Veloce.Core.Localization;
 using System;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
 using Veloce.Native;
@@ -9,6 +11,8 @@ namespace Veloce.Optimization.Optimizers
 {
     public class TimerResolutionOptimizer : IOptimizer
     {
+        private static int _activeRequestCount;
+
         public string Id => "TimerResolution";
         public string Name => LocalizationManager.Instance["Opt_TimerResolution"];
         public string Description => LocalizationManager.Instance["Opt_TimerResolution_Desc"];
@@ -61,9 +65,12 @@ namespace Veloce.Optimization.Optimizers
                 });
                 int status = NativeMethods.NtSetTimerResolution(5000, true, out uint afterCur);
                 bool success = status == 0;
+                if (success)
+                    Interlocked.Increment(ref _activeRequestCount);
+
                 item.Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
                 item.IsMutated = success;
-                item.AfterActualValue = success ? afterCur.ToString() : null;
+                item.AfterActualValue = success ? afterCur.ToString() : beforeCur.ToString();
 
                 double beforeMs = beforeCur / 10000.0;
                 double afterMs = afterCur / 10000.0;
@@ -76,7 +83,7 @@ namespace Veloce.Optimization.Optimizers
                     BeforeValue = $"{beforeMs:0.00}ms",
                     TargetValue = "0.50ms",
                     ActualValue = $"{afterMs:0.00}ms",
-                    Message = success ? $"Timer resolution adjusted to {afterMs:0.00}ms" : "NtSetTimerResolution call failed",
+                    Message = success ? $"Timer resolution adjusted to {afterMs:0.00}ms" : $"NtSetTimerResolution call failed with NTSTATUS 0x{status:X8}",
                     Duration = sw.Elapsed
                 });
             }
@@ -102,7 +109,20 @@ namespace Veloce.Optimization.Optimizers
                     (pid != owner.Id || item.TargetStartTime != owner.StartTime))
                     return Task.FromResult(new OptimizationResult { OptimizerName = Name,
                         Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
-                        Message = "Windows released the timer request when the original Veloce process exited." });
+                        Message = "Windows released the timer request when the original Veloce process exited.",
+                        Duration = sw.Elapsed });
+
+                if (!TryConsumeActiveRequest())
+                {
+                    return Task.FromResult(new OptimizationResult
+                    {
+                        OptimizerName = Name,
+                        Status = OptimizerStatus.Skipped,
+                        RestoreAlreadySatisfied = true,
+                        Message = "No active timer resolution request is held by this process.",
+                        Duration = sw.Elapsed
+                    });
+                }
 
                 uint requestedRes = 5000;
                 if (uint.TryParse(item.TargetValue, out uint parsed))
@@ -111,15 +131,12 @@ namespace Veloce.Optimization.Optimizers
                 }
 
                 // Call NtSetTimerResolution with SetResolution=false to REVOKE our specific request.
-                // Note: Timer resolution is a global system state. We are only releasing our specific request,
-                // so the actual resolution might remain lower if another application requested it.
-                // Do NOT set a hardcoded 15.6ms baseline globally.
-                int status = NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur); 
-                if (status < 0)
+                int status = NativeMethods.NtSetTimerResolution(requestedRes, false, out uint cur);
+                if (status != 0)
                 {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"NtSetTimerResolution failed with NTSTATUS {status}", Duration = sw.Elapsed });
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"NtSetTimerResolution failed with NTSTATUS 0x{status:X8}", Duration = sw.Elapsed });
                 }
-                
+
                 double restoredMs = (double)cur / 10000.0;
                 return Task.FromResult(new OptimizationResult
                 {
@@ -132,6 +149,18 @@ namespace Veloce.Optimization.Optimizers
             catch (Exception ex)
             {
                 return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = ex.Message, Duration = sw.Elapsed });
+            }
+        }
+
+        private static bool TryConsumeActiveRequest()
+        {
+            while (true)
+            {
+                int current = Volatile.Read(ref _activeRequestCount);
+                if (current <= 0)
+                    return false;
+                if (Interlocked.CompareExchange(ref _activeRequestCount, current - 1, current) == current)
+                    return true;
             }
         }
     }

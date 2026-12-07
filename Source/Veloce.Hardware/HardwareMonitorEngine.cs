@@ -13,7 +13,9 @@ namespace Veloce.Hardware
     {
         private readonly Timer _timer;
         private readonly object _timerGate = new();
+        private readonly object _counterDisposeGate = new();
         private bool _primeSampling;
+        private volatile bool _disposed;
 
         private PerformanceCounter? _cpuCounter;
         private PerformanceCounter? _cpuPerformanceCounter;
@@ -54,6 +56,7 @@ namespace Veloce.Hardware
         {
             lock (_timerGate)
             {
+                if (_disposed) return;
                 intervalMs = Math.Max(500, intervalMs);
                 if (_isRunning == enabled && (!enabled || _intervalMs == intervalMs)) return;
                 int dueTime = _isRunning ? intervalMs : 0;
@@ -188,13 +191,13 @@ namespace Veloce.Hardware
 
         private void OnTimerTick(object? state)
         {
-            if (!_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
+            if (_disposed || !_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
 
             try
             {
                 lock (_timerGate)
                 {
-                    if (!_isRunning) return;
+                    if (_disposed || !_isRunning) return;
                     if (_primeSampling)
                     {
                         _primeSampling = false;
@@ -211,6 +214,8 @@ namespace Veloce.Hardware
                     InitializeCounters();
                     _isInitialized = true;
                 }
+
+                if (_disposed) return;
 
                 var data = new HardwareTelemetryData
                 {
@@ -252,7 +257,7 @@ namespace Veloce.Hardware
                 if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
 
-                if (_gpuCounters != null && (_gpuReads < 2 || ForegroundGameActive ||
+                if (!_disposed && _gpuCounters != null && (_gpuReads < 2 || ForegroundGameActive ||
                     Stopwatch.GetElapsedTime(_gpuLastRead) >= TimeSpan.FromSeconds(9)))
                 {
                     _gpuLastRead = Stopwatch.GetTimestamp();
@@ -265,7 +270,11 @@ namespace Veloce.Hardware
                     data.GpuUsagePercent = Math.Round(data.GpuUsageByAdapter.Values.Max(), 1);
 
                 LatestData = data;
-                TelemetryUpdated?.Invoke(data);
+                if (!_disposed)
+                    TelemetryUpdated?.Invoke(data);
+            }
+            catch (ObjectDisposedException)
+            {
             }
             catch (Exception ex)
             {
@@ -274,16 +283,35 @@ namespace Veloce.Hardware
             finally
             {
                 Volatile.Write(ref _sampling, 0);
+                if (_disposed)
+                    DisposeCounters();
+            }
+        }
+
+        private void DisposeCounters()
+        {
+            lock (_counterDisposeGate)
+            {
+                Interlocked.Exchange(ref _cpuCounter, null)?.Dispose();
+                Interlocked.Exchange(ref _cpuPerformanceCounter, null)?.Dispose();
+                Interlocked.Exchange(ref _gpuCounters, null)?.Dispose();
             }
         }
 
         public void Dispose()
         {
-            SetSamplingEnabled(false);
-            _timer?.Dispose();
-            _cpuCounter?.Dispose();
-            _cpuPerformanceCounter?.Dispose();
-            _gpuCounters?.Dispose();
+            bool disposeCountersNow;
+            lock (_timerGate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _isRunning = false;
+                try { _timer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                _timer.Dispose();
+                disposeCountersNow = Volatile.Read(ref _sampling) == 0;
+            }
+            if (disposeCountersNow)
+                DisposeCounters();
         }
 
         private double ReadEffectiveCpuClock()

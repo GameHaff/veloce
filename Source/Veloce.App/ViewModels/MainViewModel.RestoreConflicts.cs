@@ -18,12 +18,14 @@ public partial class MainViewModel
             .Select(row => DescribeConflict(snapshot.Id, row.index, row.item)).ToArray()
         : [];
 
-    public ICommand KeepRestoreConflictValueCommand => new RelayCommand<RestoreConflictRow>(row =>
+    private ICommand? _keepRestoreConflictValueCommand;
+    public ICommand KeepRestoreConflictValueCommand => _keepRestoreConflictValueCommand ??= new RelayCommand<RestoreConflictRow>(row =>
     {
         if (row != null) _ = ResolveRestoreConflictAsync(row, keepCurrentValue: true);
     });
 
-    public ICommand RestoreConflictOriginalValueCommand => new RelayCommand<RestoreConflictRow>(row =>
+    private ICommand? _restoreConflictOriginalValueCommand;
+    public ICommand RestoreConflictOriginalValueCommand => _restoreConflictOriginalValueCommand ??= new RelayCommand<RestoreConflictRow>(row =>
     {
         if (row != null) _ = ResolveRestoreConflictAsync(row, keepCurrentValue: false);
     });
@@ -63,8 +65,7 @@ public partial class MainViewModel
             return;
         }
 
-        IsBusy = true;
-        BusyMessage = Loc["State_Restoring"];
+        BeginBusy(Loc["State_Restoring"]);
         try
         {
             _stateMachine.TransitionTo(OptimizationState.Restoring);
@@ -88,6 +89,6 @@ public partial class MainViewModel
                 _stateMachine.TransitionTo(OptimizationState.Idle);
             ReloadSnapshots();
         }
-        finally { IsBusy = false; }
+        finally { EndBusy(); }
     });
 }

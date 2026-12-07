@@ -34,7 +34,11 @@ namespace Veloce.Management
         public string RiskLevel { get; set; } = "Low";
         public string RecommendationCode { get; set; } = "Keep";
         public bool IsProtected { get; set; }
-        public bool IsRemovable => !IsProtected && RecommendationCode != "Protected" && RecommendationCode != "Keep" && RecommendationCode != "Unknown";
+        public bool IsRemovable => !IsProtected &&
+            RecommendationCode != "Protected" &&
+            RecommendationCode != "Keep" &&
+            RecommendationCode != "Unknown" &&
+            RecommendationCode != "NeedsReview";
         public DebloatRemovalState State { get; set; } = DebloatRemovalState.Present;
     }
 
@@ -55,6 +59,15 @@ namespace Veloce.Management
 
     public class DebloatManager
     {
+        private static string PowerShellExecutable
+        {
+            get
+            {
+                string full = System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+                return System.IO.File.Exists(full) ? full : "powershell.exe";
+            }
+        }
+
         public async Task<DebloatScanResult> ScanPackagesAsync()
         {
             return await Task.Run(() =>
@@ -65,7 +78,7 @@ namespace Veloce.Management
                 {
                     var psi = new ProcessStartInfo
                     {
-                        FileName = "powershell.exe",
+                        FileName = PowerShellExecutable,
                         Arguments = "-NoProfile -Command \"Get-AppxPackage | Select-Object Name, PackageFullName, Publisher | Format-List\"",
                         RedirectStandardOutput = true,
                         UseShellExecute = false,
@@ -166,7 +179,7 @@ namespace Veloce.Management
                 package.State = DebloatRemovalState.RemoveRequested;
                 var start = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    FileName = PowerShellExecutable,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,

@@ -84,6 +84,7 @@ namespace Veloce.Cleaner
             
             switch (item.CategoryName.ToLowerInvariant())
             {
+                case "user temp files":
                 case "user temporary files":
                 case "user temp":
                 case "temp":
@@ -94,6 +95,7 @@ namespace Veloce.Cleaner
                     item.RiskLevel = isKr ? "안전" : "Safe";
                     break;
 
+                case "windows system temp":
                 case "windows temporary files":
                 case "windows temp":
                     item.DisplayName = loc["Cleaner_Item_WinTemp"];
@@ -103,6 +105,7 @@ namespace Veloce.Cleaner
                     item.RiskLevel = isKr ? "안전" : "Safe";
                     break;
 
+                case "gpu & directx shader cache":
                 case "shader cache":
                 case "directx shader cache":
                     item.DisplayName = loc["Cleaner_Item_Shader"];

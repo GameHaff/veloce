@@ -1,4 +1,4 @@
-﻿# Veloce 멀티 컴퓨터 개발 환경 가이드 (Development Setup & Workflow)
+# Veloce 멀티 컴퓨터 개발 환경 가이드 (Development Setup & Workflow)
 
 이 문서는 데스크톱 PC와 노트북 등 **2대 이상의 Windows PC 환경**에서 GitHub 중앙 저장소를 기준으로 Veloce 프로젝트를 안전하고 효율적으로 개발하기 위한 표준 환경 구성 및 Git 협업/동기화 가이드입니다.
 
@@ -10,7 +10,7 @@
 
 ### 1) 필수 요구 사양
 * **운영체제**: Windows 10 (21H2 이상) 또는 Windows 11 (x64 권장)
-* **.NET SDK**: **Microsoft .NET 8.0 SDK (8.0.400 이상)**
+* **.NET SDK**: **Microsoft .NET 10.0 SDK (10.0.100 이상, `global.json` 기준)**
 * **Git**: Windows용 Git (Git for Windows 2.40+)
 * **GitHub CLI (권장)**: 브라우저 및 토큰 자동 인증 지원
 
@@ -18,8 +18,8 @@
 새로운 PC에서 터미널을 열고 다음 명령어를 실행하여 필요한 도구를 즉시 설치할 수 있습니다:
 
 ```powershell
-# .NET 8.0 SDK 설치
-winget install --id Microsoft.DotNet.SDK.8 -e --silent --accept-source-agreements --accept-package-agreements
+# .NET 10 SDK 설치
+winget install --id Microsoft.DotNet.SDK.10 -e --silent --accept-source-agreements --accept-package-agreements
 
 # Git for Windows 설치
 winget install --id Git.Git -e --silent --accept-source-agreements --accept-package-agreements
@@ -55,8 +55,8 @@ cd veloce
 ```
 
 * **IDE 권장 사항**:
-  * **Visual Studio 2022** (17.8 이상, '.NET 데스크톱 개발' 워크로드)
-  * **JetBrains Rider** (2023.3 이상)
+  * **Visual Studio 2022** (17.14 이상 / .NET 10 지원 버전, '.NET 데스크톱 개발' 워크로드)
+  * **JetBrains Rider** (.NET 10 지원 최신 버전)
   * **Visual Studio Code** (C# Dev Kit 확장 설치)
 
 ---
@@ -65,7 +65,7 @@ cd veloce
 
 ### 1) 종속성 패키지 복원 (Restore)
 ```powershell
-dotnet restore
+dotnet restore Veloce.sln
 ```
 
 ### 2) 솔루션 빌드 (Build)
@@ -80,7 +80,7 @@ dotnet build Veloce.sln -c Release
 ### 3) 단위 및 통합 테스트 실행 (Test)
 ```powershell
 # 단위 테스트 스위트 실행
-dotnet test Tests/Veloce.Tests
+dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj -c Release
 ```
 
 ### 4) 로컬 디버그 실행 (Run)
@@ -88,27 +88,35 @@ dotnet test Tests/Veloce.Tests
 dotnet run --project Source/Veloce.App/Veloce.App.csproj
 ```
 
-### 5) 릴리스 배포 패키징 (Publish)
-```powershell
-# [A] 런타임 종속형 경량 릴리스 빌드 (~150 KB)
-dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-contained false -o Build/Release
+### 5) 릴리스 배포 패키징 (Publish + PowerBroker 번들)
+`Veloce.exe`는 일반 사용자 권한(`asInvoker`)으로 동작하며, 전원 계획 변경 시 같은 폴더의 `Veloce.PowerBroker.exe`를 통해 UAC 승인을 요청합니다. 배포 시 두 실행 파일을 함께 패키징해야 합니다.
 
-# [B] .NET 8 런타임 내장형 무설치 단일 포터블 EXE (~150 MB)
-dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o Build/Standalone
+```powershell
+# [A] 런타임 종속형 경량 릴리스 빌드
+dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-contained false -o Build/Release
+dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj -c Release -r win-x64 --self-contained false -o Build/Release
+
+# [B] .NET 10 런타임 내장형 포터블 ZIP 번들 생성 (Build/Standalone)
+dotnet publish Source/Veloce.App/Veloce.App.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o Build/Standalone
+dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o Build/Broker
+Copy-Item Build/Broker/Veloce.PowerBroker.exe Build/Standalone/Veloce.PowerBroker.exe -Force
+Remove-Item Build/Standalone/Veloce.PowerBroker.dll, Build/Standalone/Veloce.PowerBroker.deps.json, Build/Standalone/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
 ```
 
 ---
 
 ## 4. 멀티 컴퓨터(PC ↔ 노트북) 작업 순서
 
-데스크톱 PC와 노트북을 번갈아가며 작업할 때 **코드 충돌 및 덮어쓰기 사고를 원천 방지**하기 위한 표준 절차입니다.
+데스크톱 PC와 노트북을 번갈아가며 작업할 때 **코드 충돌 및 덮어쓰기 사고를 원천 방지**하기 위한 표준 절차입니다. (`main` 또는 Veloce 2.0 개발 브랜치 `development/veloce-2.0` 기준)
 
 ### [컴퓨터 A] 작업 시작 전 (항상 최신 코드 수신)
 작업을 시작하기 전, 다른 컴퓨터에서 올린 최신 변경 사항이 있는지 확인하고 로컬에 반영합니다.
 ```powershell
-# 1. 메인 브랜치로 전환 및 최신 커밋 가져오기
-git switch main
-git pull origin main
+# 1. 개발 브랜치로 전환 및 최신 커밋 가져오기
+git switch development/veloce-2.0
+git pull origin development/veloce-2.0
 ```
 
 ### [컴퓨터 A] 작업 중 및 작업 완료 후 (원격 반영)
@@ -124,36 +132,36 @@ git add Source/ Tests/ Docs/
 git commit -m "feat: implement game auto-boost scheduler"
 
 # 4. 원격 저장소 푸시
-git push origin main
+git push origin development/veloce-2.0
 ```
 
 ### [컴퓨터 B] 이어서 작업 시작
 컴퓨터 A에서 푸시한 후, 컴퓨터 B(예: 노트북)를 켰을 때:
 ```powershell
 # 1. 컴퓨터 B에서 최신 코드 받기
-git pull origin main
+git pull origin development/veloce-2.0
 
 # 2. 변경된 종속성이 있다면 복원 및 빌드
-dotnet restore
-dotnet build -c Release
+dotnet restore Veloce.sln
+dotnet build Veloce.sln -c Release
 ```
 
 ---
 
 ## 5. 브랜치 기반 안전한 Git 워크플로우 (권장)
 
-여러 컴퓨터에서 동시에 작업하거나 대규모 기능을 추가할 때는 `main` 브랜치에 직접 커밋하기보다 **기능 브랜치(Feature Branch)**를 활용하는 것이 훨씬 안전합니다.
+여러 컴퓨터에서 동시에 작업하거나 대규모 기능을 추가할 때는 기본 브랜치에 직접 커밋하기보다 **기능 브랜치(Feature Branch)**와 Pull Request를 활용하는 것이 훨씬 안전합니다.
 
 ### 1) 새 기능/수정 작업 시작 (PC 1)
 ```powershell
-git switch main
-git pull origin main
+git switch development/veloce-2.0
+git pull origin development/veloce-2.0
 git switch -c feature/작업이름
 ```
 
 ### 2) 작업 후 원격에 브랜치 푸시 (PC 1)
 ```powershell
-git add .
+git add Source/ Tests/ Docs/
 git commit -m "feat: add memory optimizer threshold config"
 git push -u origin feature/작업이름
 ```
@@ -165,13 +173,9 @@ git switch feature/작업이름
 git pull origin feature/작업이름
 ```
 
-### 4) 작업 완료 후 메인 브랜치 병합
+### 4) PR 검증 후 병합 및 정리
+GitHub Pull Request에서 `Windows build and tests` CI 통과를 확인한 뒤 대상 브랜치로 병합합니다.
 ```powershell
-git switch main
-git pull origin main
-git merge feature/작업이름
-git push origin main
-
 # 로컬 및 원격 작업 브랜치 정리 (선택)
 git branch -d feature/작업이름
 git push origin --delete feature/작업이름
@@ -187,33 +191,26 @@ git push origin --delete feature/작업이름
    * `git push --force` (다른 컴퓨터의 커밋 내역을 덮어써서 유실시킴)
 
 2. **빌드 산출물 Git 추적 방지**:
-   * `bin/`, `obj/`, `Publish/`, `TestResults/`, `.vs/`, `*.user`, `*.suo` 등은 `.gitignore`에 의해 자동으로 차단됩니다.
+   * `bin/`, `obj/`, `Build/`, `Publish/`, `TestResults/`, `.vs/`, `*.user`, `*.suo` 등은 `.gitignore`에 의해 자동으로 차단됩니다.
    * 실수로 `git add .`을 실행하기 전에 항상 `git status`로 스테이징 대상을 검토하십시오.
 
 3. **환경 종속적 하드코딩 지양**:
    * 파일 경로는 `C:\Users\PC\...`와 같이 특정 컴퓨터 계정의 절대 경로를 하드코딩하지 말고, `AppContext.BaseDirectory` 또는 상대 경로(`Path.Combine(...)`)를 사용하십시오.
 ---
 
-## 7. 실시간 자동 동기화 워처 (Git Auto-Sync Watcher)
+## 7. 수동 동기화 워처 참고 ([Scripts/git-watch-sync.ps1](../Scripts/git-watch-sync.ps1))
 
-프로젝트 내 [`Scripts/git-watch-sync.ps1`](file:///c:/Users/BIGROOM/Desktop/벨로체/Scripts/git-watch-sync.ps1) 스크립트를 실행해 두면, 파일 수정 시 **2초 디바운스 후 자동으로 `git add`, `git commit`, `git push`**를 수행합니다.
+저장소에 포함된 [`Scripts/git-watch-sync.ps1`](../Scripts/git-watch-sync.ps1) 스크립트는 로컬 개인 PC 1대에서 임시 실시간 백업 용도로만 사용할 수 있으며, 여러 PC나 자동화 에이전트·CI 환경에서는 절대 병행 실행하지 마십시오.
 
-### 1) 실행 방법 (PowerShell)
+### 1) 동작 개요
 ```powershell
-# 백그라운드 또는 별도 PowerShell 창에서 실행
+# 개인 단일 PC 환경에서 필요 시에만 수동 실행
 .\Scripts\git-watch-sync.ps1
 ```
 
-* **동작 방식**:
-  1. 2초 주기로 `git status --porcelain` 감시
-  2. 파일 변경 감지 시 2초간 추가 수정 대기 (Debounce)
-  3. `git pull --rebase origin main` 자동 수신
-  4. `git add -A` 및 `auto: real-time sync <시간>` 커밋 생성
-  5. `git push origin main` 자동 반영
-  6. `Scripts/git-watch-sync.log`에 작업 로그 기록
-  7. 뮤텍스(`Global\VeloceGitWatchSync_Mutex`)를 통해 중복 실행 자동 방지
+* 2초 주기로 `git status --porcelain` 감시 후 디바운스(`2초`), 자동 커밋 및 푸시 수행
+* `Scripts/git-watch-sync.log` 기록 및 `Global\VeloceGitWatchSync_Mutex` 중복 실행 방지
 
-### 2) ⚠️ 멀티 PC 작업 시 주의사항
-* **1대 컴퓨터에서만 실행 권장**:
-  * 데스크톱 PC와 노트북에서 이 워처를 **동시에 실행해 두면**, 양쪽에서 거의 동시에 push를 시도하다 리베이스/푸시 충돌(Conflict)이 발생할 수 있습니다.
-  * **현재 작업 중인 컴퓨터 1대에서만 실행**하고, 다른 컴퓨터로 넘어갈 때는 기존 컴퓨터의 워처를 종료(창 닫기)한 후 새 컴퓨터에서 실행하십시오.
+### 2) ⚠️ 주의사항
+* **동시 실행 금지**: 2대 이상의 PC 또는 CI/PR 작업 브랜치에서 이 스크립트를 실행하면 원격 충돌(`rebase`/푸시 충돌) 및 의도치 않은 중간 커밋이 발생합니다.
+* **권장 워크플로우**: 일반적인 개발에서는 5장의 기능 브랜치 + PR + `Windows build and tests` CI 흐름을 사용하십시오.

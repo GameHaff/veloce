@@ -10,5 +10,6 @@
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
+    <InternalsVisibleTo Include="Veloce.Tests" />
   </ItemGroup>
 </Project>

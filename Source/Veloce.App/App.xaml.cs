@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
@@ -22,8 +24,15 @@ namespace Veloce.App
             InitializeComponent();
         }
 
+        private const string ShowWindowEventName = @"Local\Veloce_Gaming_System_Optimizer_ShowWindow";
+        private const long MaxAuxLogBytes = 2 * 1024 * 1024;
+        private static readonly object BootLogLock = new();
+        private static readonly object CrashLogLock = new();
+
         private MainViewModel? _mainViewModel;
         private SingleInstanceMutex? _singleInstanceMutex;
+        private EventWaitHandle? _showWindowEvent;
+        private RegisteredWaitHandle? _showWindowWaitHandle;
         private TrayIcon? _trayIcon;
         private bool _windowStylesLoaded;
         private bool _hidingMainWindow;
@@ -38,7 +47,47 @@ namespace Veloce.App
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AttachConsole(int dwProcessId);
 
-        
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+
+        internal static bool IsDarkThemeActive()
+        {
+            string theme = ConfigurationManager.Current.Theme ?? "Dark";
+            if (theme.Equals("Dark", StringComparison.OrdinalIgnoreCase)) return true;
+            if (theme.Equals("Light", StringComparison.OrdinalIgnoreCase)) return false;
+            if (theme.Equals("System", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                    var val = key?.GetValue("AppsUseLightTheme");
+                    if (val is int intVal && intVal == 1) return false;
+                }
+                catch { }
+            }
+            return true;
+        }
+
+        internal static void ApplyTitleBarTheme(Window? window)
+        {
+            if (window == null) return;
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(window).Handle;
+                if (hwnd == IntPtr.Zero) return;
+
+                int useImmersiveDarkMode = IsDarkThemeActive() ? 1 : 0;
+                if (Environment.OSVersion.Version.Build >= 18985)
+                    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useImmersiveDarkMode, sizeof(int));
+                else
+                    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useImmersiveDarkMode, sizeof(int));
+            }
+            catch { }
+        }
+
         public static void ApplyTheme(string themeMode)
         {
             try
@@ -70,12 +119,12 @@ namespace Veloce.App
                 // Find existing color dictionary and replace it
                 var dictionaries = app.Resources.MergedDictionaries;
                 var colorDict = dictionaries.FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Colors."));
-                
+
                 if (colorDict != null)
                 {
                     dictionaries.Remove(colorDict);
                 }
-                
+
                 dictionaries.Insert(0, new ResourceDictionary { Source = new Uri(sourceUri, UriKind.Absolute) });
                 Logger.Info($"Applied theme: {dictName}", "App");
 
@@ -85,10 +134,11 @@ namespace Veloce.App
                 var border = app.TryFindResource("BorderBrush");
                 var text = app.TryFindResource("TextPrimaryBrush");
                 Logger.Info($"[ThemeSnapshot] Mode={themeMode} (File={dictName}) | BgMain={bg} | Surface={surf} | Card={card} | Border={border} | Text={text}", "App");
-                
-                if (app.MainWindow is MainWindow mw)
+
+                foreach (Window window in app.Windows)
                 {
-                    mw.ApplyTitleBarTheme();
+                    if (window is MainWindow mw) mw.ApplyTitleBarTheme();
+                    else ApplyTitleBarTheme(window);
                 }
             }
             catch (Exception ex)
@@ -105,8 +155,8 @@ namespace Veloce.App
             // 2. Log Executable Identity & Diagnostics
             string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? Assembly.GetExecutingAssembly().Location;
             var asm = Assembly.GetExecutingAssembly();
-            var ver = asm.GetName().Version?.ToString() ?? "1.0.3";
-            string fileVer = File.Exists(exePath) ? FileVersionInfo.GetVersionInfo(exePath).FileVersion ?? "1.0.3" : "1.0.3";
+            var ver = asm.GetName().Version?.ToString() ?? "2.0.0.0";
+            string fileVer = File.Exists(exePath) ? FileVersionInfo.GetVersionInfo(exePath).FileVersion ?? "2.0.0.0" : "2.0.0.0";
             DateTime writeTime = File.Exists(exePath) ? File.GetLastWriteTime(exePath) : DateTime.Now;
             bool isSingleFile = !File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll"));
 
@@ -127,7 +177,7 @@ namespace Veloce.App
                 }
             }
 
-            IsSafeMode = e.Args.Any(a => 
+            IsSafeMode = e.Args.Any(a =>
                 a.Equals("--safe-mode", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("/safe", StringComparison.OrdinalIgnoreCase) ||
                 a.Equals("-safe", StringComparison.OrdinalIgnoreCase));
@@ -149,25 +199,33 @@ namespace Veloce.App
                 LogBoot($"Configuration error (recovered): {ex.Message}");
             }
 
-            // 5. Load Localization with Fallback
+            // 5. Load Localization with Saved Setting and Fallback
             LogBoot("Localization loading");
             try
             {
                 var loc = LocalizationManager.Instance;
+                var savedLanguage = ConfigurationManager.Current.Language;
+                if (string.Equals(savedLanguage, "en-US", StringComparison.OrdinalIgnoreCase))
+                    loc.CurrentLanguage = "en-US";
+                else if (string.Equals(savedLanguage, "ko-KR", StringComparison.OrdinalIgnoreCase))
+                    loc.CurrentLanguage = "ko-KR";
             }
             catch (Exception ex)
             {
                 LogBoot($"Localization error (recovered): {ex.Message}");
             }
 
-            // 6. Single Instance Check
+            // 6. Single Instance Check & Wake-Up Signal
             LogBoot("Single instance check");
             try
             {
                 _singleInstanceMutex = new SingleInstanceMutex();
                 if (!_singleInstanceMutex.IsFirstInstance())
                 {
-                    Logger.Info("Secondary instance launched. Exiting cleanly.", "App");
+                    Logger.Info("Secondary instance launched. Signaling primary instance and exiting cleanly.", "App");
+                    SignalPrimaryInstanceShowWindow();
+                    _singleInstanceMutex.Dispose();
+                    _singleInstanceMutex = null;
                     Shutdown(0);
                     return;
                 }
@@ -185,6 +243,7 @@ namespace Veloce.App
 
             var model = new MainViewModel();
             _mainViewModel = model;
+            StartShowWindowListener(model);
 
             if (!IsSafeMode)
             {
@@ -214,6 +273,62 @@ namespace Veloce.App
             base.OnStartup(e);
         }
 
+        private static void SignalPrimaryInstanceShowWindow()
+        {
+            try
+            {
+                using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
+                showEvent.Set();
+            }
+            catch { }
+        }
+
+        private void StartShowWindowListener(MainViewModel model)
+        {
+            try
+            {
+                _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
+                _showWindowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                    _showWindowEvent,
+                    (_, timedOut) =>
+                    {
+                        if (timedOut || _exiting) return;
+                        try
+                        {
+                            if (!Dispatcher.HasShutdownStarted)
+                            {
+                                Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+                                {
+                                    if (!_exiting) ShowMainWindow(model);
+                                }));
+                            }
+                        }
+                        catch { }
+                    },
+                    null,
+                    Timeout.Infinite,
+                    executeOnlyOnce: false);
+            }
+            catch (Exception ex)
+            {
+                LogBoot($"Show-window listener warning: {ex.Message}");
+            }
+        }
+
+        private static Rect ClampBoundsToVirtualScreen(Rect bounds)
+        {
+            double vLeft = SystemParameters.VirtualScreenLeft;
+            double vTop = SystemParameters.VirtualScreenTop;
+            double vWidth = Math.Max(760, SystemParameters.VirtualScreenWidth);
+            double vHeight = Math.Max(500, SystemParameters.VirtualScreenHeight);
+
+            double width = Math.Clamp(bounds.Width, 760, vWidth);
+            double height = Math.Clamp(bounds.Height, 500, vHeight);
+            double left = Math.Clamp(bounds.Left, vLeft, vLeft + Math.Max(0, vWidth - width));
+            double top = Math.Clamp(bounds.Top, vTop, vTop + Math.Max(0, vHeight - height));
+            return new Rect(left, top, width, height);
+        }
+
         private bool ShowMainWindow(MainViewModel model)
         {
             try
@@ -232,20 +347,35 @@ namespace Veloce.App
                 {
                     var created = new MainWindow(model);
                     MainWindow = created;
-                    if (_windowBounds is { } bounds && !bounds.IsEmpty)
+                    if (_windowBounds is { IsEmpty: false } bounds)
                     {
-                        created.Width = bounds.Width;
-                        created.Height = bounds.Height;
-                        created.Left = bounds.Left;
-                        created.Top = bounds.Top;
+                        var clamped = ClampBoundsToVirtualScreen(bounds);
+                        created.Width = clamped.Width;
+                        created.Height = clamped.Height;
+                        created.Left = clamped.Left;
+                        created.Top = clamped.Top;
                         created.WindowStartupLocation = WindowStartupLocation.Manual;
                     }
                     if (_windowWasMaximized) created.WindowState = WindowState.Maximized;
-                    created.Closing += (_, args) =>
+                    created.Closing += async (_, args) =>
                     {
-                        if (_trayIcon == null || _hidingMainWindow || _exiting) return;
+                        if (_exiting || _hidingMainWindow) return;
+                        if (_trayIcon != null)
+                        {
+                            args.Cancel = true;
+                            QueueHideMainWindow(created);
+                            return;
+                        }
+
                         args.Cancel = true;
-                        QueueHideMainWindow(created);
+                        _exiting = true;
+                        try { await model.ShutdownAsync(); }
+                        catch (Exception ex) { LogCrash("WindowClosing", ex); }
+                        finally
+                        {
+                            Logger.Flush(TimeSpan.FromSeconds(2));
+                            Shutdown();
+                        }
                     };
                     created.StateChanged += (_, _) =>
                     {
@@ -305,15 +435,31 @@ namespace Veloce.App
         {
             if (_exiting) return;
             _exiting = true;
-            if (_mainViewModel != null)
-                await _mainViewModel.RestoreExperimentPowerPlansAsync();
-            Shutdown();
+            try
+            {
+                if (_mainViewModel != null)
+                    await _mainViewModel.ShutdownAsync();
+            }
+            catch (Exception ex)
+            {
+                LogCrash("ExitFromTray", ex);
+            }
+            finally
+            {
+                Logger.Flush(TimeSpan.FromSeconds(2));
+                Shutdown();
+            }
         }
 
         protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
         {
             base.OnSessionEnding(e);
-            if (!e.Cancel) _exiting = true;
+            if (!e.Cancel)
+            {
+                _exiting = true;
+                _mainViewModel?.ShutdownForSessionEnd(TimeSpan.FromSeconds(3));
+                Logger.Flush(TimeSpan.FromSeconds(1));
+            }
         }
 
         private void SetupCrashHandlers()
@@ -354,7 +500,8 @@ namespace Veloce.App
                     lastDialogTime = now;
                 }
 
-                MessageBox.Show($"Veloce UI 오류가 발생했습니다:\n\n{args.Exception.Message}\n\n상세 내용은 로그에서 확인할 수 있습니다.", "Veloce UI Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                var loc = LocalizationManager.Instance;
+                MessageBox.Show(string.Format(loc["App_UiError_Body"], args.Exception.Message), loc["App_UiError_Title"], MessageBoxButton.OK, MessageBoxImage.Warning);
             };
 
             TaskScheduler.UnobservedTaskException += (s, args) =>
@@ -364,18 +511,32 @@ namespace Veloce.App
             };
         }
 
+        private static void AppendRotatedLog(string fileName, string content, object syncLock)
+        {
+            try
+            {
+                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
+                lock (syncLock)
+                {
+                    Directory.CreateDirectory(logDir);
+                    string filePath = Path.Combine(logDir, fileName);
+                    var info = new FileInfo(filePath);
+                    if (info.Exists && info.Length >= MaxAuxLogBytes)
+                    {
+                        string backup = Path.Combine(logDir, Path.GetFileNameWithoutExtension(fileName) + "_previous" + Path.GetExtension(fileName));
+                        File.Move(filePath, backup, overwrite: true);
+                    }
+                    File.AppendAllText(filePath, content);
+                }
+            }
+            catch { }
+        }
+
         private static void LogBoot(string stage)
         {
             string msg = $"[BOOT] {stage}";
             Logger.Info(msg, "App");
-            try
-            {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
-                Directory.CreateDirectory(logDir);
-                string bootLog = Path.Combine(logDir, "startup.log");
-                File.AppendAllText(bootLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");
-            }
-            catch { }
+            AppendRotatedLog("startup.log", $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n", BootLogLock);
         }
 
         private static void LogCrash(string source, Exception ex)
@@ -390,23 +551,28 @@ namespace Veloce.App
                                $"InnerException: {ex.InnerException?.ToString() ?? "None"}\n\n";
 
             Logger.Error(crashInfo, "CrashHandler");
-
-            try
-            {
-                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Veloce\Logs");
-                Directory.CreateDirectory(logDir);
-                string crashLog = Path.Combine(logDir, "crash.log");
-                File.AppendAllText(crashLog, crashInfo);
-            }
-            catch { }
+            AppendRotatedLog("crash.log", crashInfo, CrashLogLock);
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
+            _exiting = true;
             Logger.Info("Veloce Application Shutting Down.", "App");
+            try
+            {
+                _showWindowWaitHandle?.Unregister(null);
+            }
+            catch { }
+            _showWindowWaitHandle = null;
+            _showWindowEvent?.Dispose();
+            _showWindowEvent = null;
+            _mainViewModel?.Dispose();
+            _mainViewModel = null;
             _trayIcon?.Dispose();
             _trayIcon = null;
             _singleInstanceMutex?.Dispose();
+            _singleInstanceMutex = null;
+            Logger.Flush(TimeSpan.FromSeconds(2));
             base.OnExit(e);
         }
     }

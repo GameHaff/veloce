@@ -1,6 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
+using Veloce.Core.Logging;
 using Veloce.Optimization.Optimizers;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +21,7 @@ namespace Veloce.App.ViewModels;
 public partial class MainViewModel
 {
     private CancellationTokenSource? _captureCancellation;
+    private Task? _captureTask;
     private FrameCapture? _latestCapture;
     private CaptureComparison? _comparison;
     private BoostBenchmark _boostBenchmark = new();
@@ -100,14 +103,16 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
     }
 
-    public RelayCommand OpenWindowsGraphicsCommand => new(_ =>
+    private RelayCommand? _openWindowsGraphicsCommand;
+    public RelayCommand OpenWindowsGraphicsCommand => _openWindowsGraphicsCommand ??= new RelayCommand(_ =>
     {
         try { using var settings = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }); }
         catch (InvalidOperationException ex) { AddLog(ex.Message); }
         catch (System.ComponentModel.Win32Exception ex) { AddLog(ex.Message); }
     });
 
-    public RelayCommand OpenPresentMonDownloadCommand => new(_ =>
+    private RelayCommand? _openPresentMonDownloadCommand;
+    public RelayCommand OpenPresentMonDownloadCommand => _openPresentMonDownloadCommand ??= new RelayCommand(_ =>
     {
         try
         {
@@ -165,6 +170,7 @@ public partial class MainViewModel
             var origin = frames[0].TimeSeconds;
             var duration = Math.Max(0.001, frames[^1].TimeSeconds - origin);
             var maximum = frames.Max(frame => frame.DisplayIntervalMs);
+            if (maximum <= 0) return points;
             var bucketSize = (int)Math.Ceiling(frames.Length / 300d);
             foreach (var bucket in frames.Chunk(bucketSize))
             {
@@ -210,17 +216,32 @@ public partial class MainViewModel
         }
     }
 
-    public RelayCommand StartFrameCaptureCommand => new(async _ => await StartFrameCaptureAsync());
-    public RelayCommand StopFrameCaptureCommand => new(async _ =>
+    private RelayCommand? _startFrameCaptureCommand;
+    public RelayCommand StartFrameCaptureCommand => _startFrameCaptureCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync());
+
+    private RelayCommand? _stopFrameCaptureCommand;
+    public RelayCommand StopFrameCaptureCommand => _stopFrameCaptureCommand ??= new RelayCommand(async _ =>
     {
-        _captureCancellation?.Cancel();
+        if (_captureCancellation != null)
+        {
+            _captureCancellation.Cancel();
+            return;
+        }
         await RestoreExperimentPowerPlansAsync();
     });
-    public RelayCommand ExportFrameCaptureCommand => new(async _ => await ExportFrameCaptureAsync());
-    public RelayCommand SaveCaptureBaselineCommand => new(async _ => await SaveCaptureBaselineAsync());
-    public RelayCommand CaptureBenchmarkTrialCommand => new(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
+
+    private RelayCommand? _exportFrameCaptureCommand;
+    public RelayCommand ExportFrameCaptureCommand => _exportFrameCaptureCommand ??= new RelayCommand(async _ => await ExportFrameCaptureAsync());
+
+    private RelayCommand? _saveCaptureBaselineCommand;
+    public RelayCommand SaveCaptureBaselineCommand => _saveCaptureBaselineCommand ??= new RelayCommand(async _ => await SaveCaptureBaselineAsync());
+
+    private RelayCommand? _captureBenchmarkTrialCommand;
+    public RelayCommand CaptureBenchmarkTrialCommand => _captureBenchmarkTrialCommand ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true),
         _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete);
-    public RelayCommand ResetBoostBenchmarkCommand => new(async _ =>
+
+    private RelayCommand? _resetBoostBenchmarkCommand;
+    public RelayCommand ResetBoostBenchmarkCommand => _resetBoostBenchmarkCommand ??= new RelayCommand(async _ =>
     {
         await RestoreExperimentPowerPlansAsync();
         _boostBenchmark = new();
@@ -313,9 +334,16 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(CaptureStatus));
     }
 
-    private async Task StartFrameCaptureAsync(bool benchmarkTrial = false)
+    private Task StartFrameCaptureAsync(bool benchmarkTrial = false)
     {
-        if (_captureCancellation != null) return;
+        if (_captureTask is { IsCompleted: false } || _captureCancellation != null) return Task.CompletedTask;
+        var task = RunFrameCaptureCoreAsync(benchmarkTrial);
+        _captureTask = task;
+        return task;
+    }
+
+    private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial)
+    {
         if (App.IsSafeMode || SelectedCaptureSessionId is not { } selected ||
             _gameDetectionEngine?.GetActiveTarget(selected) is not { } detected ||
             !_gameSessions.TryGetValue(detected.SessionId, out var active))
@@ -365,7 +393,15 @@ public partial class MainViewModel
                 ShowCaptureStatus("Perf_NoGame");
                 return;
             }
-            var binary = new FileInfo(profile.ExecutablePath);
+            string? executablePath = !string.IsNullOrWhiteSpace(profile.ExecutablePath) && File.Exists(profile.ExecutablePath)
+                ? profile.ExecutablePath
+                : TryGetProcessExecutablePath(live);
+            if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
+            {
+                ShowCaptureStatus("Perf_NoGame");
+                return;
+            }
+            var binary = new FileInfo(executablePath);
             long optimizationVersion = Interlocked.Read(ref _optimizationOperationVersion);
             var optimization = benchmarkTrial ? ReadBenchmarkOptimization(active, trialPhase) : ReadAppliedOptimization();
             if (optimization == null)
@@ -438,10 +474,17 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(HasFrameCapture));
             OnPropertyChanged(nameof(CaptureEvidence));
             RefreshSessionHistory();
-            if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline)
+            try
             {
-                _comparison = Veloce.Performance.CaptureComparison.Compare(baseline, capture);
-                OnPropertyChanged(nameof(CaptureComparisonText));
+                if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline)
+                {
+                    _comparison = Veloce.Performance.CaptureComparison.Compare(baseline, capture);
+                    OnPropertyChanged(nameof(CaptureComparisonText));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"Failed to read baseline capture: {ex.Message}", "Performance");
             }
             if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
             ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" :
@@ -459,7 +502,8 @@ public partial class MainViewModel
         }
         finally
         {
-            _captureCancellation = null;
+            if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null;
+            _captureTask = null;
             _collectCaptureHardware = false;
             RefreshCaptureTargets();
             UpdateTelemetryDemand();
@@ -526,5 +570,24 @@ public partial class MainViewModel
         {
             ShowCaptureStatus("Perf_Error", ex.Message);
         }
+    }
+
+    private static string? TryGetProcessExecutablePath(Process process)
+    {
+        try { return process.MainModule?.FileName; }
+        catch { return null; }
+    }
+
+    internal async Task StopActiveCaptureForShutdownAsync(TimeSpan timeout)
+    {
+        var cts = _captureCancellation;
+        var task = _captureTask;
+        try { cts?.Cancel(); } catch { }
+        if (task == null || task.IsCompleted) return;
+        try
+        {
+            await Task.WhenAny(task, Task.Delay(timeout));
+        }
+        catch { }
     }
 }

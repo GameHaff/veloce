@@ -39,24 +39,8 @@ namespace Veloce.GameDetection.Discovery
                             string installLoc = root.TryGetProperty("InstallLocation", out var locProp) ? locProp.GetString() ?? "" : "";
                             string launchExe = root.TryGetProperty("LaunchExecutable", out var exeProp) ? exeProp.GetString() ?? "" : "";
 
-                            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(installLoc) && !string.IsNullOrEmpty(launchExe))
-                            {
-                                string fullExe = Path.Combine(installLoc, launchExe);
-                                if (File.Exists(fullExe))
-                                {
-                                    list.Add(new GameProfile
-                                    {
-                                        Name = name,
-                                        ExecutablePath = fullExe,
-                                        ProcessName = Path.GetFileNameWithoutExtension(fullExe),
-                                        Launcher = "Epic",
-                                        DiscoverySource = "AutoDiscovered",
-                                        InstallationDirectory = installLoc,
-                                        AutoRestore = true,
-                                        ProfileType = PerformanceProfileType.Gaming
-                                    });
-                                }
-                            }
+                            if (CreateProfile(name, installLoc, launchExe) is { } profile)
+                                list.Add(profile);
                         }
                         catch { }
                     }
@@ -67,6 +51,27 @@ namespace Veloce.GameDetection.Discovery
                 }
                 return list;
             }, ct);
+        }
+
+        internal static GameProfile? CreateProfile(string name, string installLocation, string launchExecutable)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            string? normalizedDir = ExecutableCandidate.TryNormalizePath(installLocation);
+            string? fullExe = ExecutableCandidate.TryResolveContainedPath(normalizedDir, launchExecutable, requireExe: true);
+            if (normalizedDir == null || fullExe == null || !File.Exists(fullExe))
+                return null;
+
+            return new GameProfile
+            {
+                Name = name.Trim(),
+                ExecutablePath = fullExe,
+                ProcessName = Path.GetFileNameWithoutExtension(fullExe),
+                Launcher = "Epic",
+                DiscoverySource = "AutoDiscovered",
+                InstallationDirectory = normalizedDir,
+                AutoRestore = true,
+                ProfileType = PerformanceProfileType.Gaming
+            };
         }
     }
 }

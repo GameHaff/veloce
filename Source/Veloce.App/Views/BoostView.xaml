@@ -14,7 +14,7 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmBoost], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}"
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}"
                                 Command="{Binding OneClickBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
                         <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}"
                                 Command="{Binding StopRestoreCommand}" Height="36" Padding="18,0" />

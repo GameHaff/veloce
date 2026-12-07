@@ -344,7 +344,7 @@
                             <StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
                                 <TextBlock Text="{Binding SelectedDrawerItem.Category}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" FontWeight="Bold" />
                                 <TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="ExtraBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding SelectedDrawerItem.Publisher, StringFormat='{}게시자: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0" />
+                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,1,0,0"><Run Text="{Binding Loc[Drawer_PublisherLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.Publisher}" /></TextBlock>
                             </StackPanel>
                             <Button Style="{StaticResource SecondaryButton}" Content="✕" Command="{Binding CloseDrawerCommand}" Width="28" Height="28" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" />
                         </Grid>
@@ -375,17 +375,17 @@
                                         <TextBlock Text="{Binding SelectedDrawerItem.RecommendationText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" />
                                         <StackPanel Orientation="Horizontal">
                                             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                                                <TextBlock Text="{Binding SelectedDrawerItem.RiskText, StringFormat='{}위험도: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
+                                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="10"><Run Text="{Binding Loc[Drawer_RiskLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.RiskText}" /></TextBlock>
                                             </Border>
                                             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2">
-                                                <TextBlock Text="{Binding SelectedDrawerItem.RiskLevel, StringFormat='{}등급: {0}'}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold" />
+                                                <TextBlock Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold"><Run Text="{Binding Loc[Drawer_LevelLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.RiskLevel}" /></TextBlock>
                                             </Border>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Source Info -->
-                                <TextBlock Text="{Binding SelectedDrawerItem.SourceInfo, StringFormat='{}정보 출처: {0}'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="4,4,0,0" />
+                                <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="4,4,0,0"><Run Text="{Binding Loc[Drawer_SourceLabel], Mode=OneWay}" /><Run Text="{Binding SelectedDrawerItem.SourceInfo}" /></TextBlock>
                             </StackPanel>
                         </ScrollViewer>
 

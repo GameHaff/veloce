@@ -18,8 +18,20 @@ internal static class RegistryDwordChange
             BeforeValue = before,
             TargetValue = target
         });
-        using (var key = root.CreateSubKey(path))
-            key.SetValue(name, desired, RegistryValueKind.DWord);
+        using (var key = root.CreateSubKey(path) ?? throw new InvalidOperationException($"Registry key '{path}' is unavailable."))
+        {
+            try
+            {
+                key.SetValue(name, desired, RegistryValueKind.DWord);
+            }
+            catch
+            {
+                string observed = before;
+                try { observed = Read(root, path, name); } catch { }
+                item.RecordObservedValue(observed, false);
+                throw;
+            }
+        }
 
         var actual = Read(root, path, name);
         item.RecordObservedValue(actual, actual == target);

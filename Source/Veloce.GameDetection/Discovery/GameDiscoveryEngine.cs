@@ -68,6 +68,10 @@ namespace Veloce.GameDetection.Discovery
                         }
                     }
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception ex)
                 {
                     Logger.Error($"Error scanning {scanner.LauncherName}: {ex.Message}", "GameDiscovery");
@@ -89,64 +93,7 @@ namespace Veloce.GameDetection.Discovery
             List<GameProfile> discovered,
             GameProfileRepository repository)
         {
-            var existing = repository.GetAllProfiles().ToList();
-            var existingMap = new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var p in existing)
-            {
-                string key = NormalizeGameKey(p.ExecutablePath, p.ProcessName);
-                if (!string.IsNullOrEmpty(key) && !existingMap.ContainsKey(key))
-                {
-                    existingMap[key] = p;
-                }
-            }
-
-            foreach (var game in discovered)
-            {
-                string key = NormalizeGameKey(game.ExecutablePath, game.ProcessName);
-                existingMap.TryGetValue(key, out var existingProfile);
-                if (existingProfile == null && game.Launcher == "Riot" && game.Name == "VALORANT")
-                {
-                    var gameDirectory = Path.GetDirectoryName(game.ExecutablePath);
-                    if (gameDirectory != null)
-                    {
-                        var oldPath = Path.GetFullPath(Path.Combine(gameDirectory, "..", "..", "..", "VALORANT.exe"));
-                        existingProfile = existing.FirstOrDefault(profile => !profile.IsCustom &&
-                            profile.DiscoverySource == "AutoDiscovered" && profile.Launcher == "Riot" &&
-                            profile.Name == "VALORANT" && string.Equals(profile.ExecutablePath, oldPath, StringComparison.OrdinalIgnoreCase));
-                        if (existingProfile != null)
-                        {
-                            existingProfile.ExecutablePath = game.ExecutablePath;
-                            existingProfile.ProcessName = game.ProcessName;
-                            existingProfile.InstallationDirectory = game.InstallationDirectory;
-                        }
-                    }
-                }
-                if (existingProfile == null && game.Launcher == "Roblox")
-                {
-                    existingProfile = existing.FirstOrDefault(profile =>
-                        profile.Launcher == "Roblox" && profile.DiscoverySource == "AutoDiscovered" &&
-                        profile.ProcessName == game.ProcessName);
-                    if (existingProfile != null)
-                    {
-                        existingProfile.ExecutablePath = game.ExecutablePath;
-                        existingProfile.InstallationDirectory = game.InstallationDirectory;
-                    }
-                }
-
-                if (existingProfile == null)
-                {
-                    repository.AddOrUpdateProfile(game);
-                    continue;
-                }
-
-                existingProfile.Launcher = game.Launcher;
-                existingProfile.DiscoverySource = "AutoDiscovered";
-                existingProfile.LastDiscoveredAt = DateTime.Now;
-                if (string.IsNullOrEmpty(existingProfile.ExecutablePath))
-                    existingProfile.ExecutablePath = game.ExecutablePath;
-                repository.AddOrUpdateProfile(existingProfile);
-            }
+            repository.MergeProfiles(discovered);
         }
 
         private static string NormalizeGameKey(string exePath, string processName)
