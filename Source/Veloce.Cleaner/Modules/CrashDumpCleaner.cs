@@ -2,51 +2,22 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 
-namespace Veloce.Cleaner.Modules
+namespace Veloce.Cleaner.Modules;
+
+public class CrashDumpCleaner : ICleanerModule
 {
-    public class CrashDumpCleaner : ICleanerModule
-    {
-        private readonly string? _rootDirectory;
+    private readonly string? _rootDirectory;
+    public CrashDumpCleaner() : this(null) { }
+    internal CrashDumpCleaner(string? rootDirectory) => _rootDirectory = rootDirectory;
 
-        public CrashDumpCleaner() : this(null) { }
+    public string Name => "Application Crash Dumps";
+    public string Description => "Cleans accumulated user-mode application crash dump (.dmp) files from %LOCALAPPDATA%\\CrashDumps.";
 
-        internal CrashDumpCleaner(string? rootDirectory)
-        {
-            _rootDirectory = rootDirectory;
-        }
+    private string ResolveRoot() => !string.IsNullOrWhiteSpace(_rootDirectory) ? _rootDirectory :
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } local ? Path.Combine(local, "CrashDumps") : string.Empty;
 
-        public string Name => "Application Crash Dumps";
-        public string Description => "Cleans accumulated user-mode application crash dump (.dmp) files from %LOCALAPPDATA%\\CrashDumps.";
+    public Task<CleanerCategoryResult> ScanAsync() =>
+        SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot, explicitSelection: true, selected: false);
 
-        private string ResolveRoot()
-        {
-            if (!string.IsNullOrWhiteSpace(_rootDirectory))
-                return _rootDirectory;
-
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return string.IsNullOrWhiteSpace(localAppData)
-                ? string.Empty
-                : Path.Combine(localAppData, "CrashDumps");
-        }
-
-        public Task<CleanerCategoryResult> ScanAsync()
-        {
-            return Task.Run(() =>
-            {
-                var (bytes, count) = SafeDirectoryCleaner.ScanDirectory(ResolveRoot());
-                return new CleanerCategoryResult
-                {
-                    CategoryName = Name,
-                    Description = Description,
-                    BytesTotal = bytes,
-                    FileCount = count,
-                    RequiresExplicitSelection = true,
-                    IsSelected = false
-                };
-            });
-        }
-
-        public Task<CleanerCleanSummary> CleanAsync() =>
-            Task.Run(() => SafeDirectoryCleaner.CleanDirectory(ResolveRoot()));
-    }
+    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);
 }

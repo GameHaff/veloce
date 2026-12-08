@@ -4,7 +4,6 @@ public sealed record CaptureConditions(string ProfileId, string ExecutablePath, 
     DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false,
     string? CollectorIdentity = null, string? EnvironmentIdentity = null, string? PowerPlan = null, string? OriginalPowerPlan = null);
 
-
 public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
     double? RamUsedGb, double? RamTotalGb, double? CommitUsedGb = null, double? CommitLimitGb = null, bool? OnBattery = null);
 
@@ -19,49 +18,35 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
             first.ProfileId != second.ProfileId || baseline.Metric != candidate.Metric ||
             !string.Equals(first.ExecutablePath, second.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return null;
 
-        var matched = first.ExecutableSize == second.ExecutableSize &&
-            first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
-            first.CollectorIdentity == second.CollectorIdentity &&
-            first.EnvironmentIdentity == second.EnvironmentIdentity &&
-            (first.PowerPlan == second.PowerPlan || first.PowerPlan == second.OriginalPowerPlan ||
-                first.OriginalPowerPlan == second.PowerPlan) &&
-            baseline.RejectedRows == 0 && candidate.RejectedRows == 0 &&
-            !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
-            !string.IsNullOrWhiteSpace(first.Scenario) &&
-            string.Equals(first.Scenario, second.Scenario, StringComparison.OrdinalIgnoreCase) &&
+        var matched = first.ExecutableSize == second.ExecutableSize && first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
+            first.CollectorIdentity == second.CollectorIdentity && first.EnvironmentIdentity == second.EnvironmentIdentity &&
+            (first.PowerPlan == second.PowerPlan || first.PowerPlan == second.OriginalPowerPlan || first.OriginalPowerPlan == second.PowerPlan) &&
+            baseline.RejectedRows == 0 && candidate.RejectedRows == 0 && !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
+            !string.IsNullOrWhiteSpace(first.Scenario) && string.Equals(first.Scenario, second.Scenario, StringComparison.OrdinalIgnoreCase) &&
             HasSampleDuration(baseline) && HasSampleDuration(candidate);
         return new(matched, !first.OptimizationValues.SequenceEqual(second.OptimizationValues, StringComparer.Ordinal),
             after.AverageFps - before.AverageFps, after.OnePercentLow - before.OnePercentLow,
-            after.PointOnePercentLow - before.PointOnePercentLow, after.P95Ms - before.P95Ms,
-            after.P99Ms - before.P99Ms, Mean(candidate, sample => sample.CpuPercent) - Mean(baseline, sample => sample.CpuPercent),
-            Mean(candidate, sample => sample.GpuPercent) - Mean(baseline, sample => sample.GpuPercent),
-            Mean(candidate, sample => sample.RamUsedGb) - Mean(baseline, sample => sample.RamUsedGb));
+            after.PointOnePercentLow - before.PointOnePercentLow, after.P95Ms - before.P95Ms, after.P99Ms - before.P99Ms,
+            Mean(candidate, s => s.CpuPercent) - Mean(baseline, s => s.CpuPercent),
+            Mean(candidate, s => s.GpuPercent) - Mean(baseline, s => s.GpuPercent),
+            Mean(candidate, s => s.RamUsedGb) - Mean(baseline, s => s.RamUsedGb));
     }
 
     internal static bool HasSampleDuration(FrameCapture capture)
     {
         if (capture.Frames is not { Length: > 1 } frames) return false;
-        double minTime = double.PositiveInfinity;
-        double maxTime = double.NegativeInfinity;
-        foreach (var frame in frames)
-        {
-            if (frame.TimeSeconds < minTime) minTime = frame.TimeSeconds;
-            if (frame.TimeSeconds > maxTime) maxTime = frame.TimeSeconds;
-        }
-        return double.IsFinite(minTime) && double.IsFinite(maxTime) && (maxTime - minTime) >= 20;
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+        foreach (var f in frames) { if (f.TimeSeconds < min) min = f.TimeSeconds; if (f.TimeSeconds > max) max = f.TimeSeconds; }
+        return double.IsFinite(min) && double.IsFinite(max) && (max - min) >= 20;
     }
 
-    private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) =>
-        SamplesInWindow(capture).Select(selector).Average();
+    private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) => SamplesInWindow(capture).Select(selector).Average();
 
     internal static IEnumerable<CaptureHardwareSample> SamplesInWindow(FrameCapture capture)
     {
-        if (capture.Frames is not { Length: > 0 } frames || capture.Hardware is not { Length: > 0 } hardware)
-            return [];
-        var minSeconds = frames.Min(frame => frame.TimeSeconds);
-        var maxSeconds = frames.Max(frame => frame.TimeSeconds);
-        var start = capture.StartedAt.AddSeconds(minSeconds);
-        var end = capture.StartedAt.AddSeconds(maxSeconds);
-        return hardware.Where(sample => sample.Time >= start && sample.Time <= end);
+        if (capture.Frames is not { Length: > 0 } frames || capture.Hardware is not { Length: > 0 } hardware) return [];
+        var start = capture.StartedAt.AddSeconds(frames.Min(f => f.TimeSeconds));
+        var end = capture.StartedAt.AddSeconds(frames.Max(f => f.TimeSeconds));
+        return hardware.Where(s => s.Time >= start && s.Time <= end);
     }
 }

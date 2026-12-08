@@ -1,13 +1,7 @@
 namespace Veloce.Performance;
 
 public enum BoostBenchmarkPhase { Baseline, Boosted, Complete }
-
-public enum BoostBenchmarkAcceptance
-{
-    Accepted, MissingScenario, InvalidRecording, WrongBoostState, DifferentConditions, DifferentMetric,
-    DifferentBoostSettings, DuplicateCapture, Complete
-}
-
+public enum BoostBenchmarkAcceptance { Accepted, MissingScenario, InvalidRecording, WrongBoostState, DifferentConditions, DifferentMetric, DifferentBoostSettings, DuplicateCapture, Complete }
 public enum BoostBenchmarkDirection { Inconclusive, Higher, Lower }
 
 public sealed record BoostBenchmarkRange(double Mean, double Minimum, double Maximum);
@@ -23,9 +17,7 @@ public sealed record BoostBenchmarkResult(FrameMetric Metric, BoostBenchmarkMetr
 {
     public double BaselineDriftP99Ms { get; init; }
     public double[] PairedP99DeltaMs { get; init; } = [];
-
-    public bool PossibleRegression => PairedP99DeltaMs.Length > 0 &&
-        PairedP99DeltaMs.All(delta => delta > Math.Max(0.5, Math.Abs(BaselineDriftP99Ms)));
+    public bool PossibleRegression => PairedP99DeltaMs.Length > 0 && PairedP99DeltaMs.All(d => d > Math.Max(0.5, Math.Abs(BaselineDriftP99Ms)));
 }
 
 public sealed class BoostBenchmark
@@ -34,8 +26,7 @@ public sealed class BoostBenchmark
     public const int TotalTrials = 6;
     public Guid ExperimentId { get; } = Guid.NewGuid();
     public int CompletedTrials => _baseline.Count + _boosted.Count;
-    private readonly List<Trial> _baseline = [];
-    private readonly List<Trial> _boosted = [];
+    private readonly List<Trial> _baseline = [], _boosted = [];
 
     public BoostBenchmarkPhase Phase => CompletedTrials == TotalTrials ? BoostBenchmarkPhase.Complete :
         Order[CompletedTrials] ? BoostBenchmarkPhase.Boosted : BoostBenchmarkPhase.Baseline;
@@ -46,65 +37,55 @@ public sealed class BoostBenchmark
     {
         var phase = Phase;
         if (phase == BoostBenchmarkPhase.Complete) return BoostBenchmarkAcceptance.Complete;
-        if (capture.Conditions is not { } conditions || string.IsNullOrWhiteSpace(conditions.Scenario))
-            return BoostBenchmarkAcceptance.MissingScenario;
-        if (capture.Statistics is not { } stats || conditions.ChangedDuringCapture || capture.RejectedRows != 0 || !CaptureComparison.HasSampleDuration(capture) ||
+        if (capture.Conditions is not { } cond || string.IsNullOrWhiteSpace(cond.Scenario)) return BoostBenchmarkAcceptance.MissingScenario;
+        if (capture.Statistics is not { } stats || cond.ChangedDuringCapture || capture.RejectedRows != 0 || !CaptureComparison.HasSampleDuration(capture) ||
             !double.IsFinite(stats.AverageFps) || !double.IsFinite(stats.P99Ms) || stats.AverageFps <= 0)
             return BoostBenchmarkAcceptance.InvalidRecording;
-        if ((conditions.OptimizationValues.Length > 0) != (phase == BoostBenchmarkPhase.Boosted))
-            return BoostBenchmarkAcceptance.WrongBoostState;
+        if ((cond.OptimizationValues.Length > 0) != (phase == BoostBenchmarkPhase.Boosted)) return BoostBenchmarkAcceptance.WrongBoostState;
 
-        var identity = (capture.CaptureId, capture.StartedAt, capture.ProcessId);
-        if (_baseline.Concat(_boosted).Any(trial => capture.CaptureId == Guid.Empty
-            ? trial.Identity == identity : trial.Identity.CaptureId == capture.CaptureId))
+        var id = (capture.CaptureId, capture.StartedAt, capture.ProcessId);
+        if (_baseline.Concat(_boosted).Any(t => capture.CaptureId == Guid.Empty ? t.Identity == id : t.Identity.CaptureId == capture.CaptureId))
             return BoostBenchmarkAcceptance.DuplicateCapture;
 
         if (_baseline.FirstOrDefault() is { } first)
         {
             if (first.Metric != capture.Metric) return BoostBenchmarkAcceptance.DifferentMetric;
-            var expected = first.Conditions;
-            if (expected.ProfileId != conditions.ProfileId || expected.ExecutableSize != conditions.ExecutableSize ||
-                expected.ExecutableModifiedUtc != conditions.ExecutableModifiedUtc ||
-                expected.EnvironmentIdentity != conditions.EnvironmentIdentity ||
-                (expected.PowerPlan != (phase == BoostBenchmarkPhase.Baseline ? conditions.PowerPlan : conditions.OriginalPowerPlan)) ||
-                !string.Equals(expected.ExecutablePath, conditions.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(expected.CollectorIdentity, conditions.CollectorIdentity, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(expected.Scenario.Trim(), conditions.Scenario.Trim(), StringComparison.OrdinalIgnoreCase))
+            var exp = first.Conditions;
+            if (exp.ProfileId != cond.ProfileId || exp.ExecutableSize != cond.ExecutableSize || exp.ExecutableModifiedUtc != cond.ExecutableModifiedUtc ||
+                exp.EnvironmentIdentity != cond.EnvironmentIdentity || (exp.PowerPlan != (phase == BoostBenchmarkPhase.Baseline ? cond.PowerPlan : cond.OriginalPowerPlan)) ||
+                !string.Equals(exp.ExecutablePath, cond.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(exp.CollectorIdentity, cond.CollectorIdentity, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(exp.Scenario.Trim(), cond.Scenario.Trim(), StringComparison.OrdinalIgnoreCase))
                 return BoostBenchmarkAcceptance.DifferentConditions;
         }
 
-        var values = conditions.OptimizationValues.Order(StringComparer.Ordinal).ToArray();
+        var values = cond.OptimizationValues.Order(StringComparer.Ordinal).ToArray();
         if (phase == BoostBenchmarkPhase.Boosted && _boosted.FirstOrDefault() is { } firstBoosted &&
-            (!firstBoosted.Conditions.OptimizationValues.SequenceEqual(values) || firstBoosted.Conditions.PowerPlan != conditions.PowerPlan))
+            (!firstBoosted.Conditions.OptimizationValues.SequenceEqual(values) || firstBoosted.Conditions.PowerPlan != cond.PowerPlan))
             return BoostBenchmarkAcceptance.DifferentBoostSettings;
 
-        var group = phase == BoostBenchmarkPhase.Baseline ? _baseline : _boosted;
-        group.Add(new(identity, capture.Metric, conditions with { OptimizationValues = values }, stats.AverageFps, stats.P99Ms,
-            stats.OnePercentLow is double low && double.IsFinite(low) && low > 0 ? low : null));
+        (phase == BoostBenchmarkPhase.Baseline ? _baseline : _boosted).Add(new(id, capture.Metric, cond with { OptimizationValues = values },
+            stats.AverageFps, stats.P99Ms, stats.OnePercentLow is double low && double.IsFinite(low) && low > 0 ? low : null));
         return BoostBenchmarkAcceptance.Accepted;
     }
 
     public BoostBenchmarkResult? GetResult()
     {
         if (Phase != BoostBenchmarkPhase.Complete) return null;
-        var average = new BoostBenchmarkMetric(Range(_baseline.Skip(2).Select(trial => trial.AverageFps)),
-            Range(_boosted.Select(trial => trial.AverageFps)));
-        var low = _baseline.Skip(2).Concat(_boosted).All(trial => trial.OnePercentLow.HasValue)
-            ? new BoostBenchmarkMetric(Range(_baseline.Skip(2).Select(trial => trial.OnePercentLow!.Value)),
-                Range(_boosted.Select(trial => trial.OnePercentLow!.Value))) : null;
-        var aa = _baseline[1].P99 - _baseline[0].P99;
-        var pairs = new[] { _boosted[0].P99 - _baseline[2].P99, _boosted[1].P99 - _baseline[3].P99 };
-        return new(_baseline[0].Metric, average, low)
+        var avg = new BoostBenchmarkMetric(Range(_baseline.Skip(2).Select(t => t.AverageFps)), Range(_boosted.Select(t => t.AverageFps)));
+        var low = _baseline.Skip(2).Concat(_boosted).All(t => t.OnePercentLow.HasValue)
+            ? new BoostBenchmarkMetric(Range(_baseline.Skip(2).Select(t => t.OnePercentLow!.Value)), Range(_boosted.Select(t => t.OnePercentLow!.Value))) : null;
+        return new(_baseline[0].Metric, avg, low)
         {
-            BaselineDriftP99Ms = aa,
-            PairedP99DeltaMs = pairs
+            BaselineDriftP99Ms = _baseline[1].P99 - _baseline[0].P99,
+            PairedP99DeltaMs = [_boosted[0].P99 - _baseline[2].P99, _boosted[1].P99 - _baseline[3].P99]
         };
     }
 
     private static BoostBenchmarkRange Range(IEnumerable<double> values)
     {
-        var samples = values.ToArray();
-        return new(samples.Average(), samples.Min(), samples.Max());
+        var s = values.ToArray();
+        return new(s.Average(), s.Min(), s.Max());
     }
 
     private sealed record Trial((Guid CaptureId, DateTimeOffset StartedAt, int ProcessId) Identity, FrameMetric Metric,

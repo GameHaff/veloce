@@ -1,165 +1,74 @@
-<UserControl x:Class="Veloce.App.Views.OptimizerView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:Veloce.App.Controls">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,0,24">
-            <!-- Header & Controls -->
-            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,16,0">
-                        <TextBlock Text="{Binding Loc[Opt_Title], Mode=OneWay, FallbackValue='OPTIMIZATION ENGINE MODULES'}"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='Fine-tune modular kernel, power plan, timer resolution, and memory optimizers.'}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Loc[Opt_DnsPresetLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox ItemsSource="{Binding AvailableDnsPresets}"
-                                  SelectedItem="{Binding SelectedDnsPreset, Mode=TwoWay}"
-                                  Width="150" Margin="0,0,8,0"
-                                  Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <Button Style="{StaticResource SecondaryButton}"
-                                Content="{Binding Loc[Opt_RefreshStateBtn], Mode=OneWay}"
-                                Command="{Binding RefreshOptimizerStatesCommand}"
-                                Height="32" Padding="12,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- Category Filter Chips -->
-            <WrapPanel Margin="0,0,0,12">
-                <RadioButton Content="{Binding Loc[Opt_Filter_All], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="True" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="All" Margin="0,0,6,6" />
-                <RadioButton Content="{Binding Loc[Opt_Filter_Gaming], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Gaming" Margin="0,0,6,6" />
-                <RadioButton Content="{Binding Loc[Opt_Filter_Ai], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Ai" Margin="0,0,6,6" />
-                <RadioButton Content="{Binding Loc[Opt_Filter_UpdateTelemetry], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="UpdateTelemetry" Margin="0,0,6,6" />
-                <RadioButton Content="{Binding Loc[Opt_Filter_Network], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Network" Margin="0,0,6,6" />
-                <RadioButton Content="{Binding Loc[Opt_Filter_Audit], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Audit" Margin="0,0,6,6" />
-            </WrapPanel>
-
-            <!-- Batch Selection Bar (Single UAC Execution) -->
-            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,14">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding BatchApplySummaryText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_BatchSelectAll], Mode=OneWay}" Command="{Binding SelectAllPersistentOptimizersCommand}" Height="30" Padding="10,0" Margin="0,0,6,0" />
-                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_BatchClear], Mode=OneWay}" Command="{Binding ClearPersistentOptimizersSelectionCommand}" Height="30" Padding="10,0" Margin="0,0,8,0" />
-                        <controls:ConfirmButton Style="{StaticResource PrimaryButton}" OfferRestorePoint="True"
-                                                Prompt="{Binding Loc[Opt_ConfirmBatchApply], Mode=OneWay}"
-                                                Content="{Binding Loc[Opt_BatchApplyBtn], Mode=OneWay}"
-                                                Command="{Binding ApplySelectedOptimizersCommand}"
-                                                IsEnabled="{Binding HasSelectedBatchOptimizers}"
-                                                Height="30" Padding="14,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- Filtered Optimizer & Audit Cards -->
-            <ItemsControl ItemsSource="{Binding FilteredOptimizerCards}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <CheckBox Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0"
-                                          IsChecked="{Binding IsSelectedForBatch, Mode=TwoWay}"
-                                          Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleOptimizerBatchSelectionCommand}"
-                                          Visibility="{Binding CanSelectForBatch, Converter={StaticResource BoolToVis}}" />
-
-                                <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                                    <WrapPanel Margin="0,0,0,4">
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,4" />
-                                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4">
-                                            <TextBlock Text="{Binding ScopeDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                        <Border Background="{Binding RiskLevel, Converter={StaticResource RiskToColor}}" CornerRadius="4" Padding="6,2" Margin="0,0,6,4">
-                                            <TextBlock Text="{Binding RiskLevel}" Foreground="{DynamicResource OnBrandBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                        <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4"
-                                                Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                        <Border Background="{DynamicResource BadgeRemovalBgBrush}" BorderBrush="{DynamicResource BadgeRemovalTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4"
-                                                Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_RebootRequired], Mode=OneWay}" Foreground="{DynamicResource BadgeRemovalTextBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                        <Border Background="{DynamicResource BadgeProtectedBgBrush}" BorderBrush="{DynamicResource BadgeProtectedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4"
-                                                Visibility="{Binding IsAudit, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_AuditReadOnlyBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeProtectedTextBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,0,4">
-                                            <TextBlock Text="{Binding LiveStatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold" />
-                                        </Border>
-                                    </WrapPanel>
-
-                                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0">
-                                        <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_CurrentStateLabel], Mode=OneWay}" />
-                                        <Run Text=": " /><Run Text="{Binding CurrentValueDisplay, Mode=OneWay}" />
-                                        <Run Text="  ->  " />
-                                        <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_TargetStateLabel], Mode=OneWay}" />
-                                        <Run Text=": " /><Run Text="{Binding TargetValueDisplay, Mode=OneWay}" />
-                                    </TextBlock>
-
-                                    <TextBlock Text="{Binding LastAuditMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
-                                               Visibility="{Binding HasAuditMessage, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Style="{StaticResource SecondaryButton}"
-                                                Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay}"
-                                                Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}"
-                                                CommandParameter="{Binding}" Height="30" Padding="10,0" Margin="0,0,6,0" />
-
-                                        <Button Style="{StaticResource PrimaryButton}"
-                                                Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_AuditRunBtn], Mode=OneWay}"
-                                                Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RunAuditCardCommand}"
-                                                CommandParameter="{Binding}"
-                                                Visibility="{Binding IsAudit, Converter={StaticResource BoolToVis}}"
-                                                Height="30" Padding="12,0" />
-
-                                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsOptimizer, Converter={StaticResource BoolToVis}}">
-                                            <controls:ConfirmButton Style="{StaticResource PrimaryButton}" OfferRestorePoint="True"
-                                                                    Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}"
-                                                                    Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay}"
-                                                                    Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ApplySingleOptimizerCommand}"
-                                                                    CommandParameter="{Binding}"
-                                                                    IsEnabled="{Binding CanApply}"
-                                                                    Height="30" Padding="12,0" Margin="0,0,6,0" />
-                                            <controls:ConfirmButton Style="{StaticResource SecondaryButton}"
-                                                                    Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}"
-                                                                    Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}"
-                                                                    Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreOptimizerCardCommand}"
-                                                                    CommandParameter="{Binding}"
-                                                                    IsEnabled="{Binding CanRestore}"
-                                                                    Height="30" Padding="12,0" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding RestoreUnavailableNotice}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10"
-                                               HorizontalAlignment="Right" Margin="0,4,0,0"
-                                               Visibility="{Binding ShowNoRestoreNotice, Converter={StaticResource BoolToVis}}" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+<UserControl x:Class="Veloce.App.Views.OptimizerView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls">
+<ScrollViewer VerticalScrollBarVisibility="Auto">
+<StackPanel Margin="0,0,0,24">
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<StackPanel Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Opt_Title], Mode=OneWay, FallbackValue='OPTIMIZATION ENGINE MODULES'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4"/>
+<TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='Fine-tune modular kernel, power plan, timer resolution, and memory optimizers.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+</StackPanel>
+<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Opt_DnsPresetLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+<ComboBox ItemsSource="{Binding AvailableDnsPresets}" SelectedItem="{Binding SelectedDnsPreset, Mode=TwoWay}" Width="150" Margin="0,0,8,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_RefreshStateBtn], Mode=OneWay}" Command="{Binding RefreshOptimizerStatesCommand}" Height="32" Padding="12,0"/>
+</StackPanel>
+</Grid>
+</Border>
+<WrapPanel Margin="0,0,0,12">
+<RadioButton Content="{Binding Loc[Opt_Filter_All], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="True" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="All" Margin="0,0,6,6"/>
+<RadioButton Content="{Binding Loc[Opt_Filter_Gaming], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Gaming" Margin="0,0,6,6"/>
+<RadioButton Content="{Binding Loc[Opt_Filter_Ai], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Ai" Margin="0,0,6,6"/>
+<RadioButton Content="{Binding Loc[Opt_Filter_UpdateTelemetry], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="UpdateTelemetry" Margin="0,0,6,6"/>
+<RadioButton Content="{Binding Loc[Opt_Filter_Network], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Network" Margin="0,0,6,6"/>
+<RadioButton Content="{Binding Loc[Opt_Filter_Audit], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Audit" Margin="0,0,6,6"/>
+</WrapPanel>
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,14">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBlock Text="{Binding BatchApplySummaryText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_BatchSelectAll], Mode=OneWay}" Command="{Binding SelectAllPersistentOptimizersCommand}" Height="30" Padding="10,0" Margin="0,0,6,0"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_BatchClear], Mode=OneWay}" Command="{Binding ClearPersistentOptimizersSelectionCommand}" Height="30" Padding="10,0" Margin="0,0,8,0"/>
+<controls:ConfirmButton Style="{StaticResource PrimaryButton}" OfferRestorePoint="True" Prompt="{Binding Loc[Opt_ConfirmBatchApply], Mode=OneWay}" Content="{Binding Loc[Opt_BatchApplyBtn], Mode=OneWay}" Command="{Binding ApplySelectedOptimizersCommand}" IsEnabled="{Binding HasSelectedBatchOptimizers}" Height="30" Padding="14,0"/>
+</StackPanel>
+</Grid>
+</Border>
+<ItemsControl ItemsSource="{Binding FilteredOptimizerCards}">
+<ItemsControl.ItemTemplate><DataTemplate>
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<CheckBox Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0" IsChecked="{Binding IsSelectedForBatch, Mode=TwoWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleOptimizerBatchSelectionCommand}" Visibility="{Binding CanSelectForBatch, Converter={StaticResource BoolToVis}}"/>
+<StackPanel Grid.Column="1" Margin="0,0,14,0">
+<WrapPanel Margin="0,0,0,4">
+<TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,4"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4"><TextBlock Text="{Binding ScopeDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<Border Background="{Binding RiskLevel, Converter={StaticResource RiskToColor}}" CornerRadius="4" Padding="6,2" Margin="0,0,6,4"><TextBlock Text="{Binding RiskLevel}" Foreground="{DynamicResource OnBrandBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4" Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<Border Background="{DynamicResource BadgeRemovalBgBrush}" BorderBrush="{DynamicResource BadgeRemovalTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4" Visibility="{Binding RequiresReboot, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_RebootRequired], Mode=OneWay}" Foreground="{DynamicResource BadgeRemovalTextBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<Border Background="{DynamicResource BadgeProtectedBgBrush}" BorderBrush="{DynamicResource BadgeProtectedTextBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,4" Visibility="{Binding IsAudit, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_AuditReadOnlyBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeProtectedTextBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,0,4"><TextBlock Text="{Binding LiveStatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="10" FontWeight="Bold"/></Border>
+</WrapPanel>
+<TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+<TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_CurrentStateLabel], Mode=OneWay}"/> <Run Text=": "/><Run Text="{Binding CurrentValueDisplay, Mode=OneWay}"/> <Run Text="  ->  "/> <Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_TargetStateLabel], Mode=OneWay}"/> <Run Text=": "/><Run Text="{Binding TargetValueDisplay, Mode=OneWay}"/></TextBlock>
+<TextBlock Text="{Binding LastAuditMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasAuditMessage, Converter={StaticResource BoolToVis}}"/>
+</StackPanel>
+<StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" Height="30" Padding="10,0" Margin="0,0,6,0"/>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_AuditRunBtn], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RunAuditCardCommand}" CommandParameter="{Binding}" Visibility="{Binding IsAudit, Converter={StaticResource BoolToVis}}" Height="30" Padding="12,0"/>
+<StackPanel Orientation="Horizontal" Visibility="{Binding IsOptimizer, Converter={StaticResource BoolToVis}}">
+<controls:ConfirmButton Style="{StaticResource PrimaryButton}" OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ApplySingleOptimizerCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanApply}" Height="30" Padding="12,0" Margin="0,0,6,0"/>
+<controls:ConfirmButton Style="{StaticResource SecondaryButton}" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreOptimizerCardCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanRestore}" Height="30" Padding="12,0"/>
+</StackPanel>
+</StackPanel>
+<TextBlock Text="{Binding RestoreUnavailableNotice}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0" Visibility="{Binding ShowNoRestoreNotice, Converter={StaticResource BoolToVis}}"/>
+</StackPanel>
+</Grid>
+</Border>
+</DataTemplate></ItemsControl.ItemTemplate>
+</ItemsControl>
+</StackPanel>
+</ScrollViewer>
 </UserControl>

@@ -1,37 +1,31 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Veloce.Core.Logging;
+using Veloce.Core.Models;
 
 namespace Veloce.GameDetection.Discovery;
 
 internal static class ExecutableCandidate
 {
-    // These directory scans cannot determine game identity from file size alone.
-    // Avoid well-known helpers; a remaining candidate is still a heuristic.
+    private static readonly string[] AuxTerms = ["crash", "unins", "redist", "setup", "install", "launcher", "anticheat", "anti-cheat"];
+
+    // Directory scans cannot determine game identity from file size alone; filter well-known helpers.
     internal static bool IsAuxiliary(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
-        return name.Contains("crash", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("unins", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("redist", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("install", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("launcher", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("anticheat", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("anti-cheat", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("updater", StringComparison.OrdinalIgnoreCase);
+        return AuxTerms.Any(t => name.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
+               name.Equals("updater", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static string? TryNormalizePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
-        try
-        {
-            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"')));
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
-        {
-            return null;
-        }
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"'))); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return null; }
     }
 
     internal static string? TryResolveContainedPath(string? baseDirectory, string? childPath, bool requireExe = false)
@@ -42,38 +36,79 @@ internal static class ExecutableCandidate
 
         string? normalizedBase = TryNormalizePath(baseDirectory);
         if (normalizedBase == null || !Path.IsPathFullyQualified(normalizedBase)) return null;
-
         try
         {
             string resolved = Path.TrimEndingDirectorySeparator(Path.GetFullPath(trimmedChild, normalizedBase));
             string relative = Path.GetRelativePath(normalizedBase, resolved);
-            if (relative == "." || relative == ".." ||
-                relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-                relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) ||
-                Path.IsPathRooted(relative))
-            {
+            if (relative is "." or ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
                 return null;
-            }
-            if (requireExe && !string.Equals(Path.GetExtension(resolved), ".exe", StringComparison.OrdinalIgnoreCase))
-                return null;
-            return resolved;
+            return !requireExe || Path.GetExtension(resolved).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? resolved : null;
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
-        {
-            return null;
-        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return null; }
     }
 
     internal static long SafeFileLength(string path)
     {
-        try
+        try { var info = new FileInfo(path); return info.Exists ? info.Length : 0; }
+        catch { return 0; }
+    }
+
+    internal static GameProfile CreateProfile(string name, string executablePath, string installDirectory, string launcher) => new()
+    {
+        Name = name, ExecutablePath = executablePath, ProcessName = Path.GetFileNameWithoutExtension(executablePath),
+        Launcher = launcher, DiscoverySource = "AutoDiscovered", InstallationDirectory = installDirectory,
+        AutoRestore = true, ProfileType = PerformanceProfileType.Gaming
+    };
+
+    internal static string? FindLargestTopLevelExe(string folder) =>
+        Directory.GetFiles(folder, "*.exe", SearchOption.TopDirectoryOnly)
+            .Select(TryNormalizePath)
+            .Where(e => e != null && !IsAuxiliary(e) && TryResolveContainedPath(folder, Path.GetFileName(e), requireExe: true) != null)
+            .Select(e => e!)
+            .OrderByDescending(SafeFileLength)
+            .FirstOrDefault();
+
+    internal static Task<List<GameProfile>> RunScanAsync(string launcher, CancellationToken ct, Action<List<GameProfile>> scan) => Task.Run(() =>
+    {
+        var list = new List<GameProfile>();
+        try { scan(list); }
+        catch (Exception ex) { Logger.Error($"{launcher} scan error: {ex.Message}", "GameDiscovery"); }
+        return list;
+    }, ct);
+
+    internal static void AddKnownExecutables(List<GameProfile> target, string launcher, IEnumerable<(string Name, string Exe)> candidates, bool normalize, CancellationToken ct)
+    {
+        foreach (var (name, rawExe) in candidates)
         {
-            var info = new FileInfo(path);
-            return info.Exists ? info.Length : 0;
+            if (ct.IsCancellationRequested) break;
+            string? exe = normalize ? TryNormalizePath(rawExe) : rawExe;
+            if (exe != null && File.Exists(exe))
+                target.Add(CreateProfile(name, exe, Path.GetDirectoryName(exe) ?? string.Empty, launcher));
         }
-        catch
+    }
+
+    internal static void ScanDirectoryRoots(List<GameProfile> target, string launcher, IEnumerable<string> roots, CancellationToken ct)
+    {
+        foreach (var root in roots)
         {
-            return 0;
+            if (ct.IsCancellationRequested) break;
+            string? normRoot = TryNormalizePath(root);
+            if (normRoot == null || !Directory.Exists(normRoot)) continue;
+            IEnumerable<string> subDirs;
+            try { subDirs = Directory.EnumerateDirectories(normRoot); } catch { continue; }
+            foreach (var sub in subDirs)
+            {
+                if (ct.IsCancellationRequested) break;
+                try
+                {
+                    if (TryNormalizePath(sub) is not { } normSub) continue;
+                    if (target.Any(g => g.InstallationDirectory.Equals(normSub, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (FindLargestTopLevelExe(normSub) is { } mainExe)
+                        target.Add(CreateProfile(Path.GetFileName(normSub), mainExe, normSub, launcher));
+                }
+                catch { }
+            }
         }
     }
 }

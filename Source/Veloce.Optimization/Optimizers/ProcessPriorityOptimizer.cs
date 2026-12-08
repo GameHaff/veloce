@@ -1,321 +1,151 @@
-using Veloce.Core.Localization;
 using System;
-using System.Diagnostics;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Veloce.Core.Logging;
 using Veloce.Core.Configuration;
+using Veloce.Core.Localization;
 using Veloce.Core.Models;
 using Veloce.Native;
 
-namespace Veloce.Optimization.Optimizers
+namespace Veloce.Optimization.Optimizers;
+
+public class ProcessPriorityOptimizer : IOptimizer
 {
-    public class ProcessPriorityOptimizer : IOptimizer
+    public string Id => "ProcessPriority";
+    public string Name => LocalizationManager.Instance["Opt_ProcessPriority"];
+    public string Description => LocalizationManager.Instance["Opt_ProcessPriority_Desc"];
+    public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+    public OptimizationScope Scope => OptimizationScope.Session;
+    public string CategoryKey => "Gaming";
+    public bool RequiresElevation => false;
+    public bool RequiresReboot => false;
+    public string TechnicalTarget => "Kernel32!SetPriorityClass (PID + StartTime + ExecutablePath verified)";
+    public string TargetValueDisplay => "High / AboveNormal (per-game session)";
+    public bool IsSupported() => true;
+    public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic per game process");
+    public Task<OptimizerLiveState> QueryLiveStateAsync() => Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, "Dynamic per game process", "Session"));
+
+    public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
-        public string Id => "ProcessPriority";
-        public string Name => LocalizationManager.Instance["Opt_ProcessPriority"];
-        public string Description => LocalizationManager.Instance["Opt_ProcessPriority_Desc"];
-        public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
-        public OptimizationScope Scope => OptimizationScope.Session;
-        public string CategoryKey => "Gaming";
-        public bool RequiresElevation => false;
-        public bool RequiresReboot => false;
-        public string TechnicalTarget => "Kernel32!SetPriorityClass (PID + StartTime + ExecutablePath verified)";
-        public string TargetValueDisplay => "High / AboveNormal (per-game session)";
+        var sw = Stopwatch.StartNew();
+        if (snapshot.RequestedProfile?.Priority == ProcessPriorityLevel.Unchanged)
+            return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Games_ProfileKeepCurrent"]));
+        if (gameProcess == null || gameProcess.HasExited)
+            return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found", duration: sw.Elapsed));
 
-        public bool IsSupported() => true;
-
-        public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic per game process");
-
-        public Task<OptimizerLiveState> QueryLiveStateAsync() =>
-            Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, "Dynamic per game process", "Session"));
-
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
+        int originalCount = snapshot.Items.Count;
+        try
         {
-            var sw = Stopwatch.StartNew();
-            if (snapshot.RequestedProfile?.Priority == ProcessPriorityLevel.Unchanged)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name, Status = OptimizerStatus.Skipped,
-                    Message = LocalizationManager.Instance["Games_ProfileKeepCurrent"]
-                });
-            }
-            if (gameProcess == null || gameProcess.HasExited)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Skipped,
-                    Message = "No active game process target found",
-                    Duration = sw.Elapsed
-                });
-            }
-
-            int originalItemCount = snapshot.Items.Count;
+            IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
+            if (hProc == IntPtr.Zero) return Task.FromResult(AccessResult(Marshal.GetLastWin32Error() == 5, "Could not open process with required permissions", sw.Elapsed));
             try
             {
-                uint beforePriorityClass = NativeMethods.NORMAL_PRIORITY_CLASS;
-                IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
-                if (hProc != IntPtr.Zero)
+                uint beforeClass = NativeMethods.GetPriorityClass(hProc);
+                if (beforeClass == 0 || PriorityToString(beforeClass) == "Unknown") throw new InvalidOperationException("The original process priority could not be restored safely.");
+                uint targetClass = snapshot.RequestedProfile?.Priority switch
                 {
-                    try
+                    ProcessPriorityLevel.High => NativeMethods.HIGH_PRIORITY_CLASS,
+                    ProcessPriorityLevel.AboveNormal => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
+                    ProcessPriorityLevel.Normal => NativeMethods.NORMAL_PRIORITY_CLASS,
+                    _ => profile switch
                     {
-                        beforePriorityClass = NativeMethods.GetPriorityClass(hProc);
-                        if (beforePriorityClass == 0 || PriorityToString(beforePriorityClass) == "Unknown")
-                            throw new InvalidOperationException("The original process priority could not be restored safely.");
-                        uint targetPriorityClass = snapshot.RequestedProfile?.Priority switch
-                        {
-                            ProcessPriorityLevel.High => NativeMethods.HIGH_PRIORITY_CLASS,
-                            ProcessPriorityLevel.AboveNormal => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
-                            ProcessPriorityLevel.Normal => NativeMethods.NORMAL_PRIORITY_CLASS,
-                            _ => profile switch
-                            {
-                                PerformanceProfileType.Aggressive => NativeMethods.HIGH_PRIORITY_CLASS,
-                                PerformanceProfileType.Gaming => NativeMethods.HIGH_PRIORITY_CLASS,
-                                PerformanceProfileType.Balanced => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
-                                _ => NativeMethods.NORMAL_PRIORITY_CLASS
-                            }
-                        };
-
-                        if (targetPriorityClass != NativeMethods.NORMAL_PRIORITY_CLASS &&
-                            ConfigurationManager.Current.KeepNormalPriorityOnBattery &&
-                            NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus == 0)
-                        {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel,
-                                Status = OptimizerStatus.Skipped, Message = LocalizationManager.Instance["Opt_PriorityBatterySkip"] });
-                        }
-
-                        string beforeStr = PriorityToString(beforePriorityClass);
-                        string targetStr = PriorityToString(targetPriorityClass);
-
-                        if (beforePriorityClass == targetPriorityClass)
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name,
-                                Status = OptimizerStatus.Skipped, Message = "Process priority is already at the selected value." });
-                        string? execPath = gameProcess.MainModule?.FileName;
-                        var start = GetProcessStartTimeSafe(gameProcess);
-                        if (execPath == null || start == null || !IsSameProcess(hProc, start.Value))
-                            throw new InvalidOperationException("Could not verify the target process identity.");
-
-                        var item = snapshot.RecordPendingChange(new SnapshotItem
-                        {
-                            Category = Id,
-                            TargetName = gameProcess.ProcessName,
-                            TargetProcessId = gameProcess.Id,
-                            TargetStartTime = start,
-                            TargetExecutablePath = execPath,
-                            BeforeValue = beforeStr,
-                            TargetValue = targetStr
-                        });
-                        bool set = NativeMethods.SetPriorityClass(hProc, targetPriorityClass);
-                        uint afterPriority = NativeMethods.GetPriorityClass(hProc);
-                        if (afterPriority == 0) throw new InvalidOperationException("Could not verify process priority.");
-                        string afterStr = PriorityToString(afterPriority);
-                        bool success = set && afterPriority == targetPriorityClass;
-                        if (afterStr != "Unknown") item.RecordObservedValue(afterStr, success);
-
-                        return Task.FromResult(new OptimizationResult
-                        {
-                            OptimizerName = Name,
-                            RiskLevel = RiskLevel,
-                            Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                            BeforeValue = beforeStr,
-                            TargetValue = targetStr,
-                            ActualValue = afterStr,
-                            Message = success ? $"Process priority set to {afterStr}" : "Failed to adjust priority",
-                            Duration = sw.Elapsed
-                        });
+                        PerformanceProfileType.Aggressive or PerformanceProfileType.Gaming => NativeMethods.HIGH_PRIORITY_CLASS,
+                        PerformanceProfileType.Balanced => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
+                        _ => NativeMethods.NORMAL_PRIORITY_CLASS
                     }
-                    finally
-                    {
-                        NativeMethods.CloseHandle(hProc);
-                    }
-                }
-                else
-                {
-                    int error = Marshal.GetLastWin32Error();
-                    return Task.FromResult(new OptimizationResult
-                    {
-                        OptimizerName = Name,
-                        RiskLevel = RiskLevel,
-                        Status = error == 5 ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
-                        MessageKey = error == 5 ? "Opt_PriorityAccessDenied" : null,
-                        Message = error == 5 ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] :
-                            "Could not open process with required permissions",
-                        Duration = sw.Elapsed
-                    });
-                }
+                };
+                if (targetClass != NativeMethods.NORMAL_PRIORITY_CLASS && ConfigurationManager.Current.KeepNormalPriorityOnBattery && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus == 0)
+                    return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Opt_PriorityBatterySkip"]));
+
+                string beforeStr = PriorityToString(beforeClass), targetStr = PriorityToString(targetClass);
+                if (beforeClass == targetClass) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process priority is already at the selected value."));
+
+                string? execPath = gameProcess.MainModule?.FileName;
+                var start = GetStartTimeSafe(gameProcess);
+                if (execPath == null || start == null || !IsSameProcess(hProc, start.Value)) throw new InvalidOperationException("Could not verify the target process identity.");
+
+                var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = gameProcess.ProcessName, TargetProcessId = gameProcess.Id, TargetStartTime = start, TargetExecutablePath = execPath, BeforeValue = beforeStr, TargetValue = targetStr });
+                bool set = NativeMethods.SetPriorityClass(hProc, targetClass);
+                uint afterClass = NativeMethods.GetPriorityClass(hProc);
+                if (afterClass == 0) throw new InvalidOperationException("Could not verify process priority.");
+                string afterStr = PriorityToString(afterClass);
+                bool success = set && afterClass == targetClass;
+                if (afterStr != "Unknown") item.RecordObservedValue(afterStr, success);
+                return Task.FromResult(RegistryDwordChange.Result(this, success ? OptimizerStatus.Success : OptimizerStatus.Failed,
+                    success ? $"Process priority set to {afterStr}" : "Failed to adjust priority", before: beforeStr, target: targetStr, actual: afterStr, duration: sw.Elapsed));
             }
-            catch (Exception ex)
-            {
-                bool accessDeniedBeforeWrite = IsAccessDeniedBeforeWrite(ex, snapshot.Items.Count != originalItemCount);
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = accessDeniedBeforeWrite ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
-                    MessageKey = accessDeniedBeforeWrite ? "Opt_PriorityAccessDenied" : null,
-                    Message = accessDeniedBeforeWrite ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] : ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
+            finally { NativeMethods.CloseHandle(hProc); }
         }
-
-        internal static bool IsAccessDeniedBeforeWrite(Exception exception, bool journaled) =>
-            !journaled && (exception is Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException);
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            var sw = Stopwatch.StartNew();
-            var item = snapshot.Items.FirstOrDefault(i => i.Category == "ProcessPriority");
-            if (item == null || !item.IsRestorable || !item.IsMutated)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No restorable priority modification found", Duration = sw.Elapsed });
-            }
-
-            if (item.TargetStartTime == null)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Missing target start time for verification.", Duration = sw.Elapsed });
-            }
-
-            try
-            {
-                if (item.TargetProcessId.HasValue)
-                {
-                    try
-                    {
-                        using var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
-                        if (targetProc.HasExited)
-                        {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true, Message = "Process has already exited naturally.", Duration = sw.Elapsed });
-                        }
-
-                        var startTime = GetProcessStartTimeSafe(targetProc);
-                        if (startTime == null || item.TargetStartTime.Value != startTime.Value)
-                        {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process start time mismatch.", Duration = sw.Elapsed });
-                        }
-                        
-                        string? mainModulePath = null;
-                        try
-                        {
-                            mainModulePath = targetProc.MainModule?.FileName;
-                        }
-                        catch { }
-
-                        if (!string.Equals(mainModulePath, item.TargetExecutablePath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Process executable path mismatch.", Duration = sw.Elapsed });
-                        }
-
-                        uint originalPriority = StringToPriority(item.BeforeValue);
-                        if (originalPriority == 0)
-                            throw new InvalidOperationException("The snapshot does not contain a supported original priority.");
-                        IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
-                        if (hProc != IntPtr.Zero)
-                        {
-                            try
-                            {
-                                if (!IsSameProcess(hProc, item.TargetStartTime.Value))
-                                    throw new InvalidOperationException("The opened process no longer matches the snapshot.");
-                                uint current = NativeMethods.GetPriorityClass(hProc);
-                                if (current == originalPriority)
-                                    return Task.FromResult(new OptimizationResult { OptimizerName = Name,
-                                        Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true,
-                                        Message = "Original process priority is already active.",
-                                        Duration = sw.Elapsed });
-                                string observed = PriorityToString(current);
-                                if (observed == "Unknown")
-                                    throw new InvalidOperationException("Could not verify a supported current process priority.");
-                                if (RestoreValueGuard.Check(this, item, observed) is { } guarded)
-                                    return Task.FromResult(guarded);
-                                bool success = NativeMethods.SetPriorityClass(hProc, originalPriority);
-                                if (!success)
-                                {
-                                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to restore priority.", Duration = sw.Elapsed });
-                                }
-                                
-                                uint afterPriority = NativeMethods.GetPriorityClass(hProc);
-                                if (afterPriority != originalPriority)
-                                {
-                                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Restored priority mismatch.", Duration = sw.Elapsed });
-                                }
-
-                                return Task.FromResult(new OptimizationResult
-                                {
-                                    OptimizerName = Name,
-                                    Status = OptimizerStatus.Success,
-                                    Message = $"Restored priority to {item.BeforeValue}",
-                                    Duration = sw.Elapsed
-                                });
-                            }
-                            finally
-                            {
-                                NativeMethods.CloseHandle(hProc);
-                            }
-                        }
-                        else
-                        {
-                            return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Could not open process with required permissions.", Duration = sw.Elapsed });
-                        }
-                    }
-                    catch (ArgumentException)
-                    {
-                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, RestoreAlreadySatisfied = true, Message = "Process ID not found, it naturally exited.", Duration = sw.Elapsed });
-                    }
-                }
-
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "No target process ID.", Duration = sw.Elapsed });
-            }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
-        }
-
-        private DateTime? GetProcessStartTimeSafe(Process proc)
-        {
-            try
-            {
-                return proc.StartTime;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static bool IsSameProcess(IntPtr handle, DateTime startTime) =>
-            NativeMethods.GetProcessTimes(handle, out long creationTime, out _, out _, out _) &&
-            DateTime.FromFileTimeUtc(creationTime) == startTime.ToUniversalTime();
-
-        private static string PriorityToString(uint p) => p switch
-        {
-            NativeMethods.HIGH_PRIORITY_CLASS => "High",
-            NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS => "Above Normal",
-            NativeMethods.NORMAL_PRIORITY_CLASS => "Normal",
-            NativeMethods.BELOW_NORMAL_PRIORITY_CLASS => "Below Normal",
-            NativeMethods.IDLE_PRIORITY_CLASS => "Idle",
-            _ => "Unknown"
-        };
-
-        private static uint StringToPriority(string s) => s switch
-        {
-            "High" => NativeMethods.HIGH_PRIORITY_CLASS,
-            "Above Normal" => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
-            "Below Normal" => NativeMethods.BELOW_NORMAL_PRIORITY_CLASS,
-            "Idle" => NativeMethods.IDLE_PRIORITY_CLASS,
-            "Normal" => NativeMethods.NORMAL_PRIORITY_CLASS,
-            _ => 0
-        };
+        catch (Exception ex) { return Task.FromResult(AccessResult(IsAccessDeniedBeforeWrite(ex, snapshot.Items.Count != originalCount), ex.Message, sw.Elapsed)); }
     }
+
+    private OptimizationResult AccessResult(bool denied, string fallbackMessage, TimeSpan duration) => new()
+    {
+        OptimizerName = Name, RiskLevel = RiskLevel, Status = denied ? OptimizerStatus.Skipped : OptimizerStatus.Failed,
+        MessageKey = denied ? "Opt_PriorityAccessDenied" : null, Message = denied ? LocalizationManager.Instance["Opt_PriorityAccessDenied"] : fallbackMessage, Duration = duration
+    };
+
+    internal static bool IsAccessDeniedBeforeWrite(Exception exception, bool journaled) =>
+        !journaled && (exception is Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException);
+
+    public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
+    {
+        var sw = Stopwatch.StartNew();
+        var item = snapshot.Items.FirstOrDefault(i => i.Category == "ProcessPriority");
+        if (item == null || !item.IsRestorable || !item.IsMutated) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No restorable priority modification found", duration: sw.Elapsed));
+        if (item.TargetStartTime == null) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Missing target start time for verification.", duration: sw.Elapsed));
+        if (!item.TargetProcessId.HasValue) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "No target process ID.", duration: sw.Elapsed));
+        try
+        {
+            try
+            {
+                using var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
+                if (targetProc.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process has already exited naturally.", alreadySatisfied: true, duration: sw.Elapsed));
+                var startTime = GetStartTimeSafe(targetProc);
+                if (startTime == null || item.TargetStartTime.Value != startTime.Value) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Process start time mismatch.", duration: sw.Elapsed));
+                string? mainModule = null;
+                try { mainModule = targetProc.MainModule?.FileName; } catch { }
+                if (!string.Equals(mainModule, item.TargetExecutablePath, StringComparison.OrdinalIgnoreCase)) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Process executable path mismatch.", duration: sw.Elapsed));
+
+                uint origPriority = StringToPriority(item.BeforeValue);
+                if (origPriority == 0) throw new InvalidOperationException("The snapshot does not contain a supported original priority.");
+                IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_SET_INFORMATION | NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, targetProc.Id);
+                if (hProc == IntPtr.Zero) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Could not open process with required permissions.", duration: sw.Elapsed));
+                try
+                {
+                    if (!IsSameProcess(hProc, item.TargetStartTime.Value)) throw new InvalidOperationException("The opened process no longer matches the snapshot.");
+                    uint current = NativeMethods.GetPriorityClass(hProc);
+                    if (current == origPriority) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Original process priority is already active.", alreadySatisfied: true, duration: sw.Elapsed));
+                    string observed = PriorityToString(current);
+                    if (observed == "Unknown") throw new InvalidOperationException("Could not verify a supported current process priority.");
+                    if (RestoreValueGuard.Check(this, item, observed) is { } guarded) return Task.FromResult(guarded);
+                    if (!NativeMethods.SetPriorityClass(hProc, origPriority)) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Failed to restore priority.", duration: sw.Elapsed));
+                    if (NativeMethods.GetPriorityClass(hProc) != origPriority) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Restored priority mismatch.", duration: sw.Elapsed));
+                    return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Success, $"Restored priority to {item.BeforeValue}", duration: sw.Elapsed));
+                }
+                finally { NativeMethods.CloseHandle(hProc); }
+            }
+            catch (ArgumentException) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process ID not found, it naturally exited.", alreadySatisfied: true, duration: sw.Elapsed)); }
+        }
+        catch (Exception ex) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed)); }
+    }
+
+    private static DateTime? GetStartTimeSafe(Process p) { try { return p.StartTime; } catch { return null; } }
+    private static bool IsSameProcess(IntPtr handle, DateTime start) => NativeMethods.GetProcessTimes(handle, out long creation, out _, out _, out _) && DateTime.FromFileTimeUtc(creation) == start.ToUniversalTime();
+
+    private static string PriorityToString(uint p) => p switch
+    {
+        NativeMethods.HIGH_PRIORITY_CLASS => "High", NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS => "Above Normal",
+        NativeMethods.NORMAL_PRIORITY_CLASS => "Normal", NativeMethods.BELOW_NORMAL_PRIORITY_CLASS => "Below Normal",
+        NativeMethods.IDLE_PRIORITY_CLASS => "Idle", _ => "Unknown"
+    };
+
+    private static uint StringToPriority(string s) => s switch
+    {
+        "High" => NativeMethods.HIGH_PRIORITY_CLASS, "Above Normal" => NativeMethods.ABOVE_NORMAL_PRIORITY_CLASS,
+        "Below Normal" => NativeMethods.BELOW_NORMAL_PRIORITY_CLASS, "Idle" => NativeMethods.IDLE_PRIORITY_CLASS,
+        "Normal" => NativeMethods.NORMAL_PRIORITY_CLASS, _ => 0
+    };
 }
