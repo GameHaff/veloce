@@ -140,6 +140,7 @@ public class BoostEngine
             }
         }
 
+        snapshot.ApplyFailed = summary.FailedCount != 0;
         if (!snapshot.Items.Any(i => i.IsMutated)) snapshot.IsActive = false;
         if (!_snapshotEngine.SaveSnapshot(snapshot))
         {
