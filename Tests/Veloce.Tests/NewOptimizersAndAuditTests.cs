@@ -321,6 +321,45 @@ namespace Veloce.Tests
         }
 
         [Fact]
+        public async Task NetworkDnsOptimizer_RequiresMatchingDohTemplate_ForPresetMatchAndStaticRestore()
+        {
+            using var isolation = new TestDataIsolation("netdns-doh-match");
+            string previousPreset = ConfigurationManager.Current.PreferredDnsPreset;
+            try
+            {
+                ConfigurationManager.Current.PreferredDnsPreset = "Cloudflare";
+
+                var provider = new FakeNetworkDnsProvider();
+                provider.Adapter.UseDhcp = false;
+                provider.Adapter.Ipv4Servers = new List<string>(NetworkDnsPresets.Cloudflare.Ipv4Servers);
+                provider.Adapter.Ipv6Servers = new List<string>(NetworkDnsPresets.Cloudflare.Ipv6Servers);
+                provider.Adapter.DohTemplate = string.Empty;
+
+                var opt = new NetworkDnsOptimizer(provider);
+                var liveBefore = await opt.QueryLiveStateAsync();
+                Assert.Equal(OptimizerLiveStatus.Custom, liveBefore.Status);
+
+                var snapshot = new SnapshotEngine(isolation.SnapshotsDirectory).CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
+                var applyRes = await opt.ApplyAsync(snapshot, PerformanceProfileType.Gaming);
+                Assert.Equal(OptimizerStatus.Success, applyRes.Status);
+                Assert.Equal(NetworkDnsPresets.Cloudflare.DohTemplate, provider.Adapter.DohTemplate);
+
+                var liveAfter = await opt.QueryLiveStateAsync();
+                Assert.Equal(OptimizerLiveStatus.Optimized, liveAfter.Status);
+
+                var restoreRes = await opt.RestoreAsync(snapshot);
+                Assert.Equal(OptimizerStatus.Success, restoreRes.Status);
+                Assert.False(provider.Adapter.UseDhcp);
+                Assert.Equal(NetworkDnsPresets.Cloudflare.Ipv4Servers, provider.Adapter.Ipv4Servers);
+                Assert.Equal(string.Empty, provider.Adapter.DohTemplate);
+            }
+            finally
+            {
+                ConfigurationManager.Current.PreferredDnsPreset = previousPreset;
+            }
+        }
+
+        [Fact]
         public async Task PresentMonCapture_GuardBlocksArm64Cleanly()
         {
             using (PresentMonCapture.OverrideArchitectureSupportForTesting(false))

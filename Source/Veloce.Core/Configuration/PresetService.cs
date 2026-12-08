@@ -123,12 +123,16 @@ namespace Veloce.Core.Configuration
             var diffs = new List<PresetDiffItem>();
             CompareBool(diffs, "EnableAutoBoost", currentConfig.EnableAutoBoost, package.Config.EnableAutoBoost);
             CompareBool(diffs, "EnableAutoRestore", currentConfig.EnableAutoRestore, package.Config.EnableAutoRestore);
+            CompareBool(diffs, "EnableNotifications", currentConfig.EnableNotifications, package.Config.EnableNotifications);
             CompareBool(diffs, "EnableGameModeOptimization", currentConfig.EnableGameModeOptimization, package.Config.EnableGameModeOptimization);
             CompareBool(diffs, "EnableGameDvrOptimization", currentConfig.EnableGameDvrOptimization, package.Config.EnableGameDvrOptimization);
             CompareBool(diffs, "EnableWindowedGameOptimization", currentConfig.EnableWindowedGameOptimization, package.Config.EnableWindowedGameOptimization);
             CompareBool(diffs, "EnableCoreParkingOptimization", currentConfig.EnableCoreParkingOptimization, package.Config.EnableCoreParkingOptimization);
+            CompareBool(diffs, "EnableHagsOptimization", currentConfig.EnableHagsOptimization, package.Config.EnableHagsOptimization);
+            CompareBool(diffs, "EnableTimerResolutionOptimization", currentConfig.EnableTimerResolutionOptimization, package.Config.EnableTimerResolutionOptimization);
             CompareBool(diffs, "EnableRegistryOptimization", currentConfig.EnableRegistryOptimization, package.Config.EnableRegistryOptimization);
             CompareBool(diffs, "EnableProcessPriorityOptimization", currentConfig.EnableProcessPriorityOptimization, package.Config.EnableProcessPriorityOptimization);
+            CompareBool(diffs, "KeepNormalPriorityOnBattery", currentConfig.KeepNormalPriorityOnBattery, package.Config.KeepNormalPriorityOnBattery);
             CompareBool(diffs, "EnableProcessEcoQosOptimization", currentConfig.EnableProcessEcoQosOptimization, package.Config.EnableProcessEcoQosOptimization);
             CompareBool(diffs, "EnableMouseAccelerationOptimization", currentConfig.EnableMouseAccelerationOptimization, package.Config.EnableMouseAccelerationOptimization);
             CompareBool(diffs, "EnableCopilotControl", currentConfig.EnableCopilotControl, package.Config.EnableCopilotControl);
@@ -141,11 +145,19 @@ namespace Veloce.Core.Configuration
             CompareBool(diffs, "EnableNvidiaTelemetryControl", currentConfig.EnableNvidiaTelemetryControl, package.Config.EnableNvidiaTelemetryControl);
             CompareBool(diffs, "EnableNetworkDnsOptimization", currentConfig.EnableNetworkDnsOptimization, package.Config.EnableNetworkDnsOptimization);
 
+            if (currentConfig.HardwareMonitoringIntervalMs != package.Config.HardwareMonitoringIntervalMs)
+            {
+                diffs.Add(new PresetDiffItem(
+                    "HardwareMonitoringIntervalMs",
+                    currentConfig.HardwareMonitoringIntervalMs.ToString(),
+                    package.Config.HardwareMonitoringIntervalMs.ToString()));
+            }
             if (!string.Equals(currentConfig.PreferredDnsPreset, package.Config.PreferredDnsPreset, StringComparison.OrdinalIgnoreCase))
             {
                 diffs.Add(new PresetDiffItem("PreferredDnsPreset", currentConfig.PreferredDnsPreset, package.Config.PreferredDnsPreset));
             }
-            if (!string.Equals(currentConfig.Theme, package.Config.Theme, StringComparison.OrdinalIgnoreCase))
+            if (package.Config.Theme is "Dark" or "Light" or "System" &&
+                !string.Equals(currentConfig.Theme, package.Config.Theme, StringComparison.OrdinalIgnoreCase))
             {
                 diffs.Add(new PresetDiffItem("Theme", currentConfig.Theme, package.Config.Theme));
             }
@@ -157,16 +169,21 @@ namespace Veloce.Core.Configuration
                 if (localMatch == null) continue;
                 matchedGames++;
 
+                string localPowerPlan = string.IsNullOrWhiteSpace(localMatch.PowerPlanGuid)
+                    ? GameProfile.KeepCurrentPowerPlan
+                    : localMatch.PowerPlanGuid.Trim();
+
                 if (localMatch.AutoBoost != template.AutoBoost ||
                     localMatch.AutoRestore != template.AutoRestore ||
                     localMatch.Priority != template.Priority ||
+                    !string.Equals(localPowerPlan, template.PowerPlanGuid, StringComparison.OrdinalIgnoreCase) ||
                     localMatch.DisableMouseAcceleration != template.DisableMouseAcceleration ||
                     localMatch.ProfileType != template.ProfileType)
                 {
                     diffs.Add(new PresetDiffItem(
                         $"Game:{localMatch.Name}",
-                        $"Boost={localMatch.AutoBoost}, Priority={localMatch.Priority}, NoAccel={localMatch.DisableMouseAcceleration}",
-                        $"Boost={template.AutoBoost}, Priority={template.Priority}, NoAccel={template.DisableMouseAcceleration}"));
+                        $"Boost={localMatch.AutoBoost}, Restore={localMatch.AutoRestore}, Priority={localMatch.Priority}, PowerPlan={localPowerPlan}, NoAccel={localMatch.DisableMouseAcceleration}, Profile={localMatch.ProfileType}",
+                        $"Boost={template.AutoBoost}, Restore={template.AutoRestore}, Priority={template.Priority}, PowerPlan={template.PowerPlanGuid}, NoAccel={template.DisableMouseAcceleration}, Profile={template.ProfileType}"));
                 }
             }
 
@@ -224,6 +241,7 @@ namespace Veloce.Core.Configuration
                 localMatch.AutoBoost = template.AutoBoost;
                 localMatch.AutoRestore = template.AutoRestore;
                 localMatch.Priority = template.Priority;
+                localMatch.PowerPlanGuid = template.PowerPlanGuid;
                 localMatch.ProfileType = template.ProfileType;
                 localMatch.DisableMouseAcceleration = template.DisableMouseAcceleration;
                 persistUpdatedGame?.Invoke(localMatch);
@@ -287,6 +305,9 @@ namespace Veloce.Core.Configuration
                 template.ExecutableFileName = string.IsNullOrWhiteSpace(template.ExecutableFileName)
                     ? string.Empty
                     : Path.GetFileName(template.ExecutableFileName.Trim());
+                template.PowerPlanGuid = string.IsNullOrWhiteSpace(template.PowerPlanGuid)
+                    ? GameProfile.KeepCurrentPowerPlan
+                    : template.PowerPlanGuid.Trim();
             }
         }
 

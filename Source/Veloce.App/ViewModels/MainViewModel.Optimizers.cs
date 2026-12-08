@@ -254,8 +254,9 @@ namespace Veloce.App.ViewModels
 
             if (card.Scope == OptimizationScope.Session)
             {
-                await ExecuteBoostForProfileAsync(SelectedBoostProfile).ConfigureAwait(false);
+                await ExecuteBoostForProfileAsync(SelectedBoostProfile, new[] { card.Id }).ConfigureAwait(false);
                 await RefreshOptimizerStatesAsync().ConfigureAwait(false);
+                ReloadRecoveryLedgers();
                 return;
             }
 

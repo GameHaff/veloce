@@ -802,7 +802,10 @@ namespace Veloce.App.ViewModels
             await ExecuteRestoreAsync();
         }
 
-        public async Task ExecuteBoostForProfileAsync(GameProfile? profile)
+        public Task ExecuteBoostForProfileAsync(GameProfile? profile) =>
+            ExecuteBoostForProfileAsync(profile, selectedOptimizerIds: null);
+
+        public async Task ExecuteBoostForProfileAsync(GameProfile? profile, IReadOnlyCollection<string>? selectedOptimizerIds)
         {
             var targetProfile = profile ?? new GameProfile
             {
@@ -812,8 +815,9 @@ namespace Veloce.App.ViewModels
                 PowerPlanGuid = Config.DefaultPowerPlanGuid,
                 Priority = Config.DefaultProcessPriority
             };
-            CurrentView = "Boost";
-            await RunSessionBoostForProfileAsync(targetProfile);
+            if (selectedOptimizerIds == null)
+                CurrentView = "Boost";
+            await RunSessionBoostForProfileAsync(targetProfile, selectedOptimizerIds);
         }
 
         public Task ExecuteRestoreAsync() => RestoreSnapshotsAsync();

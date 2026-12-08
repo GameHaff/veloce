@@ -79,11 +79,17 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ExperimentPowerStatus));
     }
 
-    internal async Task ApplyApprovedPowerPlanToSessionAsync(GameProfile profile, System.Diagnostics.Process? target,
+    internal async Task<SnapshotRecord?> ApplyApprovedPowerPlanToSessionAsync(GameProfile profile, System.Diagnostics.Process? target,
         GameSessionRecord session, PowerPlanApproval approval)
     {
         if (_gameSessions.Count == 1 && _gameSessions.GetValueOrDefault(session.Id) is { Ended: false } active)
-            active.Snapshot = await ApplyBoostAsync(profile, target, session, approvedPowerPlan: approval);
+        {
+            var applied = await ApplyBoostAsync(profile, target, session, approvedPowerPlan: approval);
+            AssignSessionSnapshotIfApplicable(active, applied);
+            return applied;
+        }
+
+        return null;
     }
 
     private void PreviewExperimentPowerPlan()
@@ -129,8 +135,8 @@ public partial class MainViewModel
                 UpdateExperimentStatus(Loc["Experiment_Review"]);
                 return;
             }
-            await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, approval);
-            bool verified = active.Snapshot is { IsPersisted: true, ApplyFailed: false, IsActive: true };
+            var applied = await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, approval);
+            bool verified = applied is { IsPersisted: true, ApplyFailed: false, IsActive: true };
             UpdateExperimentStatus(Loc[verified ? "Experiment_Applied" : "Experiment_Review"]);
         });
     }

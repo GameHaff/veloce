@@ -182,6 +182,113 @@ namespace Veloce.Tests
             }
         }
 
+        [Fact]
+        public async Task ApplySingleSessionCard_OnlyExecutesSelectedOptimizer()
+        {
+            Task test = Task.CompletedTask;
+            await WpfTestHost.RunAsync(() => { test = VerifySingleSessionCardApplyAsync(); });
+            await test.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        private static async Task VerifySingleSessionCardApplyAsync()
+        {
+            using var isolation = new TestDataIsolation("single-session-card");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
+            var fakePowerPlan = new SessionFakeOptimizer { Id = "PowerPlan" };
+            var fakePriority = new SessionFakeOptimizer { Id = "ProcessPriority" };
+            var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new IOptimizer[] { fakePowerPlan, fakePriority }));
+
+            bool previousSafeMode = Veloce.App.App.IsSafeMode;
+            bool previousPriorityOpt = vm.Config.EnableProcessPriorityOptimization;
+            try
+            {
+                Veloce.App.App.IsSafeMode = false;
+                vm.Config.EnableProcessPriorityOptimization = true;
+
+                var profile = new GameProfile
+                {
+                    Name = "Scoped Session Game",
+                    ProcessName = "scoped-session",
+                    AutoBoost = true,
+                    Priority = ProcessPriorityLevel.High,
+                    PowerPlanGuid = "high"
+                };
+                vm.SelectedBoostProfile = profile;
+
+                var priorityCard = vm.SessionOptimizerCards.First(c => c.Id == "ProcessPriority");
+                await vm.ApplySingleOptimizerCardAsync(priorityCard);
+
+                Assert.Equal("B", fakePriority.CurrentValue);
+                Assert.Equal("A", fakePowerPlan.CurrentValue);
+            }
+            finally
+            {
+                Veloce.App.App.IsSafeMode = previousSafeMode;
+                vm.Config.EnableProcessPriorityOptimization = previousPriorityOpt;
+            }
+        }
+
+        [Fact]
+        public async Task BlockedSecondSessionBoost_PreservesOriginalActiveSnapshotForExitRestore()
+        {
+            Task test = Task.CompletedTask;
+            await WpfTestHost.RunAsync(() => { test = VerifyBlockedSecondBoostPreservesSnapshotAsync(); });
+            await test.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        private static async Task VerifyBlockedSecondBoostPreservesSnapshotAsync()
+        {
+            using var isolation = new TestDataIsolation("blocked-second-boost");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
+            var fakePowerPlan = new SessionFakeOptimizer { Id = "PowerPlan" };
+            var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { fakePowerPlan }));
+
+            bool previousSafeMode = Veloce.App.App.IsSafeMode;
+            bool previousAutoBoost = vm.Config.EnableAutoBoost;
+            bool previousAutoRestore = vm.Config.EnableAutoRestore;
+            try
+            {
+                Veloce.App.App.IsSafeMode = false;
+                vm.Config.EnableAutoBoost = true;
+                vm.Config.EnableAutoRestore = true;
+
+                var profile = new GameProfile
+                {
+                    Name = "Blocked Guard Game",
+                    ProcessName = "blocked-guard",
+                    AutoBoost = true,
+                    AutoRestore = true,
+                    PowerPlanGuid = "high"
+                };
+                var session = new GameSessionRecord { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow };
+                using var process = Process.GetCurrentProcess();
+
+                await vm.OnGameStartedAsync(profile, process, session);
+
+                var first = await vm.RunSessionBoostForProfileAsync(profile);
+                Assert.NotNull(first);
+                Assert.True(first!.IsActive);
+                Assert.Equal("B", fakePowerPlan.CurrentValue);
+
+                var second = await vm.RunSessionBoostForProfileAsync(profile);
+                Assert.NotNull(second);
+                Assert.True(second!.BoostBlocked);
+                Assert.False(second.IsActive);
+
+                session.EndedAt = DateTime.UtcNow;
+                await vm.OnGameExitedAsync(profile, session);
+
+                Assert.Equal("A", fakePowerPlan.CurrentValue);
+                Assert.True(snapshots.GetAllSnapshots().Single(s => s.Id == first.Id).IsRestored);
+            }
+            finally
+            {
+                Veloce.App.App.IsSafeMode = previousSafeMode;
+                vm.Config.EnableAutoBoost = previousAutoBoost;
+                vm.Config.EnableAutoRestore = previousAutoRestore;
+            }
+        }
+
         private sealed class SessionFakeOptimizer : FakeResourceOptimizer, IOptimizer
         {
             OptimizationScope IOptimizer.Scope => OptimizationScope.Session;

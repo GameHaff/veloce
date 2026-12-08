@@ -147,5 +147,69 @@ namespace Veloce.Tests
                 Assert.Equal(0, doc.RootElement.GetProperty("processed").GetInt32());
             }
         }
+
+        [Fact]
+        public void PresetPreviewAndImport_DetectsAllAssignedSettingsAndGamePowerPlanGuid()
+        {
+            using var isolation = new TestDataIsolation("preset-diff-all");
+
+            // 1. Settings only differing in HAGS, notifications, timer resolution, battery priority, and monitoring interval
+            string settingsPresetPath = Path.Combine(isolation.RootDirectory, "settings-diff.veloce-preset.json");
+            var baseConfig = new AppConfig();
+            var modifiedConfig = new AppConfig
+            {
+                EnableNotifications = !baseConfig.EnableNotifications,
+                EnableHagsOptimization = !baseConfig.EnableHagsOptimization,
+                EnableTimerResolutionOptimization = !baseConfig.EnableTimerResolutionOptimization,
+                KeepNormalPriorityOnBattery = !baseConfig.KeepNormalPriorityOnBattery,
+                HardwareMonitoringIntervalMs = baseConfig.HardwareMonitoringIntervalMs + 1000
+            };
+
+            PresetService.ExportPreset(settingsPresetPath, modifiedConfig, Array.Empty<GameProfile>());
+            var settingsPreview = PresetService.PreviewImport(settingsPresetPath, new AppConfig(), Array.Empty<GameProfile>());
+            Assert.True(settingsPreview.HasChanges);
+            Assert.Contains(settingsPreview.Changes, c => c.Field == "EnableNotifications");
+            Assert.Contains(settingsPreview.Changes, c => c.Field == "EnableHagsOptimization");
+            Assert.Contains(settingsPreview.Changes, c => c.Field == "EnableTimerResolutionOptimization");
+            Assert.Contains(settingsPreview.Changes, c => c.Field == "KeepNormalPriorityOnBattery");
+            Assert.Contains(settingsPreview.Changes, c => c.Field == "HardwareMonitoringIntervalMs");
+
+            var importedConfig = new AppConfig();
+            PresetService.ApplyImport(settingsPreview, importedConfig, Array.Empty<GameProfile>());
+            Assert.Equal(modifiedConfig.EnableNotifications, importedConfig.EnableNotifications);
+            Assert.Equal(modifiedConfig.EnableHagsOptimization, importedConfig.EnableHagsOptimization);
+            Assert.Equal(modifiedConfig.EnableTimerResolutionOptimization, importedConfig.EnableTimerResolutionOptimization);
+            Assert.Equal(modifiedConfig.KeepNormalPriorityOnBattery, importedConfig.KeepNormalPriorityOnBattery);
+            Assert.Equal(modifiedConfig.HardwareMonitoringIntervalMs, importedConfig.HardwareMonitoringIntervalMs);
+
+            // 2. Game template only differing in PowerPlanGuid
+            const string highPerfPlanGuid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+            string gamePresetPath = Path.Combine(isolation.RootDirectory, "game-powerplan.veloce-preset.json");
+            var sourceGame = new GameProfile
+            {
+                Name = "Apex Legends",
+                ProcessName = "r5apex",
+                ExecutablePath = @"C:\Games\Apex\r5apex.exe",
+                PowerPlanGuid = highPerfPlanGuid
+            };
+            PresetService.ExportPreset(gamePresetPath, new AppConfig(), new[] { sourceGame });
+
+            var localGame = new GameProfile
+            {
+                Name = "Apex Legends",
+                ProcessName = "r5apex",
+                ExecutablePath = @"D:\SteamLibrary\Apex\r5apex.exe",
+                PowerPlanGuid = GameProfile.KeepCurrentPowerPlan
+            };
+            var gamePreview = PresetService.PreviewImport(gamePresetPath, new AppConfig(), new[] { localGame });
+            Assert.True(gamePreview.HasChanges);
+            Assert.Contains(gamePreview.Changes, c =>
+                c.Field == "Game:Apex Legends" &&
+                c.AfterValue.Contains(highPerfPlanGuid, StringComparison.OrdinalIgnoreCase));
+
+            var updatedGames = PresetService.ApplyImport(gamePreview, new AppConfig(), new[] { localGame });
+            Assert.Single(updatedGames);
+            Assert.Equal(highPerfPlanGuid, localGame.PowerPlanGuid);
+        }
     }
 }

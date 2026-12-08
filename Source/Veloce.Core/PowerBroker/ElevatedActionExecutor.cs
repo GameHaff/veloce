@@ -552,6 +552,7 @@ namespace Veloce.Core.PowerBroker
                 RunNetsh(netshPath, "interface", "ipv6", "set", "dnsservers", $"name={adapterName}", "source=dhcp");
             }
 
+            ClearAdapterDohSettings(targetGuid);
             if (!string.IsNullOrWhiteSpace(action.DohTemplate))
             {
                 foreach (string server in action.Ipv4Servers.Concat(action.Ipv6Servers))

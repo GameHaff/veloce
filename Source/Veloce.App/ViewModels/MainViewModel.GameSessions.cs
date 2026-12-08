@@ -193,7 +193,12 @@ public partial class MainViewModel
         });
     }
 
-    internal async Task<SnapshotRecord?> RunSessionBoostForProfileAsync(GameProfile profile)
+    internal Task<SnapshotRecord?> RunSessionBoostForProfileAsync(GameProfile profile) =>
+        RunSessionBoostForProfileAsync(profile, selectedOptimizerIds: null);
+
+    internal async Task<SnapshotRecord?> RunSessionBoostForProfileAsync(
+        GameProfile profile,
+        IReadOnlyCollection<string>? selectedOptimizerIds)
     {
         if (_boostEngine == null || _snapshotEngine == null || App.IsSafeMode) return null;
 
@@ -207,12 +212,23 @@ public partial class MainViewModel
             if (_gameSessions.TryGetValue(activeGame.SessionId, out var existing))
                 session = existing.Session;
         }
+        else
+        {
+            var matchedSession = _gameSessions.Values.FirstOrDefault(s =>
+                !s.Ended && string.Equals(s.Session.ProfileId, profile.Id, StringComparison.OrdinalIgnoreCase));
+            if (matchedSession != null)
+            {
+                session = matchedSession.Session;
+                if (_gameDetectionEngine?.GetActiveTarget(session.Id) is { } detectedTarget)
+                    target = OpenDetectedProcess(detectedTarget.Process);
+            }
+        }
 
         try
         {
-            var snapshot = await RunSessionBoostInternalAsync(profile, target, session).ConfigureAwait(false);
+            var snapshot = await RunSessionBoostInternalAsync(profile, target, session, selectedOptimizerIds).ConfigureAwait(false);
             if (session != null && _gameSessions.TryGetValue(session.Id, out var active))
-                active.Snapshot = snapshot;
+                AssignSessionSnapshotIfApplicable(active, snapshot);
             return snapshot;
         }
         finally
@@ -221,12 +237,29 @@ public partial class MainViewModel
         }
     }
 
-    private Task<SnapshotRecord?> RunSessionBoostInternalAsync(GameProfile profile, Process? process, GameSessionRecord? session)
+    private static void AssignSessionSnapshotIfApplicable(ActiveGameSession active, SnapshotRecord? candidate)
+    {
+        if (candidate == null || candidate.BoostBlocked) return;
+        if (active.Snapshot is { IsActive: true } && !candidate.IsActive) return;
+        active.Snapshot = candidate;
+    }
+
+    private Task<SnapshotRecord?> RunSessionBoostInternalAsync(
+        GameProfile profile,
+        Process? process,
+        GameSessionRecord? session,
+        IReadOnlyCollection<string>? selectedOptimizerIds = null)
     {
         var tcs = new TaskCompletionSource<SnapshotRecord?>();
         _ = RunOptimizationAsync(async () =>
         {
-            tcs.TrySetResult(await ApplyBoostAsync(profile, process, session, approvedPowerPlan: null, scopeFilter: OptimizationScope.Session));
+            tcs.TrySetResult(await ApplyBoostAsync(
+                profile,
+                process,
+                session,
+                approvedPowerPlan: null,
+                scopeFilter: OptimizationScope.Session,
+                selectedOptimizerIds: selectedOptimizerIds));
         }).ContinueWith(t =>
         {
             if (t.IsFaulted && t.Exception != null) tcs.TrySetException(t.Exception);
@@ -236,7 +269,8 @@ public partial class MainViewModel
     }
 
     private async Task<SnapshotRecord?> ApplyBoostAsync(GameProfile profile, Process? process,
-        GameSessionRecord? session, PowerPlanApproval? approvedPowerPlan, OptimizationScope? scopeFilter = null)
+        GameSessionRecord? session, PowerPlanApproval? approvedPowerPlan, OptimizationScope? scopeFilter = null,
+        IReadOnlyCollection<string>? selectedOptimizerIds = null)
     {
         if (_boostEngine == null || _snapshotEngine == null) return null;
         if (ReadSnapshots().Any(snapshot => snapshot.CanRetry && snapshot.Items.Any(item => item.NeedsRestore)) ||
@@ -268,7 +302,8 @@ public partial class MainViewModel
                 session,
                 profile,
                 approvedPowerPlan: approvedPowerPlan,
-                scopeFilter: scopeFilter);
+                scopeFilter: scopeFilter,
+                selectedOptimizerIds: selectedOptimizerIds);
             var snapshot = summary.Snapshot!;
             TrackSave(snapshot, !summary.PersistenceFailed);
             RunOnUI(() =>

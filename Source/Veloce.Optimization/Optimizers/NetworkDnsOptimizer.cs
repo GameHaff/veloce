@@ -492,21 +492,27 @@ namespace Veloce.Optimization.Optimizers
             return NetworkDnsPresets.All.FirstOrDefault(p => IsAlreadyMatchingPreset(adapter, p));
         }
 
+        private static string NormalizeDohTemplate(string? template) => (template ?? string.Empty).Trim();
+
         private static bool IsAlreadyMatchingPreset(AdapterDnsStateSnapshot adapter, DnsPresetDefinition preset) =>
             !adapter.UseDhcp &&
             adapter.Ipv4Servers.SequenceEqual(preset.Ipv4Servers, StringComparer.OrdinalIgnoreCase) &&
-            (adapter.Ipv6Servers.Count == 0 || adapter.Ipv6Servers.SequenceEqual(preset.Ipv6Servers, StringComparer.OrdinalIgnoreCase));
+            (adapter.Ipv6Servers.Count == 0 || adapter.Ipv6Servers.SequenceEqual(preset.Ipv6Servers, StringComparer.OrdinalIgnoreCase)) &&
+            string.Equals(NormalizeDohTemplate(adapter.DohTemplate), NormalizeDohTemplate(preset.DohTemplate), StringComparison.OrdinalIgnoreCase);
 
         private static string FormatObservedPresetOrState(AdapterDnsStateSnapshot adapter)
         {
             if (IdentifyPreset(adapter) is { } preset) return preset.Id;
             if (adapter.UseDhcp) return "DHCP";
-            return string.Join(",", adapter.Ipv4Servers);
+            string servers = string.Join(",", adapter.Ipv4Servers);
+            string doh = NormalizeDohTemplate(adapter.DohTemplate);
+            return string.IsNullOrEmpty(doh) ? servers : $"{servers} (DoH:{doh})";
         }
 
         private static bool StatesEqual(AdapterDnsStateSnapshot a, AdapterDnsStateSnapshot b) =>
             a.UseDhcp == b.UseDhcp &&
             a.Ipv4Servers.SequenceEqual(b.Ipv4Servers, StringComparer.OrdinalIgnoreCase) &&
-            a.Ipv6Servers.SequenceEqual(b.Ipv6Servers, StringComparer.OrdinalIgnoreCase);
+            a.Ipv6Servers.SequenceEqual(b.Ipv6Servers, StringComparer.OrdinalIgnoreCase) &&
+            string.Equals(NormalizeDohTemplate(a.DohTemplate), NormalizeDohTemplate(b.DohTemplate), StringComparison.OrdinalIgnoreCase);
     }
 }
