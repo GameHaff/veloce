@@ -289,6 +289,51 @@ namespace Veloce.Tests
             }
         }
 
+        [Fact]
+        public async Task RestoreSingleProcessEcoQosOptimizer_IsNotDeferredWhileAnotherGameRuns()
+        {
+            Task test = Task.CompletedTask;
+            await WpfTestHost.RunAsync(() => { test = VerifyProcessEcoQosSingleRestoreNotDeferredAsync(); });
+            await test.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        private static async Task VerifyProcessEcoQosSingleRestoreNotDeferredAsync()
+        {
+            using var isolation = new TestDataIsolation("ecoqos-multi-game");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
+            var fakeEcoQos = new SessionFakeOptimizer { Id = "ProcessEcoQos" };
+            var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new IOptimizer[] { fakeEcoQos }));
+
+            bool previousSafeMode = Veloce.App.App.IsSafeMode;
+            bool previousEcoOpt = vm.Config.EnableProcessEcoQosOptimization;
+            try
+            {
+                Veloce.App.App.IsSafeMode = false;
+                vm.Config.EnableProcessEcoQosOptimization = true;
+
+                var profileA = new GameProfile { Name = "Game A", ProcessName = "game-a", AutoBoost = true, AutoRestore = true };
+                var profileB = new GameProfile { Name = "Game B", ProcessName = "game-b", AutoBoost = true, AutoRestore = true };
+                var sessionA = new GameSessionRecord { ProfileId = profileA.Id, DetectedAt = DateTime.UtcNow };
+                var sessionB = new GameSessionRecord { ProfileId = profileB.Id, DetectedAt = DateTime.UtcNow };
+                using var process = Process.GetCurrentProcess();
+
+                await vm.OnGameStartedAsync(profileA, process, sessionA);
+                vm.SelectedBoostProfile = profileA;
+                var ecoCard = vm.SessionOptimizerCards.First(c => c.Id == "ProcessEcoQos");
+                await vm.ApplySingleOptimizerCardAsync(ecoCard);
+                Assert.Equal("B", fakeEcoQos.CurrentValue);
+
+                await vm.OnGameStartedAsync(profileB, process, sessionB);
+                await vm.RestoreOptimizerCardAsync(ecoCard);
+                Assert.Equal("A", fakeEcoQos.CurrentValue);
+            }
+            finally
+            {
+                Veloce.App.App.IsSafeMode = previousSafeMode;
+                vm.Config.EnableProcessEcoQosOptimization = previousEcoOpt;
+            }
+        }
+
         private sealed class SessionFakeOptimizer : FakeResourceOptimizer, IOptimizer
         {
             OptimizationScope IOptimizer.Scope => OptimizationScope.Session;

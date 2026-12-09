@@ -41,14 +41,18 @@ public partial class App : Application
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AttachConsole(int dwProcessId);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    private static bool IsSystemLightTheme()
+    {
+        try { using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"); return key?.GetValue("AppsUseLightTheme") is 1; }
+        catch { return false; }
+    }
+
     internal static bool IsDarkThemeActive()
     {
         string theme = ConfigurationManager.Current.Theme ?? "Dark";
         if (theme.Equals("Dark", StringComparison.OrdinalIgnoreCase)) return true;
         if (theme.Equals("Light", StringComparison.OrdinalIgnoreCase)) return false;
-        if (theme.Equals("System", StringComparison.OrdinalIgnoreCase))
-            try { using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"); if (key?.GetValue("AppsUseLightTheme") is 1) return false; } catch { }
-        return true;
+        return !theme.Equals("System", StringComparison.OrdinalIgnoreCase) || !IsSystemLightTheme();
     }
 
     internal static void ApplyTitleBarTheme(Window? window)
@@ -62,8 +66,7 @@ public partial class App : Application
         try
         {
             if (Current is not { } app) return;
-            bool useLight = themeMode.Equals("Light", StringComparison.OrdinalIgnoreCase) ||
-                (themeMode.Equals("System", StringComparison.OrdinalIgnoreCase) && Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")?.GetValue("AppsUseLightTheme") is 1);
+            bool useLight = themeMode.Equals("Light", StringComparison.OrdinalIgnoreCase) || (themeMode.Equals("System", StringComparison.OrdinalIgnoreCase) && IsSystemLightTheme());
             string dictName = useLight ? "Colors.Light.xaml" : "Colors.Dark.xaml";
             var dicts = app.Resources.MergedDictionaries;
             if (dicts.FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Colors.")) is { } old) dicts.Remove(old);

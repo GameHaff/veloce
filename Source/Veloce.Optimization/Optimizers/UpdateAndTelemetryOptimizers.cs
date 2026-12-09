@@ -158,8 +158,13 @@ internal sealed class WindowsNvidiaTelemetryBackend : INvidiaTelemetryBackend
         string start = string.Empty, status = string.Empty;
         try
         {
-            using var svc = ServiceController.GetServices().FirstOrDefault(s => string.Equals(s.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase));
-            if (svc != null) { exists = true; status = svc.Status.ToString(); start = ElevatedActionExecutor.ReadServiceStartType("NvTelemetryContainer"); }
+            var allServices = ServiceController.GetServices();
+            try
+            {
+                var svc = allServices.FirstOrDefault(s => string.Equals(s.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase));
+                if (svc != null) { exists = true; status = svc.Status.ToString(); start = ElevatedActionExecutor.ReadServiceStartType("NvTelemetryContainer"); }
+            }
+            finally { foreach (var s in allServices) s.Dispose(); }
         }
         catch { }
         var tasks = new List<(string Path, bool Enabled, string Xml)>();
@@ -295,6 +300,8 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
             string current = $"{targets.ServiceStartType}/{targets.ServiceStatus}";
             if (string.Equals(current, item.BeforeValue, StringComparison.OrdinalIgnoreCase)) { UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase))); return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "NvTelemetryContainer is already at its original state.", alreadySatisfied: true)); }
             if (RestoreValueGuard.Check(this, item, current) is { } guarded) return Task.FromResult(guarded);
+            if (item.LastConflictDecision is { KeepCurrentValue: false } dec)
+                UpdateServiceBackups(l => { if (l.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } b) b.LastConflictDecision = new(targets.ServiceStartType, false, dec.RequestedAt); });
             var res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetServiceStateAndStartType, ServiceName = "NvTelemetryContainer", TargetStartType = beforeParts[0], TargetStatus = beforeParts[1], ExpectedCurrentStartType = targets.ServiceStartType, ExpectedCurrentStatus = targets.ServiceStatus, IsRestore = true });
             if (res.Outcome != PowerBrokerOutcome.Applied) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message));
             UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)));

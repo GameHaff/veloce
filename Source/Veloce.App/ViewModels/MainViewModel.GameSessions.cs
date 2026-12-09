@@ -186,7 +186,7 @@ public partial class MainViewModel
             foreach (var snapshot in snapshots)
             {
                 bool hasOtherActive = !forceShutdown && _gameSessions.Values.Any(g => !g.Ended && !string.Equals(g.Session.Id, snapshot.GameSession?.Id, StringComparison.OrdinalIgnoreCase));
-                if (hasOtherActive && snapshot.Items.Any(i => i.NeedsRestore && i.Category != "ProcessPriority") && (optimizer == null || optimizer.Id != "ProcessPriority"))
+                if (hasOtherActive && snapshot.Items.Any(i => i.NeedsRestore && i.Category is not ("ProcessPriority" or "ProcessEcoQos")) && (optimizer == null || optimizer.Id is not ("ProcessPriority" or "ProcessEcoQos")))
                 { _deferredRestores.Add(snapshot.Id); blockedCount++; AddLog(Loc["Conflict_Blocked"]); continue; }
                 var result = snapshot.IsActive || snapshot.RecoveryRequired ? await _boostEngine.RestoreWithResultAsync(snapshot, optimizer) : new SnapshotRestoreResult(true, _snapshotEngine.SaveSnapshot(snapshot));
                 TrackSave(snapshot, result.Saved); if (result.SettingsRestored) _deferredRestores.Remove(snapshot.Id); results.Add(result);

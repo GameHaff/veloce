@@ -216,7 +216,10 @@ public class BoostEngine
         foreach (var (opt, capable, prepared) in perOptimizer)
         {
             handledByBatch.Add(opt.Id);
-            RecordApplyResult(summary, snapshot, opt, capable.FinalizeBatchApply(snapshot, prepared, batchResult.ActionResults.Skip(offset).Take(prepared.Count).ToArray()));
+            var slice = batchResult.ActionResults.Skip(offset).Take(prepared.Count).ToArray();
+            if (slice.Length == 0 && batchResult.Outcome != PowerBrokerOutcome.Applied)
+                slice = prepared.Select((p, idx) => new PowerBrokerActionResult { Index = idx, ActionType = p.Action.ActionType, Outcome = batchResult.Outcome, Message = batchResult.Message }).ToArray();
+            RecordApplyResult(summary, snapshot, opt, capable.FinalizeBatchApply(snapshot, prepared, slice));
             offset += prepared.Count;
         }
         if (!_snapshotEngine.SaveSnapshot(snapshot)) { summary.FailedCount++; summary.PersistenceFailed = true; }

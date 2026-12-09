@@ -17,6 +17,17 @@ internal interface INetworkAdapterDnsProvider
 {
     IReadOnlyList<AdapterDnsStateSnapshot> GetActivePhysicalAdapters();
     PowerBrokerActionResult ExecuteDnsAction(PowerBrokerActionItem action);
+    Task<IReadOnlyList<PowerBrokerActionResult>> ExecuteDnsBatchAsync(IReadOnlyList<PowerBrokerActionItem> actions)
+    {
+        var results = new List<PowerBrokerActionResult>(actions.Count);
+        foreach (var action in actions)
+        {
+            var res = ExecuteDnsAction(action);
+            results.Add(res);
+            if (res.Outcome != PowerBrokerOutcome.Applied) break;
+        }
+        return Task.FromResult<IReadOnlyList<PowerBrokerActionResult>>(results);
+    }
 }
 
 internal sealed class WindowsNetworkAdapterDnsProvider : INetworkAdapterDnsProvider
@@ -47,7 +58,28 @@ internal sealed class WindowsNetworkAdapterDnsProvider : INetworkAdapterDnsProvi
     {
         if (PowerBrokerClient.IsElevated()) return ElevatedActionExecutor.ExecuteAction(0, action, _ => null);
         var res = new PowerBrokerClient().ExecuteBatchAsync([action]).GetAwaiter().GetResult();
-        return res.ActionResults.FirstOrDefault() ?? new PowerBrokerActionResult { Outcome = res.Outcome, Message = res.Message };
+        return res.ActionResults.FirstOrDefault() ?? new PowerBrokerActionResult { Outcome = res.Outcome == PowerBrokerOutcome.Applied ? PowerBrokerOutcome.Failed : res.Outcome, Message = res.Message };
+    }
+
+    public async Task<IReadOnlyList<PowerBrokerActionResult>> ExecuteDnsBatchAsync(IReadOnlyList<PowerBrokerActionItem> actions)
+    {
+        if (actions.Count == 0) return Array.Empty<PowerBrokerActionResult>();
+        if (PowerBrokerClient.IsElevated())
+        {
+            var results = new List<PowerBrokerActionResult>(actions.Count);
+            for (int i = 0; i < actions.Count; i++)
+            {
+                var r = ElevatedActionExecutor.ExecuteAction(i, actions[i], _ => null);
+                results.Add(r);
+                if (r.Outcome != PowerBrokerOutcome.Applied) break;
+            }
+            return results;
+        }
+        var br = await new PowerBrokerClient().ExecuteBatchAsync(actions).ConfigureAwait(false);
+        if (br.ActionResults.Count > 0) return br.ActionResults;
+        var outcome = br.Outcome == PowerBrokerOutcome.Applied ? PowerBrokerOutcome.Failed : br.Outcome;
+        string msg = string.IsNullOrWhiteSpace(br.Message) ? "The elevated broker did not apply the DNS change." : br.Message;
+        return actions.Select((a, idx) => new PowerBrokerActionResult { Index = idx, ActionType = a.ActionType, Outcome = outcome, Message = msg }).ToArray();
     }
 
     private static AdapterDnsStateSnapshot ReadAdapterState(Guid interfaceGuid, string adapterName)
@@ -58,7 +90,7 @@ internal sealed class WindowsNetworkAdapterDnsProvider : INetworkAdapterDnsProvi
         var v4 = ReadStaticServers($@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{g}");
         var v6 = ReadStaticServers($@"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\{g}");
         if (v4.Count > 0 || v6.Count > 0) { snap.UseDhcp = false; snap.Ipv4Servers = v4; snap.Ipv6Servers = v6; }
-        snap.DohTemplate = ReadDohTemplate(g, v4.Concat(v6));
+        snap.DohTemplate = ReadDohTemplate(g, v4, v6);
         return snap;
     }
 
@@ -72,15 +104,27 @@ internal sealed class WindowsNetworkAdapterDnsProvider : INetworkAdapterDnsProvi
         catch { return []; }
     }
 
-    private static string ReadDohTemplate(string guidBraced, IEnumerable<string> servers)
+    private static string ReadDohTemplate(string guidBraced, IReadOnlyList<string> v4Servers, IReadOnlyList<string> v6Servers)
+    {
+        string root = $@"SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\{guidBraced}\DohInterfaceSettings";
+        foreach (string s in v4Servers) if (ReadDohEntry($@"{root}\Doh\{s}", s) is { Length: > 0 } tpl) return tpl;
+        foreach (string s in v6Servers) if (ReadDohEntry($@"{root}\Doh6\{s}", s) is { Length: > 0 } tpl) return tpl;
+        return string.Empty;
+    }
+
+    private static string ReadDohEntry(string subKeyPath, string ip)
     {
         try
         {
-            string basePath = $@"SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\{guidBraced}\DohInterfaceSettings\Doh";
-            foreach (string s in servers)
+            using var key = Registry.LocalMachine.OpenSubKey(subKeyPath, false);
+            if (key == null) return string.Empty;
+            if (key.GetValue("DohTemplate") is string tpl && !string.IsNullOrWhiteSpace(tpl)) return tpl.Trim();
+            object? flags = key.GetValue("DohFlags");
+            if (flags != null && Convert.ToInt64(flags) != 0)
             {
-                using var key = Registry.LocalMachine.OpenSubKey($@"{basePath}\{s}", false);
-                if (key?.GetValue("DohTemplate") is string tpl && !string.IsNullOrWhiteSpace(tpl)) return tpl;
+                using var wk = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DohWellKnownServers\{ip}", false);
+                if (wk?.GetValue("Template") is string wkTpl && !string.IsNullOrWhiteSpace(wkTpl)) return wkTpl.Trim();
+                return NetworkDnsPresets.All.FirstOrDefault(p => p.Ipv4Servers.Contains(ip, StringComparer.OrdinalIgnoreCase) || p.Ipv6Servers.Contains(ip, StringComparer.OrdinalIgnoreCase))?.DohTemplate ?? string.Empty;
             }
         }
         catch { }
@@ -154,10 +198,12 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
             var p = prepared[i];
             var brokerRes = actionResults.ElementAtOrDefault(i);
             string targetPreset = p.SnapshotItem.TargetValue;
-            string observed = adaptersAfter.TryGetValue(p.SnapshotItem.TargetName, out var live) ? FormatObservedPresetOrState(live) : targetPreset;
-            bool ok = (brokerRes == null || brokerRes.Outcome == PowerBrokerOutcome.Applied) && string.Equals(observed, targetPreset, StringComparison.OrdinalIgnoreCase);
+            bool brokerApplied = brokerRes is { Outcome: PowerBrokerOutcome.Applied };
+            bool hasLive = adaptersAfter.TryGetValue(p.SnapshotItem.TargetName, out var live);
+            string observed = hasLive ? FormatObservedPresetOrState(live!) : p.SnapshotItem.BeforeValue;
+            bool ok = brokerApplied && hasLive && string.Equals(observed, targetPreset, StringComparison.OrdinalIgnoreCase);
             p.SnapshotItem.RecordObservedValue(observed, ok);
-            if (!ok) { allApplied = false; firstError ??= brokerRes?.Message; }
+            if (!ok) { allApplied = false; firstError ??= brokerRes?.Message ?? (actionResults.Count == 0 ? "The elevated broker did not confirm the DNS change." : null); }
         }
         return RegistryDwordChange.Result(this, allApplied ? OptimizerStatus.Success : OptimizerStatus.Failed,
             allApplied ? $"Applied {GetSelectedPreset().DisplayName} DNS and DoH settings." : (firstError ?? "Failed to update one or more network adapters."), target: GetSelectedPreset().Id);
@@ -168,12 +214,7 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
         if (_provider.GetActivePhysicalAdapters().Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Unsupported, "No active physical Ethernet or Wi-Fi adapters were detected.");
         var prepared = PrepareApplyBatch(snapshot, profile);
         if (prepared.Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Active physical adapters already use the selected DNS preset.");
-        var actionResults = new List<PowerBrokerActionResult>(prepared.Count);
-        if (PowerBrokerClient.IsElevated())
-        {
-            foreach (var p in prepared) { var res = _provider.ExecuteDnsAction(p.Action); actionResults.Add(res); if (res.Outcome != PowerBrokerOutcome.Applied) break; }
-        }
-        else actionResults.AddRange((await new PowerBrokerClient().ExecuteBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false)).ActionResults);
+        var actionResults = await _provider.ExecuteDnsBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false);
         return FinalizeBatchApply(snapshot, prepared, actionResults);
     }
 

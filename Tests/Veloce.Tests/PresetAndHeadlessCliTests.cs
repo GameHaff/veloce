@@ -211,5 +211,33 @@ namespace Veloce.Tests
             Assert.Single(updatedGames);
             Assert.Equal(highPerfPlanGuid, localGame.PowerPlanGuid);
         }
+
+        [Fact]
+        public async Task HeadlessCliRunner_AcceptsAppLauncherFlagsAroundCommands_AndRejectsExtraArgs()
+        {
+            using var isolation = new TestDataIsolation("cli-flags");
+            var snapshotEngine = new SnapshotEngine(isolation.SnapshotsDirectory);
+            var gameRepo = new GameProfileRepository(isolation.RootDirectory);
+
+            using var statusOut = new StringWriter();
+            int statusCode = await HeadlessCliRunner.ExecuteAsync(
+                new[] { "--console", "--status" }, statusOut, snapshotEngine, gameRepo: gameRepo);
+            Assert.Equal(0, statusCode);
+            using (var doc = JsonDocument.Parse(statusOut.ToString()))
+            {
+                Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("status", doc.RootElement.GetProperty("command").GetString());
+            }
+
+            using var restoreOut = new StringWriter();
+            int restoreCode = await HeadlessCliRunner.ExecuteAsync(
+                new[] { "--safe-mode", "--restore-all" }, restoreOut, snapshotEngine, gameRepo: gameRepo);
+            Assert.Equal(0, restoreCode);
+
+            using var badOut = new StringWriter();
+            int badCode = await HeadlessCliRunner.ExecuteAsync(
+                new[] { "--status", "unexpected" }, badOut, snapshotEngine, gameRepo: gameRepo);
+            Assert.Equal(2, badCode);
+        }
     }
 }

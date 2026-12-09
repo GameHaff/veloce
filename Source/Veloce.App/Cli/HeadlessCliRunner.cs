@@ -18,14 +18,16 @@ public static class HeadlessCliRunner
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly string[] SupportedCommands = ["--restore-all", "--status", "--export-preset", "--import-preset"];
+    private static readonly HashSet<string> AppSwitchArgs = new(StringComparer.OrdinalIgnoreCase) { "--console", "-c", "--safe-mode", "/safe", "-safe" };
 
     public static bool IsHeadlessCommand(string[]? args) =>
         args is { Length: > 0 } && args.Any(a => SupportedCommands.Any(c => c.Equals(a, StringComparison.OrdinalIgnoreCase)));
 
     public static async Task<int> ExecuteAsync(string[] args, TextWriter output, SnapshotEngine? snapshotEngine = null, BoostEngine? boostEngine = null, GameProfileRepository? gameRepo = null)
     {
-        if (args == null || args.Length == 0) return Fail(output, "Missing CLI arguments.");
-        string command = args[0].Trim();
+        var cliArgs = (args ?? Array.Empty<string>()).Where(a => !AppSwitchArgs.Contains(a.Trim())).ToArray();
+        if (cliArgs.Length == 0) return Fail(output, "Missing CLI arguments.");
+        string command = cliArgs[0].Trim();
         snapshotEngine ??= new SnapshotEngine();
         boostEngine ??= new BoostEngine(snapshotEngine);
         gameRepo ??= new GameProfileRepository();
@@ -34,7 +36,7 @@ public static class HeadlessCliRunner
         {
             if (command.Equals("--status", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length != 1) return Fail(output, "--status takes no additional arguments.");
+                if (cliArgs.Length != 1) return Fail(output, "--status takes no additional arguments.");
                 var snapshots = snapshotEngine.GetAllSnapshots();
                 var active = snapshots.Where(s => s.CanRetry).ToArray();
                 return Ok(output, new
@@ -49,7 +51,7 @@ public static class HeadlessCliRunner
 
             if (command.Equals("--restore-all", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length != 1) return Fail(output, "--restore-all takes no additional arguments.");
+                if (cliArgs.Length != 1) return Fail(output, "--restore-all takes no additional arguments.");
                 var candidates = snapshotEngine.GetAllSnapshots().Where(s => s.CanRetry).OrderByDescending(s => s.CreatedAt).ToArray();
                 List<string> restoredIds = [], failedIds = [];
                 foreach (var snap in candidates)
@@ -66,20 +68,20 @@ public static class HeadlessCliRunner
 
             if (command.Equals("--export-preset", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1])) return Fail(output, "--export-preset requires a destination file path.");
+                if (cliArgs.Length != 2 || string.IsNullOrWhiteSpace(cliArgs[1])) return Fail(output, "--export-preset requires a destination file path.");
                 var games = gameRepo.GetAllProfiles();
-                PresetService.ExportPreset(args[1], ConfigurationManager.Current, games);
-                return Ok(output, new { ok = true, command = "export-preset", path = Path.GetFullPath(args[1]), gameTemplatesCount = games.Count });
+                PresetService.ExportPreset(cliArgs[1], ConfigurationManager.Current, games);
+                return Ok(output, new { ok = true, command = "export-preset", path = Path.GetFullPath(cliArgs[1]), gameTemplatesCount = games.Count });
             }
 
             if (command.Equals("--import-preset", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1])) return Fail(output, "--import-preset requires a source file path.");
+                if (cliArgs.Length != 2 || string.IsNullOrWhiteSpace(cliArgs[1])) return Fail(output, "--import-preset requires a source file path.");
                 var config = ConfigurationManager.Current;
                 var games = gameRepo.GetAllProfiles();
-                var preview = PresetService.PreviewImport(args[1], config, games);
+                var preview = PresetService.PreviewImport(cliArgs[1], config, games);
                 var updated = PresetService.ApplyImport(preview, config, games, gameRepo.AddOrUpdateProfile);
-                return Ok(output, new { ok = true, command = "import-preset", path = Path.GetFullPath(args[1]), changesApplied = preview.Changes.Count, matchedGamesUpdated = updated.Count });
+                return Ok(output, new { ok = true, command = "import-preset", path = Path.GetFullPath(cliArgs[1]), changesApplied = preview.Changes.Count, matchedGamesUpdated = updated.Count });
             }
 
             return Fail(output, $"Unknown headless CLI command '{command}'.");

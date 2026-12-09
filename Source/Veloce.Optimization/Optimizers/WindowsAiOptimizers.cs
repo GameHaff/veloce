@@ -96,7 +96,12 @@ public sealed class BuiltInAppAiOptimizer : IOptimizer, IBatchBrokerCapableOptim
     internal static bool IsOptionalAiFabricServicePresent()
     {
         if (!OperatingSystem.IsWindows()) return false;
-        try { return ServiceController.GetServices().Any(s => { using (s) return string.Equals(s.ServiceName, "AIFabricSvc", StringComparison.OrdinalIgnoreCase); }); }
+        try
+        {
+            var services = ServiceController.GetServices();
+            try { return services.Any(s => string.Equals(s.ServiceName, "AIFabricSvc", StringComparison.OrdinalIgnoreCase)); }
+            finally { foreach (var s in services) s.Dispose(); }
+        }
         catch { return false; }
     }
 

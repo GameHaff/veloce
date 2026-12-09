@@ -283,8 +283,11 @@ internal static class ElevatedActionExecutor
         ApplyStaticServers(netsh, "ipv6", adapterName, action.Ipv6Servers);
         ClearAdapterDohSettings(targetGuid);
         if (!string.IsNullOrWhiteSpace(action.DohTemplate))
+        {
             foreach (string s in action.Ipv4Servers.Concat(action.Ipv6Servers))
                 TryRunNetsh(netsh, "dns", "add", "encryption", $"server={s}", $"dohtemplate={action.DohTemplate}", "autoupgrade=yes", "udpfallback=no");
+            WriteAdapterDohSettings(targetGuid, action.Ipv4Servers, action.Ipv6Servers, action.DohTemplate);
+        }
         return Result(index, action.ActionType, PowerBrokerOutcome.Applied, $"Updated DNS configuration on '{adapterName}'.", string.IsNullOrWhiteSpace(action.DnsPresetId) ? "Custom" : action.DnsPresetId);
     }
 
@@ -298,13 +301,34 @@ internal static class ElevatedActionExecutor
     private static void ClearAdapterDohSettings(Guid interfaceGuid)
     { try { Registry.LocalMachine.DeleteSubKeyTree($@"SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\{interfaceGuid:B}\DohInterfaceSettings", throwOnMissingSubKey: false); } catch { } }
 
+    private static void WriteAdapterDohSettings(Guid interfaceGuid, IReadOnlyList<string> ipv4, IReadOnlyList<string> ipv6, string dohTemplate)
+    {
+        string baseRoot = $@"SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\{interfaceGuid:B}\DohInterfaceSettings";
+        foreach (string ip in ipv4) SetServerDohKeys($@"{baseRoot}\Doh\{ip}", dohTemplate);
+        foreach (string ip in ipv6) SetServerDohKeys($@"{baseRoot}\Doh6\{ip}", dohTemplate);
+    }
+
+    private static void SetServerDohKeys(string path, string dohTemplate)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(path, writable: true);
+        if (key == null) return;
+        key.SetValue("DohFlags", 1L, RegistryValueKind.QWord);
+        key.SetValue("DohTemplate", dohTemplate, RegistryValueKind.String);
+    }
+
     private static void RunNetsh(string netshPath, params string[] args)
     {
         var psi = new ProcessStartInfo { FileName = netshPath, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (string a in args) psi.ArgumentList.Add(a);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start netsh.exe.");
-        string stdout = proc.StandardOutput.ReadToEnd(), stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(15000);
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        string stdout = proc.StandardOutput.ReadToEnd();
+        if (!proc.WaitForExit(15000))
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            throw new System.TimeoutException("netsh.exe timed out after 15 seconds.");
+        }
+        string stderr = stderrTask.GetAwaiter().GetResult();
         if (proc.ExitCode != 0) throw new InvalidOperationException($"netsh exited with {proc.ExitCode}: {(string.IsNullOrWhiteSpace(stderr) ? stdout : stderr).Trim()}");
     }
 

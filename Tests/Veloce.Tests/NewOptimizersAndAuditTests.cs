@@ -369,5 +369,135 @@ namespace Veloce.Tests
                     PresentMonCapture.RunAsync("PresentMon-2.6.0-x64.exe", 1234, "Game", null));
             }
         }
+
+        [Fact]
+        public async Task NetworkDnsOptimizer_ApplyAsync_FailsCleanlyOnCancelledOrEmptyBrokerBatch()
+        {
+            using var isolation = new TestDataIsolation("netdns-batch-fail");
+            string previousPreset = ConfigurationManager.Current.PreferredDnsPreset;
+            try
+            {
+                ConfigurationManager.Current.PreferredDnsPreset = "Cloudflare";
+                var store = new SnapshotEngine(isolation.SnapshotsDirectory);
+
+                var cancelledProvider = new StubBatchDnsProvider(_ => new[]
+                {
+                    new PowerBrokerActionResult
+                    {
+                        Index = 0,
+                        ActionType = PowerBrokerActionType.SetNetworkAdapterDns,
+                        Outcome = PowerBrokerOutcome.Refused,
+                        Message = "User cancelled UAC."
+                    }
+                });
+                var snap1 = store.CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
+                var res1 = await new NetworkDnsOptimizer(cancelledProvider).ApplyAsync(snap1, PerformanceProfileType.Gaming);
+                Assert.Equal(OptimizerStatus.Failed, res1.Status);
+                Assert.Equal("User cancelled UAC.", res1.Message);
+                Assert.False(Assert.Single(snap1.Items).IsMutated);
+
+                var emptyProvider = new StubBatchDnsProvider(_ => Array.Empty<PowerBrokerActionResult>());
+                var snap2 = store.CreateSnapshot("Test", "test", PerformanceProfileType.Gaming);
+                var res2 = await new NetworkDnsOptimizer(emptyProvider).ApplyAsync(snap2, PerformanceProfileType.Gaming);
+                Assert.Equal(OptimizerStatus.Failed, res2.Status);
+                Assert.Contains("did not confirm", res2.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.False(Assert.Single(snap2.Items).IsMutated);
+            }
+            finally
+            {
+                ConfigurationManager.Current.PreferredDnsPreset = previousPreset;
+            }
+        }
+
+        [Fact]
+        public async Task NvidiaTelemetryOptimizer_RestoreConflictDecision_SyncsServiceBackupForBrokerValidation()
+        {
+            using var isolation = new TestDataIsolation("nvidia-conflict-broker");
+            var backend = new FakeNvidiaWithCaptureBackend();
+            var opt = new NvidiaTelemetryOptimizer(backend);
+            var store = new SnapshotEngine(isolation.SnapshotsDirectory);
+            var engine = new BoostEngine(store, new IOptimizer[] { opt });
+
+            var summary = await engine.ApplyPersistentTweaksAsync(new[] { "NvidiaTelemetry" });
+            Assert.Equal(1, summary.AppliedCount);
+            var snapshot = summary.Snapshot!;
+
+            // Simulate external change after apply so restore triggers RestoreValueGuard conflict.
+            backend.ServiceStartType = "Disabled";
+            backend.ServiceStatus = "Stopped";
+
+            var firstRestore = await engine.RestoreWithResultAsync(snapshot);
+            Assert.False(firstRestore.SettingsRestored);
+            var item = Assert.Single(snapshot.Items);
+            Assert.True(item.HasRestoreConflict);
+            Assert.Equal("Disabled/Stopped", item.RestoreConflictValue);
+
+            var resolved = await engine.ResolveRestoreConflictAsync(snapshot, 0, "Disabled/Stopped", keepCurrentValue: false);
+            Assert.NotNull(resolved);
+            Assert.True(resolved!.SettingsRestored);
+            Assert.NotNull(backend.CapturedRestoreAction);
+            Assert.False(string.IsNullOrWhiteSpace(backend.CapturedServicesJson));
+
+            const string requesterSid = "S-1-5-21-1004336348-1177238915-682003330-1001";
+            string profileRoot = Path.Combine(Path.GetTempPath(), "veloce-nvidia-conflict-profile");
+            string dataDir = Path.Combine(profileRoot, "AppData", "Local", "Veloce");
+            var request = new PowerBrokerRequest
+            {
+                Version = PowerBrokerProtocol.BatchVersion,
+                RequestId = Guid.NewGuid().ToString("N"),
+                Operation = PowerBrokerProtocol.ExecuteBatchOperation,
+                RequesterSid = requesterSid,
+                CreatedUtc = DateTime.UtcNow,
+                Actions = new List<PowerBrokerActionItem> { backend.CapturedRestoreAction! }
+            };
+            var validation = PowerBrokerRequestValidator.ValidateBatch(
+                request,
+                PowerBrokerProtocol.GetRequestPath(dataDir, request.RequestId),
+                sid => sid == requesterSid ? profileRoot : null,
+                _ => null,
+                rel => rel == "ManagementBackups/services.json" ? backend.CapturedServicesJson : null,
+                new[] { Guid.Parse("381b4222-f694-41f0-9685-ff5bb260df2e") },
+                Guid.Parse("381b4222-f694-41f0-9685-ff5bb260df2e"),
+                DateTime.UtcNow);
+            Assert.True(validation.IsValid, validation.Error);
+        }
+
+        private sealed class StubBatchDnsProvider(Func<IReadOnlyList<PowerBrokerActionItem>, IReadOnlyList<PowerBrokerActionResult>> handler) : INetworkAdapterDnsProvider
+        {
+            private readonly AdapterDnsStateSnapshot _adapter = new()
+            {
+                InterfaceGuid = "7f2f8236-1111-4444-8888-9999aaaa0002",
+                AdapterName = "Ethernet",
+                UseDhcp = true
+            };
+
+            public IReadOnlyList<AdapterDnsStateSnapshot> GetActivePhysicalAdapters() => new[] { _adapter };
+            public PowerBrokerActionResult ExecuteDnsAction(PowerBrokerActionItem action) => handler(new[] { action }).FirstOrDefault() ?? new PowerBrokerActionResult { Outcome = PowerBrokerOutcome.Refused };
+            public Task<IReadOnlyList<PowerBrokerActionResult>> ExecuteDnsBatchAsync(IReadOnlyList<PowerBrokerActionItem> actions) => Task.FromResult(handler(actions));
+        }
+
+        private sealed class FakeNvidiaWithCaptureBackend : INvidiaTelemetryBackend
+        {
+            public string ServiceStartType { get; set; } = "Automatic";
+            public string ServiceStatus { get; set; } = "Running";
+            public PowerBrokerActionItem? CapturedRestoreAction { get; private set; }
+            public string? CapturedServicesJson { get; private set; }
+
+            public NvidiaTelemetryHostTargets InspectHost() =>
+                new(true, ServiceStartType, ServiceStatus, Array.Empty<(string, bool, string)>());
+
+            public PowerBrokerActionResult ExecuteAction(PowerBrokerActionItem action)
+            {
+                if (action.IsRestore)
+                {
+                    CapturedRestoreAction = action;
+                    string path = Veloce.Core.Storage.VeloceDataPaths.GetManagementBackupPath("services.json");
+                    if (File.Exists(path)) CapturedServicesJson = File.ReadAllText(path);
+                }
+                ServiceStartType = action.TargetStartType;
+                ServiceStatus = action.TargetStatus;
+                return new PowerBrokerActionResult { ActionType = action.ActionType, Outcome = PowerBrokerOutcome.Applied, Message = "OK" };
+            }
+        }
     }
 }
