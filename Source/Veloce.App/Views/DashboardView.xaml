@@ -193,6 +193,43 @@
                                    TextAlignment="Center" Margin="0,7,0,0" />
                     </StackPanel>
                     </UniformGrid>
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <StackPanel Margin="3,0,8,0">
+                            <TextBlock Text="{Binding Loc[Dash_Metric_Disk_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,6" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid Width="64" Height="64">
+                                    <controls:UsageRing Value="{Binding DashboardDiskUsagePercent}" Accent="{DynamicResource AccentBlueBrush}"
+                                                        Track="{DynamicResource BorderMediumBrush}" />
+                                    <TextBlock Text="{Binding DashboardDiskUsagePercent, StringFormat={}{0:F0}%}" FontWeight="Bold" FontSize="15"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DiskDetails}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10"
+                                               TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                                    <controls:SparklineControl Values="{Binding DiskUsageSparkline}" Height="26" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="8,0,3,0">
+                            <TextBlock Text="{Binding Loc[Dash_Metric_Network_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,6" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Text="{Binding Loc[Dash_Network_Download], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" />
+                                    <TextBlock Text="{Binding NetworkDownloadMbps, StringFormat={}{0:F1} Mbps}" FontWeight="Bold" FontSize="15" Margin="0,2,0,0" />
+                                    <controls:SparklineControl Values="{Binding NetworkDownloadSparkline}" Height="26" Margin="0,6,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                    <TextBlock Text="{Binding Loc[Dash_Network_Upload], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" />
+                                    <TextBlock Text="{Binding NetworkUploadMbps, StringFormat={}{0:F1} Mbps}" FontWeight="Bold" FontSize="15" Margin="0,2,0,0" />
+                                    <controls:SparklineControl Values="{Binding NetworkUploadSparkline}" Height="26" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
 

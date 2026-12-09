@@ -26,6 +26,14 @@ namespace Veloce.Hardware
         public double? CommitLimitGb { get; set; }
         public bool? OnBattery { get; set; }
 
+        // Disk
+        public double SystemDriveFreeGb { get; set; }
+        public double SystemDriveUsagePercent { get; set; }
+
+        // Network
+        public double NetworkDownloadMbps { get; set; }
+        public double NetworkUploadMbps { get; set; }
+
         // GPU
         public string GpuName { get; set; } = "GPU";
         public double GpuUsagePercent { get; set; }

@@ -391,6 +391,38 @@ namespace Veloce.App.ViewModels
         private double? _dashboardCpuUsage;
         public double? DashboardCpuUsage { get => _dashboardCpuUsage; private set => SetProperty(ref _dashboardCpuUsage, value); }
         public double? DashboardGpuUsage { get => _dashboardGpuUsage; private set => SetProperty(ref _dashboardGpuUsage, value); }
+
+        // Dashboard disk / network telemetry (task 1): fixed-length 30-sample
+        // rolling buffers, updated only on the UI thread (see OnTelemetryUpdated).
+        private const int TelemetrySparklineSamples = 30;
+        private readonly Queue<double> _diskUsageSamples = new();
+        private readonly Queue<double> _downloadSamples = new();
+        private readonly Queue<double> _uploadSamples = new();
+        private double _dashboardDiskUsagePercent;
+        private double _networkDownloadMbps;
+        private double _networkUploadMbps;
+        private string _diskDetails = string.Empty;
+        private List<double> _diskUsageSparkline = new();
+        private List<double> _networkDownloadSparkline = new();
+        private List<double> _networkUploadSparkline = new();
+
+        public double DashboardDiskUsagePercent { get => _dashboardDiskUsagePercent; private set => SetProperty(ref _dashboardDiskUsagePercent, value); }
+        public double NetworkDownloadMbps { get => _networkDownloadMbps; private set => SetProperty(ref _networkDownloadMbps, value); }
+        public double NetworkUploadMbps { get => _networkUploadMbps; private set => SetProperty(ref _networkUploadMbps, value); }
+        public string DiskDetails { get => _diskDetails; private set => SetProperty(ref _diskDetails, value); }
+        public List<double> DiskUsageSparkline { get => _diskUsageSparkline; private set => SetProperty(ref _diskUsageSparkline, value); }
+        public List<double> NetworkDownloadSparkline { get => _networkDownloadSparkline; private set => SetProperty(ref _networkDownloadSparkline, value); }
+        public List<double> NetworkUploadSparkline { get => _networkUploadSparkline; private set => SetProperty(ref _networkUploadSparkline, value); }
+
+        private List<double> PushTelemetrySample(Queue<double> buffer, double value)
+        {
+            buffer.Enqueue(value);
+            while (buffer.Count > TelemetrySparklineSamples) buffer.Dequeue();
+            // A fresh list reference is required: SparklineControl.Values is a
+            // DependencyProperty with AffectsRender, so mutating the same list
+            // would not trigger a redraw.
+            return buffer.ToList();
+        }
         public bool IsGameDetectionEnabled => !App.IsSafeMode && _gameDetectionEngine?.IsMonitoring == true;
         public GameProfile? DetectedGame => _gameDetectionEngine?.ActiveGameProfile;
         public IEnumerable<GameProfile> DashboardGames => Games
@@ -734,6 +766,17 @@ namespace Veloce.App.ViewModels
                 CpuDetails = data.IsCpuSupported ? $"{data.CpuName} ({data.CpuUsagePercent:F0}%)" : data.CpuName;
                 RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
                 GpuDetails = data.IsGpuSupported ? $"{data.GpuName} ({data.GpuUsagePercent:F0}%)" : data.GpuName;
+
+                // Disk / network telemetry (task 1): UI thread only, so the
+                // fixed-length rolling buffers are never touched from the
+                // timer thread.
+                DashboardDiskUsagePercent = data.SystemDriveUsagePercent;
+                DiskDetails = string.Format(Loc["Dash_DiskDetails"], data.SystemDriveFreeGb, data.SystemDriveUsagePercent);
+                NetworkDownloadMbps = data.NetworkDownloadMbps;
+                NetworkUploadMbps = data.NetworkUploadMbps;
+                DiskUsageSparkline = PushTelemetrySample(_diskUsageSamples, data.SystemDriveUsagePercent);
+                NetworkDownloadSparkline = PushTelemetrySample(_downloadSamples, data.NetworkDownloadMbps);
+                NetworkUploadSparkline = PushTelemetrySample(_uploadSamples, data.NetworkUploadMbps);
             });
         }
 

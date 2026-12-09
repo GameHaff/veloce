@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Net.NetworkInformation;
 using System.Threading;
 using Microsoft.Win32;
 using Veloce.Core.Logging;
@@ -32,12 +34,28 @@ namespace Veloce.Hardware
         private int _gpuReads;
         private IReadOnlyDictionary<string, double> _gpuUsageByAdapter = new Dictionary<string, double>();
         private volatile bool _foregroundGameActive;
-        private int _intervalMs = 1000;
+        private volatile bool _dashboardVisible;
+        private readonly NetworkThroughputCalculator _networkThroughput = new();
         public bool ForegroundGameActive
         {
             get => _foregroundGameActive;
             set => _foregroundGameActive = value;
         }
+
+        /// <summary>
+        /// True while the dashboard is the visible view and the window is shown.
+        /// Set by the ViewModel (see <c>MainViewModel.UpdateTelemetryDemand</c>);
+        /// the engine itself never touches UI state. Commit / battery readings
+        /// are collected when either a game is in the foreground or the
+        /// dashboard is visible, so the dashboard stays live without a game.
+        /// </summary>
+        public bool DashboardVisible
+        {
+            get => _dashboardVisible;
+            set => _dashboardVisible = value;
+        }
+
+        private int _intervalMs = 1000;
 
         private string _cachedCpuName = "Scanning...";
         private double _reportedCpuSpeedGhz;
@@ -189,6 +207,67 @@ namespace Veloce.Hardware
             return Math.Round(100.0 * (total - idle) / total, 1);
         }
 
+        internal static string GetSystemDriveRoot()
+        {
+            try
+            {
+                var root = Path.GetPathRoot(Environment.SystemDirectory);
+                return string.IsNullOrEmpty(root) ? @"C:\" : root;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+            {
+                return @"C:\";
+            }
+        }
+
+        /// <summary>
+        /// Reads free space / usage of the system drive. Never throws: an
+        /// unready drive or denied access leaves the defaults (0.0, 0.0).
+        /// </summary>
+        internal static (double FreeGb, double UsagePercent) ReadSystemDrive(string root)
+        {
+            try
+            {
+                var drive = new DriveInfo(root);
+                if (!drive.IsReady || drive.TotalSize <= 0) return (0.0, 0.0);
+                double freeGb = Math.Round(drive.AvailableFreeSpace / 1e9, 1);
+                double usagePercent = Math.Round(
+                    100.0 * (1.0 - drive.AvailableFreeSpace / (double)drive.TotalSize), 1);
+                return (freeGb, Math.Clamp(usagePercent, 0, 100));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException or System.Security.SecurityException)
+            {
+                return (0.0, 0.0);
+            }
+        }
+
+        /// <summary>
+        /// Snapshots IPv4 byte counters of up, non-loopback, non-tunnel
+        /// interfaces. One interface failing never blocks the others.
+        /// </summary>
+        internal static IReadOnlyDictionary<string, (long BytesReceived, long BytesSent)> ReadNetworkCounters()
+        {
+            var counters = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up ||
+                    adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                    continue;
+                try
+                {
+                    var stats = adapter.GetIPv4Statistics();
+                    counters[adapter.Id] = (stats.BytesReceived, stats.BytesSent);
+                }
+                catch (Exception ex) when (ex is NetworkInformationException or InvalidOperationException
+                    or PlatformNotSupportedException)
+                {
+                    // A single NIC failing must not block the whole collection.
+                }
+            }
+            return counters;
+        }
+
         private void OnTimerTick(object? state)
         {
             if (_disposed || !_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
@@ -248,14 +327,23 @@ namespace Veloce.Hardware
                     data.RamPageFileAvailGb = Math.Round((double)memStatus.ullAvailPageFile / (1024 * 1024 * 1024), 1);
                 }
 
-                if (ForegroundGameActive && NativeMethods.GetPerformanceInfo(out var memory,
+                if ((ForegroundGameActive || DashboardVisible) && NativeMethods.GetPerformanceInfo(out var memory,
                     (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.PerformanceInformation>()))
                 {
                     data.CommitUsedGb = (double)memory.CommitTotal * memory.PageSize / (1024d * 1024 * 1024);
                     data.CommitLimitGb = (double)memory.CommitLimit * memory.PageSize / (1024d * 1024 * 1024);
                 }
-                if (ForegroundGameActive && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
+                if ((ForegroundGameActive || DashboardVisible) && NativeMethods.GetSystemPowerStatus(out var power) && power.AcLineStatus <= 1)
                     data.OnBattery = power.AcLineStatus == 0;
+
+                // Disk (lightweight DriveInfo read on the existing polling cycle)
+                // and network throughput (per-interface baselines, no WMI).
+                var (freeGb, diskUsagePercent) = ReadSystemDrive(GetSystemDriveRoot());
+                data.SystemDriveFreeGb = freeGb;
+                data.SystemDriveUsagePercent = diskUsagePercent;
+                var (downloadMbps, uploadMbps) = _networkThroughput.Update(ReadNetworkCounters());
+                data.NetworkDownloadMbps = downloadMbps;
+                data.NetworkUploadMbps = uploadMbps;
 
                 if (!_disposed && _gpuCounters != null && (_gpuReads < 2 || ForegroundGameActive ||
                     Stopwatch.GetElapsedTime(_gpuLastRead) >= TimeSpan.FromSeconds(9)))

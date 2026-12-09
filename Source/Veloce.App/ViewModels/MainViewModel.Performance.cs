@@ -134,8 +134,12 @@ public partial class MainViewModel
     private void UpdateTelemetryDemand()
     {
         var interval = Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000);
-        var enabled = IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard");
+        var dashboardVisible = _telemetryVisible && CurrentView == "Dashboard";
+        var enabled = IsCapturingFrames || dashboardVisible;
         if (!IsCapturingFrames && DetectedGame == null) interval = 10000;
+        // Commit / battery readings are collected while a game is in the
+        // foreground or the dashboard is visible (see HardwareMonitorEngine).
+        if (_hardwareEngine != null) _hardwareEngine.DashboardVisible = dashboardVisible;
         _hardwareEngine?.SetSamplingEnabled(enabled, interval);
     }
 
