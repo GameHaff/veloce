@@ -200,8 +200,11 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
             string targetPreset = p.SnapshotItem.TargetValue;
             bool brokerApplied = brokerRes is { Outcome: PowerBrokerOutcome.Applied };
             bool hasLive = adaptersAfter.TryGetValue(p.SnapshotItem.TargetName, out var live);
-            string observed = hasLive ? FormatObservedPresetOrState(live!) : p.SnapshotItem.BeforeValue;
-            bool ok = brokerApplied && hasLive && string.Equals(observed, targetPreset, StringComparison.OrdinalIgnoreCase);
+            string liveDisplay = hasLive ? FormatObservedPresetOrState(live!) : string.Empty;
+            bool ok = brokerApplied && hasLive && string.Equals(liveDisplay, targetPreset, StringComparison.OrdinalIgnoreCase);
+            string observed = ok ? liveDisplay
+                : hasLive ? (TryDeserializeState(p.SnapshotItem.BeforeValue) is { } before && StatesEqual(before, live!) ? p.SnapshotItem.BeforeValue : liveDisplay)
+                : (brokerApplied ? targetPreset : p.SnapshotItem.BeforeValue);
             p.SnapshotItem.RecordObservedValue(observed, ok);
             if (!ok) { allApplied = false; firstError ??= brokerRes?.Message ?? (actionResults.Count == 0 ? "The elevated broker did not confirm the DNS change." : null); }
         }
@@ -221,8 +224,7 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
     public Task<OptimizationResult> RestoreItemAsync(SnapshotRecord snapshot, SnapshotItem item)
     {
         if (!item.NeedsRestore) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No network DNS change requires restoration."));
-        AdapterDnsStateSnapshot? before = null;
-        try { before = JsonSerializer.Deserialize<AdapterDnsStateSnapshot>(item.BeforeValue); } catch { }
+        var before = TryDeserializeState(item.BeforeValue);
         if (before == null || string.IsNullOrWhiteSpace(before.InterfaceGuid)) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Snapshot does not contain a valid adapter DNS backup."));
         var live = _provider.GetActivePhysicalAdapters().FirstOrDefault(a => string.Equals(a.InterfaceGuid, before.InterfaceGuid, StringComparison.OrdinalIgnoreCase));
         if (live == null) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, $"Adapter '{before.AdapterName}' is not currently connected.", alreadySatisfied: true));
@@ -244,6 +246,7 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
         RegistryDwordChange.RestoreMatchingItemsAsync(this, snapshot, i => RestoreItemAsync(snapshot, i),
             "No network DNS changes require restoration.", "Restored original DNS configuration.", "Original DNS configuration already active.");
 
+    private static AdapterDnsStateSnapshot? TryDeserializeState(string json) { try { return JsonSerializer.Deserialize<AdapterDnsStateSnapshot>(json); } catch { return null; } }
     private static DnsPresetDefinition GetSelectedPreset() => NetworkDnsPresets.FindPreset(ConfigurationManager.Current.PreferredDnsPreset) ?? NetworkDnsPresets.Cloudflare;
     private static DnsPresetDefinition? IdentifyPreset(AdapterDnsStateSnapshot adapter) => adapter.UseDhcp ? null : NetworkDnsPresets.All.FirstOrDefault(p => IsAlreadyMatchingPreset(adapter, p));
     private static string NormalizeDohTemplate(string? template) => (template ?? string.Empty).Trim();
