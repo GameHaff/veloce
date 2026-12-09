@@ -13,18 +13,16 @@ public sealed class UbisoftScanner : IGameScanner
     public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default) => Task.Run(() =>
     {
         var games = new List<GameProfile>();
-        foreach (var registryView in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+        foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
         {
             if (ct.IsCancellationRequested) break;
             try
             {
-                using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, registryView);
+                using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
                 using var catalog = machine.OpenSubKey(Catalog);
                 if (catalog == null) continue;
-
                 using var sameView = machine.OpenSubKey(Uninstall);
-                using var otherMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
-                    registryView == RegistryView.Registry32 ? RegistryView.Registry64 : RegistryView.Registry32);
+                using var otherMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view == RegistryView.Registry32 ? RegistryView.Registry64 : RegistryView.Registry32);
                 using var otherView = otherMachine.OpenSubKey(Uninstall);
                 foreach (var id in catalog.GetSubKeyNames())
                 {
@@ -32,41 +30,29 @@ public sealed class UbisoftScanner : IGameScanner
                     try
                     {
                         using var entry = catalog.OpenSubKey(id);
-                        using var display = sameView?.OpenSubKey($"Uplay Install {id}") ??
-                            otherView?.OpenSubKey($"Uplay Install {id}");
-                        var profile = ReadInstalledGame(display?.GetValue("DisplayName") as string,
-                            entry?.GetValue("InstallDir") as string, display?.GetValue("DisplayIcon") as string);
-                        if (profile != null) games.Add(profile);
+                        using var display = sameView?.OpenSubKey($"Uplay Install {id}") ?? otherView?.OpenSubKey($"Uplay Install {id}");
+                        if (ReadInstalledGame(display?.GetValue("DisplayName") as string, entry?.GetValue("InstallDir") as string, display?.GetValue("DisplayIcon") as string) is { } p)
+                            games.Add(p);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                    {
-                        Logger.Warning($"Could not read Ubisoft install {id}: {ex.Message}", "GameDiscovery");
-                    }
+                    { Logger.Warning($"Could not read Ubisoft install {id}: {ex.Message}", "GameDiscovery"); }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                Logger.Warning($"Could not open Ubisoft registry catalog ({registryView}): {ex.Message}", "GameDiscovery");
-            }
+            { Logger.Warning($"Could not open Ubisoft registry catalog ({view}): {ex.Message}", "GameDiscovery"); }
         }
-        return games.DistinctBy(game => game.ExecutablePath, StringComparer.OrdinalIgnoreCase).ToList();
+        return games.DistinctBy(g => g.ExecutablePath, StringComparer.OrdinalIgnoreCase).ToList();
     }, ct);
 
     internal static GameProfile? ReadInstalledGame(string? title, string? directory, string? icon)
     {
         if (string.IsNullOrWhiteSpace(icon)) return null;
-        // A per-title registered executable can include an icon resource number.
-        var separator = icon.LastIndexOf(',');
-        var executable = (separator >= 0 && int.TryParse(icon.AsSpan(separator + 1), out _) ? icon[..separator] : icon)
-            .Trim().Trim('"');
-        if (!Path.IsPathFullyQualified(executable)) return null;
-        var name = Path.GetFileNameWithoutExtension(executable);
-        if (name.StartsWith("unins", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("crash", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("launcher", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("UbisoftConnect", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("upc", StringComparison.OrdinalIgnoreCase)) return null;
-        return GogScanner.CreateProfile(title, directory, executable, "Ubisoft Connect");
+        int sep = icon.LastIndexOf(',');
+        string exe = (sep >= 0 && int.TryParse(icon.AsSpan(sep + 1), out _) ? icon[..sep] : icon).Trim().Trim('"');
+        if (!Path.IsPathFullyQualified(exe)) return null;
+        string name = Path.GetFileNameWithoutExtension(exe);
+        if (ExecutableCandidate.IsAuxiliary(exe) || name.Equals("UbisoftConnect", StringComparison.OrdinalIgnoreCase) || name.Equals("upc", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return GogScanner.CreateProfile(title, directory, exe, "Ubisoft Connect");
     }
 }

@@ -3,130 +3,111 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Cleaner.Modules;
-using Veloce.Core.Logging;
 using Veloce.Core.Localization;
+using Veloce.Core.Logging;
 
-namespace Veloce.Cleaner
+namespace Veloce.Cleaner;
+
+public class CleanerEngine
 {
-    public class CleanerEngine
+    private readonly List<ICleanerModule> _modules =
+    [
+        new TempCleaner(), new WindowsTempCleaner(), new ShaderCacheCleaner(),
+        new DeliveryOptimizationCacheCleaner(), new CrashDumpCleaner(), new RecycleBinCleaner()
+    ];
+
+    public IReadOnlyList<ICleanerModule> Modules => _modules;
+
+    public async Task<List<CleanerCategoryResult>> ScanAllAsync()
     {
-        private readonly List<ICleanerModule> _modules = new();
-        public IReadOnlyList<ICleanerModule> Modules => _modules;
-
-        public CleanerEngine()
+        Logger.Info("Scanning cleanable temporary storage...", "Cleaner");
+        var list = new List<CleanerCategoryResult>();
+        foreach (var module in _modules)
         {
-            _modules.Add(new TempCleaner());
-            _modules.Add(new WindowsTempCleaner());
-            _modules.Add(new ShaderCacheCleaner());
-            _modules.Add(new RecycleBinCleaner());
-        }
-
-        public async Task<List<CleanerCategoryResult>> ScanAllAsync()
-        {
-            Logger.Info("Scanning cleanable temporary storage...", "Cleaner");
-            var list = new List<CleanerCategoryResult>();
-            foreach (var module in _modules)
+            try
             {
-                try
-                {
-                    var result = await module.ScanAsync();
-                    PopulateMetadata(result);
-                    list.Add(result);
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error($"Error scanning {module.Name}: {ex.Message}", "Cleaner");
-                }
+                var result = await module.ScanAsync();
+                PopulateMetadata(result);
+                list.Add(result);
             }
-            return list;
+            catch (Exception ex) { Logger.Error($"Error scanning {module.Name}: {ex.Message}", "Cleaner"); }
         }
+        return list;
+    }
 
-        public async Task<CleanerCleanSummary> CleanAllAsync()
+    public Task<CleanerCleanSummary> CleanAllAsync() =>
+        CleanSelectedAsync(_modules
+            .Where(m => m is not RecycleBinCleaner && m is not DeliveryOptimizationCacheCleaner && m is not CrashDumpCleaner)
+            .Select(m => m.Name));
+
+    public async Task<CleanerCleanSummary> CleanSelectedAsync(IEnumerable<string> selectedCategoryNames)
+    {
+        var selectedSet = new HashSet<string>(selectedCategoryNames, StringComparer.OrdinalIgnoreCase);
+        Logger.Info($"Executing selective cleanup for {selectedSet.Count} modules...", "Cleaner");
+        var summary = new CleanerCleanSummary();
+        foreach (var module in _modules.Where(m => selectedSet.Contains(m.Name)))
         {
-            return await CleanSelectedAsync(_modules.Where(module => module is not RecycleBinCleaner).Select(module => module.Name));
-        }
-
-        public async Task<CleanerCleanSummary> CleanSelectedAsync(IEnumerable<string> selectedCategoryNames)
-        {
-            var selectedSet = new HashSet<string>(selectedCategoryNames, StringComparer.OrdinalIgnoreCase);
-            Logger.Info($"Executing selective cleanup for {selectedSet.Count} modules...", "Cleaner");
-            var summary = new CleanerCleanSummary();
-
-            foreach (var module in _modules)
+            try
             {
-                if (!selectedSet.Contains(module.Name))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    var res = await module.CleanAsync();
-                    summary.DeletedBytes += res.DeletedBytes;
-                    summary.DeletedFiles += res.DeletedFiles;
-                    summary.FailedFiles += res.FailedFiles;
-                }
-                catch (Exception ex)
-                {
-                    summary.FailedFiles++;
-                    Logger.Error($"Error cleaning {module.Name}: {ex.Message}", "Cleaner");
-                }
+                var res = await module.CleanAsync();
+                summary.DeletedBytes += res.DeletedBytes;
+                summary.DeletedFiles += res.DeletedFiles;
+                summary.FailedFiles += res.FailedFiles;
             }
+            catch (Exception ex) { summary.FailedFiles++; Logger.Error($"Error cleaning {module.Name}: {ex.Message}", "Cleaner"); }
+        }
+        Logger.Info($"Clean complete: Freed {summary.SizeDisplay} ({summary.DeletedFiles} files deleted, {summary.FailedFiles} skipped)", "Cleaner");
+        return summary;
+    }
 
-            Logger.Info($"Clean complete: Freed {summary.SizeDisplay} ({summary.DeletedFiles} files deleted, {summary.FailedFiles} skipped)", "Cleaner");
-            return summary;
+    private static void PopulateMetadata(CleanerCategoryResult item)
+    {
+        var loc = LocalizationManager.Instance;
+        bool isKr = loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+        void Set(string key, string koRole, string enRole, string koImpact, string enImpact, string koRec, string enRec, string koRisk, string enRisk)
+        {
+            item.DisplayName = loc[key];
+            item.RoleDescription = isKr ? koRole : enRole;
+            item.ImpactDescription = isKr ? koImpact : enImpact;
+            item.Recommendation = isKr ? koRec : enRec;
+            item.RiskLevel = isKr ? koRisk : enRisk;
         }
 
-        private static void PopulateMetadata(CleanerCategoryResult item)
+        switch (item.CategoryName.ToLowerInvariant())
         {
-            var loc = LocalizationManager.Instance;
-            bool isKr = loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
-            
-            switch (item.CategoryName.ToLowerInvariant())
-            {
-                case "user temp files":
-                case "user temporary files":
-                case "user temp":
-                case "temp":
-                    item.DisplayName = loc["Cleaner_Item_UserTemp"];
-                    item.RoleDescription = isKr ? "프로그램 실행 중 생성된 캐시, 로그 및 다운로드 잔여 파일입니다." : "Cache, logs, and temporary files generated by applications.";
-                    item.ImpactDescription = isKr ? "사용 중이 아닌 임시 파일만 안전하게 정리하며 데이터 손실은 없습니다." : "Only non-locked temporary files are safely cleaned with zero data loss.";
-                    item.Recommendation = isKr ? "정리 권장 (안전)" : "Clean Recommended (Safe)";
-                    item.RiskLevel = isKr ? "안전" : "Safe";
-                    break;
-
-                case "windows system temp":
-                case "windows temporary files":
-                case "windows temp":
-                    item.DisplayName = loc["Cleaner_Item_WinTemp"];
-                    item.RoleDescription = isKr ? "Windows OS 및 시스템 업데이트 시 생성된 임시 작업 파일입니다." : "Temporary working files generated by Windows OS and system updates.";
-                    item.ImpactDescription = isKr ? "불필요한 시스템 디스크 점유를 해소하며 Windows 실행에 지장없습니다." : "Frees unnecessary system disk space without affecting Windows operations.";
-                    item.Recommendation = isKr ? "정리 권장 (안전)" : "Clean Recommended (Safe)";
-                    item.RiskLevel = isKr ? "안전" : "Safe";
-                    break;
-
-                case "gpu & directx shader cache":
-                case "shader cache":
-                case "directx shader cache":
-                    item.DisplayName = loc["Cleaner_Item_Shader"];
-                    item.RoleDescription = isKr ? "게임 렌더링 성능을 높이기 위해 컴파일된 GPU 셰이더 캐시 파일입니다." : "Pre-compiled GPU shader cache files for game rendering.";
-                    item.ImpactDescription = isKr ? "정리 시 게임 첫 로딩이 일시적으로 길어질 수 있으나, 그래픽 깨짐 오류를 해결할 때 유용합니다." : "First game load may recompile shaders; useful for resolving graphic stutter and artifacts.";
-                    item.Recommendation = isKr ? "선택 사항 (그래픽 오류 시 권장)" : "Optional (Recommended on graphical glitches)";
-                    item.RiskLevel = isKr ? "낮음" : "Low";
-                    break;
-
-                case "recycle bin":
-                    item.DisplayName = loc["Cleaner_Item_Recycle"];
-                    item.RoleDescription = isKr ? "사용자가 휴지통에 버린 파일과 폴더들입니다." : "Files and folders discarded in the Recycle Bin.";
-                    item.ImpactDescription = isKr ? "이 항목을 정리하면 휴지통의 파일이 영구 삭제되어 복구할 수 없습니다." : "Permanently removes items in the Recycle Bin; cannot be undone.";
-                    item.Recommendation = isKr ? "확인 후 정리" : "Review & Empty";
-                    item.RiskLevel = isKr ? "주의" : "Caution";
-                    break;
-                    
-                default:
-                    item.DisplayName = item.CategoryName;
-                    break;
-            }
+            case "user temp files" or "user temporary files" or "user temp" or "temp":
+                Set("Cleaner_Item_UserTemp", "프로그램 실행 중 생성된 캐시, 로그 및 다운로드 잔여 파일입니다.", "Cache, logs, and temporary files generated by applications.",
+                    "사용 중이 아닌 임시 파일만 안전하게 정리하며 데이터 손실은 없습니다.", "Only non-locked temporary files are safely cleaned with zero data loss.",
+                    "정리 권장 (안전)", "Clean Recommended (Safe)", "안전", "Safe");
+                break;
+            case "windows system temp" or "windows temporary files" or "windows temp":
+                Set("Cleaner_Item_WinTemp", "Windows OS 및 시스템 업데이트 시 생성된 임시 작업 파일입니다.", "Temporary working files generated by Windows OS and system updates.",
+                    "불필요한 시스템 디스크 점유를 해소하며 Windows 실행에 지장없습니다.", "Frees unnecessary system disk space without affecting Windows operations.",
+                    "정리 권장 (안전)", "Clean Recommended (Safe)", "안전", "Safe");
+                break;
+            case "gpu & directx shader cache" or "shader cache" or "directx shader cache":
+                Set("Cleaner_Item_Shader", "게임 렌더링 성능을 높이기 위해 컴파일된 GPU 셰이더 캐시 파일입니다.", "Pre-compiled GPU shader cache files for game rendering.",
+                    "정리 시 게임 첫 로딩이 일시적으로 길어질 수 있으나, 그래픽 깨짐 오류를 해결할 때 유용합니다.", "First game load may recompile shaders; useful for resolving graphic stutter and artifacts.",
+                    "선택 사항 (그래픽 오류 시 권장)", "Optional (Recommended on graphical glitches)", "낮음", "Low");
+                break;
+            case "delivery optimization cache":
+                Set("Cleaner_Item_DeliveryOpt", "Windows Update 전송 최적화(DO)에서 다운로드한 과거 업데이트 캐시 조각입니다.", "Previous Windows Update delivery optimization download cache files.",
+                    "업데이트 서비스는 유지한 채 오래된 캐시 파일만 안전하게 정리합니다.", "Safely cleans stale delivery cache files without altering the Windows Update service.",
+                    "선택 사항 (직접 선택 시 정리)", "Optional (Select explicitly to clean)", "낮음", "Low");
+                break;
+            case "application crash dumps":
+                Set("Cleaner_Item_CrashDumps", "앱 비정상 종료 시 %LOCALAPPDATA%\\CrashDumps에 생성된 사용자 덤프 파일입니다.", "User-mode crash dump (.dmp) files saved under %LOCALAPPDATA%\\CrashDumps.",
+                    "과거 크래시 분석용 덤프 파일만 삭제되며 설치된 앱이나 개인 파일에는 영향이 없습니다.", "Removes diagnostic crash dumps only without affecting installed apps or personal documents.",
+                    "선택 사항 (직접 선택 시 정리)", "Optional (Select explicitly to clean)", "안전", "Safe");
+                break;
+            case "recycle bin":
+                Set("Cleaner_Item_Recycle", "사용자가 휴지통에 버린 파일과 폴더들입니다.", "Files and folders discarded in the Recycle Bin.",
+                    "이 항목을 정리하면 휴지통의 파일이 영구 삭제되어 복구할 수 없습니다.", "Permanently removes items in the Recycle Bin; cannot be undone.",
+                    "확인 후 정리", "Review & Empty", "주의", "Caution");
+                break;
+            default:
+                item.DisplayName = item.CategoryName;
+                break;
         }
     }
 }

@@ -1,100 +1,64 @@
-<UserControl x:Class="Veloce.App.Views.PerformanceView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Border Style="{StaticResource SurfaceCard}">
-            <StackPanel>
-                <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding Loc[Perf_PresentMonHelp], Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,4"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_DownloadPresentMon], Mode=OneWay}"
-                        Command="{Binding OpenPresentMonDownloadCommand}" HorizontalAlignment="Left"
-                        AutomationProperties.AutomationId="Performance.DownloadPresentMon" />
-                <TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap" />
-                <TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120"
-                         AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}" />
-                <TextBlock x:Name="TargetLabel" Text="{Binding Loc[Perf_Target], Mode=OneWay}" Margin="0,12,0,4" />
-                <ComboBox ItemsSource="{Binding CaptureTargets}" DisplayMemberPath="Label" SelectedValuePath="SessionId"
-                          SelectedValue="{Binding SelectedCaptureSessionId}" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InverseBool}}"
-                          AutomationProperties.LabeledBy="{Binding ElementName=TargetLabel}"
-                          AutomationProperties.AutomationId="Performance.CaptureTarget" />
-                <WrapPanel Margin="0,16,0,16">
-                    <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}"
-                            Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8" />
-                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}"
-                            Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8" />
-                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}"
-                            Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,8,8" />
-                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}"
-                            Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8"
-                            AutomationProperties.AutomationId="Performance.SaveBaseline" />
-                </WrapPanel>
-                <TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                <StackPanel Margin="0,0,0,14">
-                    <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_List], Mode=OneWay}"
-                            Command="{Binding LoadExperimentPowerPlansCommand}" HorizontalAlignment="Left"
-                            AutomationProperties.AutomationId="Performance.PowerPlanList" />
-                    <TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" Margin="0,8,0,4" />
-                    <ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id"
-                              SelectedValue="{Binding SelectedExperimentPowerPlan, Mode=TwoWay}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}"
-                              AutomationProperties.AutomationId="Performance.PowerPlan">
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-                                <Setter Property="AutomationProperties.AutomationId" Value="{Binding Id}" />
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                            </Style>
-                        </ComboBox.ItemContainerStyle>
-                    </ComboBox>
-                    <WrapPanel Margin="0,8,0,4">
-                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Apply], Mode=OneWay}"
-                                Command="{Binding ApplyExperimentPowerPlanCommand}" Margin="0,0,8,8"
-                                AutomationProperties.AutomationId="Performance.PowerPlanApply" />
-                        <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Stop], Mode=OneWay}"
-                                Command="{Binding RestoreExperimentPowerPlanCommand}" Margin="0,0,8,8"
-                                AutomationProperties.AutomationId="Performance.PowerPlanRestore" />
-                    </WrapPanel>
-                    <TextBlock Text="{Binding ExperimentPowerStatus}" TextWrapping="Wrap" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Ui_ConfirmAction], Mode=OneWay}"
-                            Command="{Binding ConfirmExperimentPowerPlanCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
-                            AutomationProperties.AutomationId="Performance.PowerPlanConfirm" />
-                </StackPanel>
-                <Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Margin="0,0,0,14"
-                          AutomationProperties.AutomationId="Performance.BoostBenchmark">
-                    <StackPanel Margin="8,10,0,0">
-                        <TextBlock Text="{Binding Loc[Bench_Description], Mode=OneWay}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding BoostBenchmarkStatus}" TextWrapping="Wrap" Margin="0,8,0,6" />
-                        <WrapPanel>
-                            <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Bench_Capture], Mode=OneWay}"
-                                    Command="{Binding CaptureBenchmarkTrialCommand}" Margin="0,0,8,8"
-                                    AutomationProperties.AutomationId="Performance.CaptureBenchmarkTrial" />
-                            <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Bench_Reset], Mode=OneWay}"
-                                    Command="{Binding ResetBoostBenchmarkCommand}" Margin="0,0,0,8" />
-                        </WrapPanel>
-                        <TextBlock Text="{Binding BoostBenchmarkResultDisplay}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Expander>
-                <TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap" />
-                <StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
-                    <TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Viewbox Stretch="Fill" Height="144" Margin="0,6,0,0">
-                        <Canvas Width="600" Height="132">
-                            <Polyline Points="{Binding FrameTimePoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.5" />
-                        </Canvas>
-                    </Viewbox>
-                </StackPanel>
-                <TextBlock Text="{Binding CaptureEvidence}" TextWrapping="Wrap" Margin="0,12,0,0"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding CaptureComparisonText}" TextWrapping="Wrap" Margin="0,12,0,0"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <Separator Margin="0,14,0,12" />
-                <TextBlock Text="{Binding Loc[Graphics_Title], Mode=OneWay}" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding GraphicsAdaptersDisplay}" TextWrapping="Wrap" Margin="0,5,0,8"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Graphics_OpenWindows], Mode=OneWay}"
-                        Command="{Binding OpenWindowsGraphicsCommand}" HorizontalAlignment="Left" />
-            </StackPanel>
-        </Border>
-    </ScrollViewer>
+<UserControl x:Class="Veloce.App.Views.PerformanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ScrollViewer VerticalScrollBarVisibility="Auto">
+<Border Style="{StaticResource SurfaceCard}">
+<StackPanel>
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10" Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding Loc[Perf_Arm64Unsupported], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontWeight="SemiBold" FontSize="12"/></Border>
+<TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<TextBlock Text="{Binding Loc[Perf_PresentMonHelp], Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,4" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_DownloadPresentMon], Mode=OneWay}" Command="{Binding OpenPresentMonDownloadCommand}" HorizontalAlignment="Left" IsEnabled="{Binding IsPresentMonArchitectureSupported}" AutomationProperties.AutomationId="Performance.DownloadPresentMon"/>
+<TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" Margin="0,12,0,4" TextWrapping="Wrap"/>
+<TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}"/>
+<TextBlock x:Name="TargetLabel" Text="{Binding Loc[Perf_Target], Mode=OneWay}" Margin="0,12,0,4"/>
+<ComboBox ItemsSource="{Binding CaptureTargets}" DisplayMemberPath="Label" SelectedValuePath="SessionId" SelectedValue="{Binding SelectedCaptureSessionId}" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InverseBool}}" AutomationProperties.LabeledBy="{Binding ElementName=TargetLabel}" AutomationProperties.AutomationId="Performance.CaptureTarget"/>
+<WrapPanel Margin="0,16,0,16">
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}" Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}" Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,8,8"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
+</WrapPanel>
+<TextBlock Text="{Binding CaptureStatus}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+<StackPanel Margin="0,0,0,14">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_List], Mode=OneWay}" Command="{Binding LoadExperimentPowerPlansCommand}" HorizontalAlignment="Left" AutomationProperties.AutomationId="Performance.PowerPlanList"/>
+<TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" Margin="0,8,0,4"/>
+<ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedExperimentPowerPlan, Mode=TwoWay}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}" AutomationProperties.AutomationId="Performance.PowerPlan">
+<ComboBox.ItemContainerStyle>
+<Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}"><Setter Property="AutomationProperties.AutomationId" Value="{Binding Id}"/> <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/></Style>
+</ComboBox.ItemContainerStyle>
+</ComboBox>
+<WrapPanel Margin="0,8,0,4">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Apply], Mode=OneWay}" Command="{Binding ApplyExperimentPowerPlanCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Performance.PowerPlanApply"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_Stop], Mode=OneWay}" Command="{Binding RestoreExperimentPowerPlanCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Performance.PowerPlanRestore"/>
+</WrapPanel>
+<TextBlock Text="{Binding ExperimentPowerStatus}" TextWrapping="Wrap"/>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Ui_ConfirmAction], Mode=OneWay}" Command="{Binding ConfirmExperimentPowerPlanCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.AutomationId="Performance.PowerPlanConfirm"/>
+</StackPanel>
+<Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Margin="0,0,0,14" AutomationProperties.AutomationId="Performance.BoostBenchmark">
+<StackPanel Margin="8,10,0,0">
+<TextBlock Text="{Binding Loc[Bench_Description], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<TextBlock Text="{Binding BoostBenchmarkStatus}" TextWrapping="Wrap" Margin="0,8,0,6"/>
+<WrapPanel>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Bench_Capture], Mode=OneWay}" Command="{Binding CaptureBenchmarkTrialCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Performance.CaptureBenchmarkTrial"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Bench_Reset], Mode=OneWay}" Command="{Binding ResetBoostBenchmarkCommand}" Margin="0,0,0,8"/>
+</WrapPanel>
+<TextBlock Text="{Binding BoostBenchmarkResultDisplay}" TextWrapping="Wrap"/>
+</StackPanel>
+</Expander>
+<TextBlock Text="{Binding FrameStatisticsDisplay}" FontSize="17" TextWrapping="Wrap"/>
+<StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
+<TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<Viewbox Stretch="Fill" Height="144" Margin="0,6,0,0">
+<Canvas Width="600" Height="132">
+<Polyline Points="{Binding FrameTimePoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.5"/>
+</Canvas>
+</Viewbox>
+</StackPanel>
+<TextBlock Text="{Binding CaptureEvidence}" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<TextBlock Text="{Binding CaptureComparisonText}" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<Separator Margin="0,14,0,12"/>
+<TextBlock Text="{Binding Loc[Graphics_Title], Mode=OneWay}" FontWeight="SemiBold"/>
+<TextBlock Text="{Binding GraphicsAdaptersDisplay}" TextWrapping="Wrap" Margin="0,5,0,8" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Graphics_OpenWindows], Mode=OneWay}" Command="{Binding OpenWindowsGraphicsCommand}" HorizontalAlignment="Left"/>
+</StackPanel>
+</Border>
+</ScrollViewer>
 </UserControl>

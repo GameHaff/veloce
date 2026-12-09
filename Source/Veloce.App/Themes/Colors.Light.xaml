@@ -1,102 +1,32 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Base Backgrounds & Surfaces -->
-    <Color x:Key="BgMainColor">#EBEFF8</Color>
-    <Color x:Key="BgSecondaryColor">#F5F7FD</Color>
-    <Color x:Key="BgCardColor">#FFFFFF</Color>
-    <Color x:Key="BgCardHoverColor">#EAF0FF</Color>
-    <Color x:Key="BgCardActiveColor">#DBE7FF</Color>
-    <Color x:Key="BgInputColor">#F3F6FE</Color>
-    <Color x:Key="SurfaceColor">#E8EDF8</Color>
-    <Color x:Key="ElevatedColor">#FFFFFF</Color>
-
-    <!-- Borders -->
-    <Color x:Key="BorderColor">#C6D1E8</Color>
-    <Color x:Key="BorderSubtleColor">#D7DFF0</Color>
-    <Color x:Key="BorderMediumColor">#A9B9D9</Color>
-
-    <!-- Text & Typography -->
-    <Color x:Key="TextPrimaryColor">#141C30</Color>
-    <Color x:Key="TextSecondaryColor">#455371</Color>
-    <Color x:Key="TextMutedColor">#566480</Color>
-
-    <!-- Interactive Elements -->
-    <Color x:Key="InputColor">#EEF2FA</Color>
-    <Color x:Key="HoverColor">#E6ECFA</Color>
-    <Color x:Key="ButtonSecondaryColor">#E4EBFA</Color>
-    <Color x:Key="ScrollThumbColor">#9CAED0</Color>
-
-    <!-- Accent Palette -->
-    <Color x:Key="AccentColor">#285DC5</Color>
-    <Color x:Key="AccentCyanColor">#315DB6</Color>
-    <Color x:Key="AccentBlueColor">#285DC5</Color>
-    <Color x:Key="AccentGreenColor">#087451</Color>
-    <Color x:Key="AccentOrangeColor">#855400</Color>
-    <Color x:Key="AccentRedColor">#AB233B</Color>
-    
-    <!-- Badge Colors (Tint / Text) -->
-    <Color x:Key="BadgeProtectedBg">#EBF5FF</Color>
-    <Color x:Key="BadgeProtectedText">#1D4ED8</Color>
-    <Color x:Key="BadgeKeepBg">#ECFDF5</Color>
-    <Color x:Key="BadgeKeepText">#059669</Color>
-    <Color x:Key="BadgeOptionalBg">#F1F5F9</Color>
-    <Color x:Key="BadgeOptionalText">#475569</Color>
-    <Color x:Key="BadgeRemovalBg">#FFFBEB</Color>
-    <Color x:Key="BadgeRemovalText">#D97706</Color>
-    <Color x:Key="BadgeUnknownBg">#F3F4F6</Color>
-    <Color x:Key="BadgeUnknownText">#4B5563</Color>
-
-    <!-- Brushes -->
-    <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}" />
-    <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}" />
-    <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCardColor}" />
-    <SolidColorBrush x:Key="BgCardHoverBrush" Color="{StaticResource BgCardHoverColor}" />
-    <SolidColorBrush x:Key="BgCardActiveBrush" Color="{StaticResource BgCardActiveColor}" />
-    <SolidColorBrush x:Key="BgInputBrush" Color="{StaticResource BgInputColor}" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
-    <SolidColorBrush x:Key="ElevatedBrush" Color="{StaticResource ElevatedColor}" />
-
-    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
-    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}" />
-    <SolidColorBrush x:Key="BorderMediumBrush" Color="{StaticResource BorderMediumColor}" />
-
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
-    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}" />
-
-    <SolidColorBrush x:Key="InputBrush" Color="{StaticResource InputColor}" />
-    <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
-    <SolidColorBrush x:Key="ButtonSecondaryBrush" Color="{StaticResource ButtonSecondaryColor}" />
-    <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}" />
-
-    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-    <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}" />
-    <SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlueColor}" />
-    <SolidColorBrush x:Key="AccentGreenBrush" Color="{StaticResource AccentGreenColor}" />
-    <SolidColorBrush x:Key="AccentOrangeBrush" Color="{StaticResource AccentOrangeColor}" />
-    <SolidColorBrush x:Key="AccentRedBrush" Color="{StaticResource AccentRedColor}" />
-    
-    <SolidColorBrush x:Key="BadgeProtectedBgBrush" Color="{StaticResource BadgeProtectedBg}" />
-    <SolidColorBrush x:Key="BadgeProtectedTextBrush" Color="{StaticResource BadgeProtectedText}" />
-    <SolidColorBrush x:Key="BadgeKeepBgBrush" Color="{StaticResource BadgeKeepBg}" />
-    <SolidColorBrush x:Key="BadgeKeepTextBrush" Color="{StaticResource BadgeKeepText}" />
-    <SolidColorBrush x:Key="BadgeOptionalBgBrush" Color="{StaticResource BadgeOptionalBg}" />
-    <SolidColorBrush x:Key="BadgeOptionalTextBrush" Color="{StaticResource BadgeOptionalText}" />
-    <SolidColorBrush x:Key="BadgeRemovalBgBrush" Color="{StaticResource BadgeRemovalBg}" />
-    <SolidColorBrush x:Key="BadgeRemovalTextBrush" Color="{StaticResource BadgeRemovalText}" />
-    <SolidColorBrush x:Key="BadgeUnknownBgBrush" Color="{StaticResource BadgeUnknownBg}" />
-    <SolidColorBrush x:Key="BadgeUnknownTextBrush" Color="{StaticResource BadgeUnknownText}" />
-
-    <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
-
-    <SolidColorBrush x:Key="AccentVioletBrush" Color="#6541C9" />
-    <SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF" />
-    <LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#216DC5" Offset="0" />
-        <GradientStop Color="#5631D9" Offset="1" />
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#E0E9FF" Offset="0" />
-        <GradientStop Color="#F8F6FF" Offset="0.72" />
-    </LinearGradientBrush>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Color x:Key="BgMainColor">#EBEFF8</Color> <Color x:Key="BgSecondaryColor">#F5F7FD</Color> <Color x:Key="BgCardColor">#FFFFFF</Color> <Color x:Key="BgCardHoverColor">#EAF0FF</Color>
+<Color x:Key="BgCardActiveColor">#DBE7FF</Color> <Color x:Key="BgInputColor">#F3F6FE</Color> <Color x:Key="SurfaceColor">#E8EDF8</Color> <Color x:Key="ElevatedColor">#FFFFFF</Color>
+<Color x:Key="BorderColor">#C6D1E8</Color> <Color x:Key="BorderSubtleColor">#D7DFF0</Color> <Color x:Key="BorderMediumColor">#A9B9D9</Color> <Color x:Key="TextPrimaryColor">#141C30</Color>
+<Color x:Key="TextSecondaryColor">#455371</Color> <Color x:Key="TextMutedColor">#566480</Color> <Color x:Key="InputColor">#EEF2FA</Color> <Color x:Key="HoverColor">#E6ECFA</Color>
+<Color x:Key="ButtonSecondaryColor">#E4EBFA</Color> <Color x:Key="ScrollThumbColor">#9CAED0</Color> <Color x:Key="AccentColor">#285DC5</Color> <Color x:Key="AccentCyanColor">#315DB6</Color>
+<Color x:Key="AccentBlueColor">#285DC5</Color> <Color x:Key="AccentGreenColor">#087451</Color> <Color x:Key="AccentOrangeColor">#855400</Color> <Color x:Key="AccentRedColor">#AB233B</Color>
+<Color x:Key="BadgeProtectedBg">#EBF5FF</Color> <Color x:Key="BadgeProtectedText">#1D4ED8</Color> <Color x:Key="BadgeKeepBg">#ECFDF5</Color> <Color x:Key="BadgeKeepText">#059669</Color>
+<Color x:Key="BadgeOptionalBg">#F1F5F9</Color> <Color x:Key="BadgeOptionalText">#475569</Color> <Color x:Key="BadgeRemovalBg">#FFFBEB</Color> <Color x:Key="BadgeRemovalText">#D97706</Color>
+<Color x:Key="BadgeUnknownBg">#F3F4F6</Color> <Color x:Key="BadgeUnknownText">#4B5563</Color> <Color x:Key="BadgeElevatedBg">#FEF3C7</Color> <Color x:Key="BadgeElevatedText">#92400E</Color>
+<SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}"/> <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}"/>
+<SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCardColor}"/> <SolidColorBrush x:Key="BgCardHoverBrush" Color="{StaticResource BgCardHoverColor}"/>
+<SolidColorBrush x:Key="BgCardActiveBrush" Color="{StaticResource BgCardActiveColor}"/> <SolidColorBrush x:Key="BgInputBrush" Color="{StaticResource BgInputColor}"/>
+<SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/> <SolidColorBrush x:Key="ElevatedBrush" Color="{StaticResource ElevatedColor}"/>
+<SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/> <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}"/>
+<SolidColorBrush x:Key="BorderMediumBrush" Color="{StaticResource BorderMediumColor}"/> <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
+<SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/> <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
+<SolidColorBrush x:Key="InputBrush" Color="{StaticResource InputColor}"/> <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}"/>
+<SolidColorBrush x:Key="ButtonSecondaryBrush" Color="{StaticResource ButtonSecondaryColor}"/> <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}"/>
+<SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/> <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}"/>
+<SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlueColor}"/> <SolidColorBrush x:Key="AccentGreenBrush" Color="{StaticResource AccentGreenColor}"/>
+<SolidColorBrush x:Key="AccentOrangeBrush" Color="{StaticResource AccentOrangeColor}"/> <SolidColorBrush x:Key="AccentRedBrush" Color="{StaticResource AccentRedColor}"/>
+<SolidColorBrush x:Key="BadgeProtectedBgBrush" Color="{StaticResource BadgeProtectedBg}"/> <SolidColorBrush x:Key="BadgeProtectedTextBrush" Color="{StaticResource BadgeProtectedText}"/>
+<SolidColorBrush x:Key="BadgeKeepBgBrush" Color="{StaticResource BadgeKeepBg}"/> <SolidColorBrush x:Key="BadgeKeepTextBrush" Color="{StaticResource BadgeKeepText}"/>
+<SolidColorBrush x:Key="BadgeOptionalBgBrush" Color="{StaticResource BadgeOptionalBg}"/> <SolidColorBrush x:Key="BadgeOptionalTextBrush" Color="{StaticResource BadgeOptionalText}"/>
+<SolidColorBrush x:Key="BadgeRemovalBgBrush" Color="{StaticResource BadgeRemovalBg}"/> <SolidColorBrush x:Key="BadgeRemovalTextBrush" Color="{StaticResource BadgeRemovalText}"/>
+<SolidColorBrush x:Key="BadgeUnknownBgBrush" Color="{StaticResource BadgeUnknownBg}"/> <SolidColorBrush x:Key="BadgeUnknownTextBrush" Color="{StaticResource BadgeUnknownText}"/>
+<SolidColorBrush x:Key="BadgeElevatedBgBrush" Color="{StaticResource BadgeElevatedBg}"/> <SolidColorBrush x:Key="BadgeElevatedTextBrush" Color="{StaticResource BadgeElevatedText}"/>
+<SolidColorBrush x:Key="TransparentBrush" Color="Transparent"/> <SolidColorBrush x:Key="AccentVioletBrush" Color="#6541C9"/> <SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF"/>
+<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#216DC5" Offset="0"/> <GradientStop Color="#5631D9" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E0E9FF" Offset="0"/> <GradientStop Color="#F8F6FF" Offset="0.72"/></LinearGradientBrush>
 </ResourceDictionary>

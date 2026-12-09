@@ -39,7 +39,15 @@ namespace Veloce.Tests
             var scanResults = await cleanerEngine.ScanAllAsync();
 
             Assert.NotNull(scanResults);
-            Assert.Equal(4, scanResults.Count); // Temp, WindowsTemp, ShaderCache, RecycleBin
+            Assert.Equal(6, scanResults.Count); // Temp, WindowsTemp, ShaderCache, RecycleBin, DeliveryOptimizationCache, CrashDumps
+
+            var doCache = Assert.Single(scanResults, r => r.CategoryName == "Delivery Optimization Cache");
+            Assert.False(doCache.IsSelected);
+            Assert.True(doCache.RequiresExplicitSelection);
+
+            var crashDumps = Assert.Single(scanResults, r => r.CategoryName == "Application Crash Dumps");
+            Assert.False(crashDumps.IsSelected);
+            Assert.True(crashDumps.RequiresExplicitSelection);
 
             long totalBytes = scanResults.Sum(r => r.BytesTotal);
             Assert.True(totalBytes >= 0);

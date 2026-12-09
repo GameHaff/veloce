@@ -2,42 +2,19 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 
-namespace Veloce.Cleaner.Modules
+namespace Veloce.Cleaner.Modules;
+
+public class WindowsTempCleaner : ICleanerModule
 {
-    public class WindowsTempCleaner : ICleanerModule
-    {
-        private readonly string? _rootDirectory;
+    private readonly string? _rootDirectory;
+    public WindowsTempCleaner() : this(null) { }
+    internal WindowsTempCleaner(string? rootDirectory) => _rootDirectory = rootDirectory;
 
-        public WindowsTempCleaner() : this(null) { }
+    public string Name => "Windows System Temp";
+    public string Description => "Cleans temporary system logs and installer caches in C:\\Windows\\Temp.";
+    private string ResolveRoot() => string.IsNullOrWhiteSpace(_rootDirectory)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") : _rootDirectory;
 
-        internal WindowsTempCleaner(string? rootDirectory)
-        {
-            _rootDirectory = rootDirectory;
-        }
-
-        public string Name => "Windows System Temp";
-        public string Description => "Cleans temporary system logs and installer caches in C:\\Windows\\Temp.";
-
-        private string ResolveRoot() => string.IsNullOrWhiteSpace(_rootDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp")
-            : _rootDirectory;
-
-        public Task<CleanerCategoryResult> ScanAsync()
-        {
-            return Task.Run(() =>
-            {
-                var (bytes, count) = SafeDirectoryCleaner.ScanDirectory(ResolveRoot());
-                return new CleanerCategoryResult
-                {
-                    CategoryName = Name,
-                    Description = Description,
-                    BytesTotal = bytes,
-                    FileCount = count
-                };
-            });
-        }
-
-        public Task<CleanerCleanSummary> CleanAsync() =>
-            Task.Run(() => SafeDirectoryCleaner.CleanDirectory(ResolveRoot()));
-    }
+    public Task<CleanerCategoryResult> ScanAsync() => SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot);
+    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);
 }

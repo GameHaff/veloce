@@ -1,58 +1,23 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Veloce.Core.Logging;
 using Veloce.Core.Models;
 
-namespace Veloce.GameDetection.Discovery
+namespace Veloce.GameDetection.Discovery;
+
+public class BlizzardScanner : IGameScanner
 {
-    public class BlizzardScanner : IGameScanner
-    {
-        public string LauncherName => "Blizzard";
+    private static readonly (string Name, string Exe)[] KnownGames =
+    [
+        ("Overwatch 2", @"C:\Program Files (x86)\Overwatch\_retail_\Overwatch.exe"),
+        ("Diablo IV", @"C:\Program Files (x86)\Diablo IV\Diablo IV.exe"),
+        ("World of Warcraft", @"C:\Program Files (x86)\World of Warcraft\_retail_\Wow.exe"),
+        ("StarCraft II", @"C:\Program Files (x86)\StarCraft II\Support64\SC2_x64.exe"),
+        ("Hearthstone", @"C:\Program Files (x86)\Hearthstone\Hearthstone.exe")
+    ];
 
-        public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default)
-        {
-            return Task.Run(() =>
-            {
-                var list = new List<GameProfile>();
-                try
-                {
-                    var knownGames = new[]
-                    {
-                        (Name: "Overwatch 2", Exe: @"C:\Program Files (x86)\Overwatch\_retail_\Overwatch.exe"),
-                        (Name: "Diablo IV", Exe: @"C:\Program Files (x86)\Diablo IV\Diablo IV.exe"),
-                        (Name: "World of Warcraft", Exe: @"C:\Program Files (x86)\World of Warcraft\_retail_\Wow.exe"),
-                        (Name: "StarCraft II", Exe: @"C:\Program Files (x86)\StarCraft II\Support64\SC2_x64.exe"),
-                        (Name: "Hearthstone", Exe: @"C:\Program Files (x86)\Hearthstone\Hearthstone.exe")
-                    };
+    public string LauncherName => "Blizzard";
 
-                    foreach (var (name, exe) in knownGames)
-                    {
-                        if (ct.IsCancellationRequested) break;
-                        if (File.Exists(exe))
-                        {
-                            list.Add(new GameProfile
-                            {
-                                Name = name,
-                                ExecutablePath = exe,
-                                ProcessName = Path.GetFileNameWithoutExtension(exe),
-                                Launcher = "Blizzard",
-                                DiscoverySource = "AutoDiscovered",
-                                InstallationDirectory = Path.GetDirectoryName(exe) ?? "",
-                                AutoRestore = true,
-                                ProfileType = PerformanceProfileType.Gaming
-                            });
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error($"Blizzard scan error: {ex.Message}", "GameDiscovery");
-                }
-                return list;
-            }, ct);
-        }
-    }
+    public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default) => ExecutableCandidate.RunScanAsync(LauncherName, ct, list =>
+        ExecutableCandidate.AddKnownExecutables(list, LauncherName, KnownGames, normalize: false, ct));
 }

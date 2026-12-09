@@ -6,152 +6,79 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Veloce.Core.PowerBroker;
+using Veloce.Core.Storage;
 using Veloce.Native;
 
-namespace Veloce.Optimization.Optimizers
+namespace Veloce.Optimization.Optimizers;
+
+public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
 {
-    /// <summary>
-    /// Routes one power scheme change through the elevated Veloce.PowerBroker helper
-    /// so the app itself can run unelevated. The recovery record is already persisted
-    /// by the caller; this setter writes a single-use request into the user's own data
-    /// store and the broker re-validates the target, the expected current value and
-    /// the requester SID before it changes anything. When the process is already
-    /// elevated the change is applied directly, with no helper involved.
-    /// </summary>
-    public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
+    internal const string BrokerFileName = "Veloce.PowerBroker.exe";
+    private static readonly TimeSpan BrokerTimeout = TimeSpan.FromMinutes(5);
+    private readonly string _dataDirectory, _brokerPath;
+    private readonly Func<bool> _isElevated;
+    private readonly Func<string> _requesterSid;
+    private readonly Func<string, string, int>? _runBrokerOverride;
+
+    public BrokerPowerSchemeSetter() : this(VeloceDataPaths.GetBaseDirectory(), Path.Combine(AppContext.BaseDirectory, BrokerFileName), null, null, null) { }
+
+    internal BrokerPowerSchemeSetter(string dataDirectory, string brokerPath, Func<bool>? isElevated, Func<string>? requesterSid, Func<string, string, int>? runBroker)
     {
-        internal const string BrokerFileName = "Veloce.PowerBroker.exe";
-        private static readonly TimeSpan BrokerTimeout = TimeSpan.FromMinutes(5);
+        _dataDirectory = dataDirectory;
+        _brokerPath = brokerPath;
+        _isElevated = isElevated ?? DefaultIsElevated;
+        _requesterSid = requesterSid ?? DefaultRequesterSid;
+        _runBrokerOverride = runBroker;
+    }
 
-        private readonly string _dataDirectory;
-        private readonly string _brokerPath;
-        private readonly Func<bool> _isElevated;
-        private readonly Func<string> _requesterSid;
-        private readonly Func<string, string, int>? _runBrokerOverride;
+    public static bool IsBrokerAvailable() => File.Exists(Path.Combine(AppContext.BaseDirectory, BrokerFileName));
+    public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context) => SetActiveSchemeAsync(schemeGuid, context, CancellationToken.None).GetAwaiter().GetResult();
 
-        public BrokerPowerSchemeSetter()
-            : this(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce"),
-                Path.Combine(AppContext.BaseDirectory, BrokerFileName),
-                null, null, null)
+    public async Task<uint> SetActiveSchemeAsync(Guid schemeGuid, PowerSchemeSetContext context, CancellationToken cancellationToken = default)
+    {
+        if (_isElevated()) return NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+        if (!File.Exists(_brokerPath)) throw new InvalidOperationException("The Veloce power broker is missing, so the power plan was not changed.");
+        var request = new PowerBrokerRequest
         {
+            RequestId = Guid.NewGuid().ToString("N"), Operation = PowerBrokerProtocol.SetActiveSchemeOperation, TargetSchemeGuid = schemeGuid,
+            ExpectedActiveSchemeGuid = context.ExpectedActiveSchemeGuid, SnapshotId = context.SnapshotId, RequesterSid = _requesterSid(), CreatedUtc = DateTime.UtcNow
+        };
+        string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);
+        string resultPath = PowerBrokerProtocol.GetResultPath(_dataDirectory, request.RequestId);
+        PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
+        try
+        {
+            int exit = _runBrokerOverride != null
+                ? await Task.Run(() => _runBrokerOverride(_brokerPath, requestPath), cancellationToken).ConfigureAwait(false)
+                : await RunBrokerProcessAsync(_brokerPath, requestPath, cancellationToken).ConfigureAwait(false);
+            if (!File.Exists(resultPath) || PowerBrokerProtocol.HasReparsePointInPath(resultPath))
+                throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result. The power plan was not changed.");
+            var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(await File.ReadAllTextAsync(resultPath, cancellationToken).ConfigureAwait(false));
+            if (result == null || result.RequestId != request.RequestId) throw new InvalidOperationException("The power broker reported an unreadable result. The power plan was not changed.");
+            return result.Outcome == PowerBrokerOutcome.Applied ? 0u : throw new InvalidOperationException(result.Message.Length > 0 ? result.Message : "The power broker did not apply the change.");
         }
+        finally { TryDelete(requestPath); TryDelete(resultPath); }
+    }
 
-        internal BrokerPowerSchemeSetter(string dataDirectory, string brokerPath,
-            Func<bool>? isElevated, Func<string>? requesterSid, Func<string, string, int>? runBroker)
+    private static bool DefaultIsElevated() { using var id = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator); }
+    private static string DefaultRequesterSid() { using var id = WindowsIdentity.GetCurrent(); return id.User?.Value ?? throw new InvalidOperationException("The current user SID is unavailable."); }
+
+    private static async Task<int> RunBrokerProcessAsync(string brokerPath, string requestPath, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo { FileName = brokerPath, Arguments = $"--request \"{requestPath}\"", Verb = "runas", UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(brokerPath)! };
+        Process? process;
+        try { process = await Task.Run(() => Process.Start(start), cancellationToken).ConfigureAwait(false); }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new InvalidOperationException("The administrator approval was cancelled. The power plan was not changed.", ex); }
+        if (process == null) throw new InvalidOperationException("The power broker did not start.");
+        using (process)
+        using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            _dataDirectory = dataDirectory;
-            _brokerPath = brokerPath;
-            _isElevated = isElevated ?? DefaultIsElevated;
-            _requesterSid = requesterSid ?? DefaultRequesterSid;
-            _runBrokerOverride = runBroker;
-        }
-
-        public static bool IsBrokerAvailable() =>
-            File.Exists(Path.Combine(AppContext.BaseDirectory, BrokerFileName));
-
-        public uint SetActiveScheme(Guid schemeGuid, PowerSchemeSetContext context) =>
-            SetActiveSchemeAsync(schemeGuid, context, CancellationToken.None).GetAwaiter().GetResult();
-
-        public async Task<uint> SetActiveSchemeAsync(Guid schemeGuid, PowerSchemeSetContext context, CancellationToken cancellationToken = default)
-        {
-            if (_isElevated())
-                return NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
-            if (!File.Exists(_brokerPath))
-                throw new InvalidOperationException("The Veloce power broker is missing, so the power plan was not changed.");
-
-            var request = new PowerBrokerRequest
-            {
-                RequestId = Guid.NewGuid().ToString("N"),
-                Operation = PowerBrokerProtocol.SetActiveSchemeOperation,
-                TargetSchemeGuid = schemeGuid,
-                ExpectedActiveSchemeGuid = context.ExpectedActiveSchemeGuid,
-                SnapshotId = context.SnapshotId,
-                RequesterSid = _requesterSid(),
-                CreatedUtc = DateTime.UtcNow
-            };
-            string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);
-            string resultPath = PowerBrokerProtocol.GetResultPath(_dataDirectory, request.RequestId);
-            PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
-            try
-            {
-                int exit = _runBrokerOverride != null
-                    ? await Task.Run(() => _runBrokerOverride(_brokerPath, requestPath), cancellationToken).ConfigureAwait(false)
-                    : await RunBrokerProcessAsync(_brokerPath, requestPath, cancellationToken).ConfigureAwait(false);
-                if (!File.Exists(resultPath) || PowerBrokerProtocol.HasReparsePointInPath(resultPath))
-                    throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result. The power plan was not changed.");
-                var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(
-                    await File.ReadAllTextAsync(resultPath, cancellationToken).ConfigureAwait(false));
-                if (result == null || result.RequestId != request.RequestId)
-                    throw new InvalidOperationException("The power broker reported an unreadable result. The power plan was not changed.");
-                return result.Outcome switch
-                {
-                    PowerBrokerOutcome.Applied => 0u,
-                    _ => throw new InvalidOperationException(
-                        result.Message.Length > 0 ? result.Message : "The power broker did not apply the change.")
-                };
-            }
-            finally
-            {
-                TryDelete(requestPath);
-                TryDelete(resultPath);
-            }
-        }
-
-        private static bool DefaultIsElevated()
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-        }
-
-        private static string DefaultRequesterSid()
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            return identity.User?.Value
-                ?? throw new InvalidOperationException("The current user SID is unavailable.");
-        }
-
-        private static async Task<int> RunBrokerProcessAsync(string brokerPath, string requestPath, CancellationToken cancellationToken)
-        {
-            var start = new ProcessStartInfo
-            {
-                FileName = brokerPath,
-                Arguments = $"--request \"{requestPath}\"",
-                Verb = "runas",
-                UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(brokerPath)!
-            };
-            Process? process;
-            try
-            {
-                process = await Task.Run(() => Process.Start(start), cancellationToken).ConfigureAwait(false);
-            }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                throw new InvalidOperationException("The administrator approval was cancelled. The power plan was not changed.", ex);
-            }
-            if (process == null)
-                throw new InvalidOperationException("The power broker did not start.");
-            using (process)
-            {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(BrokerTimeout);
-                try
-                {
-                    await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    throw new InvalidOperationException("The power broker did not answer in time. The power plan was not changed.");
-                }
-                return process.ExitCode;
-            }
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch { /* best effort cleanup of single-use files */ }
+            timeoutCts.CancelAfter(BrokerTimeout);
+            try { await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new InvalidOperationException("The power broker did not answer in time. The power plan was not changed."); }
+            return process.ExitCode;
         }
     }
+
+    private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
 }

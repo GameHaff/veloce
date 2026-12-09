@@ -1,44 +1,28 @@
-<UserControl x:Class="Veloce.App.Views.LogsView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Grid Grid.Row="0" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,12,0">
-                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Logs_Title], Mode=OneWay, FallbackValue='VELOCE SYSTEM LOG AUDIT'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Logs_Subtitle], Mode=OneWay, FallbackValue='Real-time kernel, hardware, and optimizer execution log stream.'}"
-                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Logs_ClearBtn], Mode=OneWay, FallbackValue='CLEAR'}" 
-                        Command="{Binding ClearLogsCommand}" Height="34" Padding="14,0" Margin="0,0,8,0" />
-                <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Logs_ExportBtn], Mode=OneWay, FallbackValue='EXPORT LOGS'}" 
-                        Command="{Binding ExportLogsCommand}" Height="34" Padding="14,0" />
-            </StackPanel>
-        </Grid>
-
-        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                <TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}" />
-                <ItemsControl ItemsSource="{Binding RecentLogs}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" />
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-    </Grid>
+<UserControl x:Class="Veloce.App.Views.LogsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Grid>
+<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+<Grid Grid.Row="0" Margin="0,0,0,16">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<StackPanel Margin="0,0,12,0">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Logs_Title], Mode=OneWay, FallbackValue='VELOCE SYSTEM LOG AUDIT'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold"/>
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Logs_Subtitle], Mode=OneWay, FallbackValue='Real-time kernel, hardware, and optimizer execution log stream.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
+</StackPanel>
+<StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Logs_ClearBtn], Mode=OneWay, FallbackValue='CLEAR'}" Command="{Binding ClearLogsCommand}" Height="34" Padding="14,0" Margin="0,0,8,0"/>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Logs_ExportBtn], Mode=OneWay, FallbackValue='EXPORT LOGS'}" Command="{Binding ExportLogsCommand}" Height="34" Padding="14,0"/>
+</StackPanel>
+</Grid>
+<Border Grid.Row="1" Style="{StaticResource SurfaceCard}">
+<ScrollViewer VerticalScrollBarVisibility="Auto">
+<StackPanel>
+<TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
+<ItemsControl ItemsSource="{Binding RecentLogs}">
+<ItemsControl.ItemTemplate><DataTemplate>
+<Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,8"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12"/></Border>
+</DataTemplate></ItemsControl.ItemTemplate>
+</ItemsControl>
+</StackPanel>
+</ScrollViewer>
+</Border>
+</Grid>
 </UserControl>

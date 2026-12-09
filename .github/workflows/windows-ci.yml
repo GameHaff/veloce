@@ -80,6 +80,55 @@ jobs:
           Copy-Item Build/Broker/Veloce.PowerBroker.exe Build/Standalone/Veloce.PowerBroker.exe -Force
           Remove-Item Build/Standalone/Veloce.PowerBroker.dll, Build/Standalone/Veloce.PowerBroker.deps.json, Build/Standalone/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
 
+      - name: Build portable win-arm64 executable & broker
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          dotnet publish Source/Veloce.App/Veloce.App.csproj --configuration Release `
+            --runtime win-arm64 --self-contained true --output Build/Portable-win-arm64 `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None -p:DebugSymbols=false
+          if ($LASTEXITCODE -ne 0) { throw 'win-arm64 Veloce.App publish failed.' }
+
+          dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj --configuration Release `
+            --runtime win-arm64 --self-contained true --output Build/Broker-arm64 `
+            -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+          if ($LASTEXITCODE -ne 0) { throw 'win-arm64 Veloce.PowerBroker publish failed.' }
+
+          Copy-Item Build/Broker-arm64/Veloce.PowerBroker.exe Build/Portable-win-arm64/Veloce.PowerBroker.exe -Force
+          Remove-Item Build/Portable-win-arm64/Veloce.PowerBroker.dll, Build/Portable-win-arm64/Veloce.PowerBroker.deps.json, Build/Portable-win-arm64/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
+          if (!(Test-Path Build/Portable-win-arm64/Veloce.exe) -or !(Test-Path Build/Portable-win-arm64/Veloce.PowerBroker.exe)) {
+            throw 'Missing win-arm64 single-file outputs.'
+          }
+
+      - name: Optional Authenticode signing (when certificate secret configured)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.SIGN_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
+            Write-Host 'SIGN_CERT_BASE64 not configured; continuing with unsigned verification build.'
+            return
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing.pfx'
+          [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+          $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signTool) { throw 'signtool.exe not found on runner.' }
+          foreach ($target in @(
+            'Build/Standalone/Veloce.exe',
+            'Build/Standalone/Veloce.PowerBroker.exe',
+            'Build/Portable-win-arm64/Veloce.exe',
+            'Build/Portable-win-arm64/Veloce.PowerBroker.exe'
+          )) {
+            if (Test-Path $target) {
+              & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD $target
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target" }
+            }
+          }
+          Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+
       - name: Build Windows installer
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
         shell: powershell
@@ -308,6 +357,53 @@ jobs:
             Build/Standalone/build.txt
             Build/Standalone/Veloce-portable-win-x64.zip
             Build/Standalone/Veloce-portable-win-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Hash, package, and verify win-arm64 portable bundle (and x64 checksums)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          $armDir = 'Build/Portable-win-arm64'
+          $appHash = (Get-FileHash "$armDir/Veloce.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$appHash  Veloce.exe" | Set-Content -Encoding ascii "$armDir/Veloce.exe.sha256"
+          $brokerHash = (Get-FileHash "$armDir/Veloce.PowerBroker.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$brokerHash  Veloce.PowerBroker.exe" | Set-Content -Encoding ascii "$armDir/Veloce.PowerBroker.exe.sha256"
+          "Source: $env:GITHUB_SHA" | Set-Content -Encoding ascii "$armDir/build.txt"
+          Compress-Archive -Path `
+            "$armDir/Veloce.exe", `
+            "$armDir/Veloce.PowerBroker.exe", `
+            "$armDir/Veloce.exe.sha256", `
+            "$armDir/Veloce.PowerBroker.exe.sha256", `
+            "$armDir/build.txt" `
+            -DestinationPath "$armDir/Veloce-portable-win-arm64.zip" -Force
+          $zipHash = (Get-FileHash "$armDir/Veloce-portable-win-arm64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  Veloce-portable-win-arm64.zip" | Set-Content -Encoding ascii "$armDir/Veloce-portable-win-arm64.zip.sha256"
+
+          foreach ($dir in @('Build/Standalone', $armDir)) {
+            Get-ChildItem $dir -Filter '*.sha256' | ForEach-Object {
+              $targetFile = Join-Path $dir ($_.Name -replace '\.sha256$', '')
+              $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+              $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($expected -ne $actual) {
+                throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
+              }
+            }
+          }
+
+      - name: Upload verified win-arm64 portable bundle
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: veloce-portable-win-arm64
+          path: |
+            Build/Portable-win-arm64/Veloce.exe
+            Build/Portable-win-arm64/Veloce.exe.sha256
+            Build/Portable-win-arm64/Veloce.PowerBroker.exe
+            Build/Portable-win-arm64/Veloce.PowerBroker.exe.sha256
+            Build/Portable-win-arm64/build.txt
+            Build/Portable-win-arm64/Veloce-portable-win-arm64.zip
+            Build/Portable-win-arm64/Veloce-portable-win-arm64.zip.sha256
           if-no-files-found: error
           retention-days: 14
 

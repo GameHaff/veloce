@@ -6,9 +6,17 @@
     <RootNamespace>Veloce.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Catalogs\*.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Veloce.PowerBroker" />
+    <InternalsVisibleTo Include="Veloce.Management" />
+    <InternalsVisibleTo Include="Veloce.Optimization" />
     <InternalsVisibleTo Include="Veloce.Tests" />
   </ItemGroup>
 </Project>

@@ -1,15 +1,24 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Xml.Linq;
+using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
+using Veloce.Core.Storage;
 
 namespace Veloce.Management;
 
 public sealed record ScheduledTaskInfo(string Path, bool Enabled, string? StateKey, bool HasBackup)
 {
     public bool IsProtected => Path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase);
+    public bool RequiresElevation => true;
     public DateTime? LastRun { get; init; }
     public DateTime? NextRun { get; init; }
     public int? LastResult { get; init; }
@@ -17,77 +26,122 @@ public sealed record ScheduledTaskInfo(string Path, bool Enabled, string? StateK
 
 public static class ScheduledTasks
 {
-    private sealed record Backup(string Path, bool Enabled, string Xml);
     private static readonly object MutationLock = new();
 
     public static bool IsElevated()
     {
+        if (!OperatingSystem.IsWindows()) return false;
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    public static Task SetEnabledAsync(string path, bool enabled) =>
-        ChangeAsync(path, (task, backupPath) =>
+    public static bool CanManageWithBroker() => IsElevated() || PowerBrokerClient.IsBrokerAvailable();
+
+    public static Task SetEnabledAsync(string path, bool enabled) => IsElevated()
+        ? ChangeAsync(path, (task, backupPath) =>
         {
             if ((bool)task.Enabled == enabled) return;
-            if (File.Exists(backupPath))
-                throw new InvalidOperationException("Restore the existing task backup before making another change.");
-
-            var backup = new Backup(path, (bool)task.Enabled, (string)task.Xml);
-            Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
-            using (var output = new FileStream(backupPath, FileMode.CreateNew, FileAccess.Write,
-                       FileShare.None, 4096, FileOptions.WriteThrough))
-            {
-                JsonSerializer.Serialize(output, backup);
-                output.Flush(flushToDisk: true);
-            }
+            if (File.Exists(backupPath)) throw new InvalidOperationException("Restore the existing task backup before making another change.");
+            AtomicFileStore.WriteJsonAtomic(backupPath, new TaskBackupRecord(path, (bool)task.Enabled, (string)task.Xml));
             try
             {
                 task.Enabled = enabled;
-                if ((bool)task.Enabled != enabled)
-                    throw new InvalidOperationException("Task Scheduler did not confirm the selected state.");
+                if ((bool)task.Enabled != enabled) throw new InvalidOperationException("Task Scheduler did not confirm the selected state.");
             }
-            catch
-            {
-                try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
-                throw;
-            }
-        });
+            catch { try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { } throw; }
+        })
+        : SetEnabledViaBrokerAsync(path, enabled);
 
-    public static Task RestoreAsync(string path) =>
-        ChangeAsync(path, (task, backupPath) =>
+    public static Task RestoreAsync(string path) => IsElevated()
+        ? ChangeAsync(path, (task, backupPath) =>
         {
-            var backup = JsonSerializer.Deserialize<Backup>(File.ReadAllText(backupPath))
-                ?? throw new InvalidDataException("The task backup is missing its original definition.");
-            if (!string.Equals(backup.Path, path, StringComparison.OrdinalIgnoreCase) ||
-                !XNode.DeepEquals(WithoutEnabled(backup.Xml), WithoutEnabled((string)task.Xml)))
+            var backup = ReadBackup(backupPath);
+            if (!string.Equals(backup.Path, path, StringComparison.OrdinalIgnoreCase) || !XNode.DeepEquals(WithoutEnabled(backup.Xml), WithoutEnabled((string)task.Xml)))
                 throw new InvalidOperationException("The task definition changed outside Veloce. Its current state was preserved.");
-
             if ((bool)task.Enabled != backup.Enabled) task.Enabled = backup.Enabled;
-            if ((bool)task.Enabled != backup.Enabled)
-                throw new InvalidOperationException("Task Scheduler did not confirm the original state.");
+            if ((bool)task.Enabled != backup.Enabled) throw new InvalidOperationException("Task Scheduler did not confirm the original state.");
             File.Delete(backupPath);
-        });
+        })
+        : RestoreViaBrokerAsync(path);
+
+    private static TaskBackupRecord ReadBackup(string backupPath) =>
+        JsonSerializer.Deserialize<TaskBackupRecord>(File.ReadAllText(backupPath))
+        ?? throw new InvalidDataException("The task backup is missing its original definition.");
+
+    private static async Task SetEnabledViaBrokerAsync(string path, bool enabled)
+    {
+        ValidateTaskPath(path);
+        string backupPath = BackupPath(path);
+        if (File.Exists(backupPath)) throw new InvalidOperationException("Restore the existing task backup before making another change.");
+
+        TaskBackupRecord? createdBackup = null;
+        await ChangeAsync(path, (task, bp) =>
+        {
+            if ((bool)task.Enabled == enabled) return;
+            createdBackup = new TaskBackupRecord(path, (bool)task.Enabled, (string)task.Xml);
+            AtomicFileStore.WriteJsonAtomic(bp, createdBackup);
+        }).ConfigureAwait(false);
+        if (createdBackup == null) return;
+
+        string intentPath = VeloceDataPaths.GetManagementBackupPath("task-intents.json");
+        var intents = AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(intentPath) ?? [];
+        intents.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        intents.Add(new TaskIntentRecord { Path = path, TargetEnabled = enabled, IsRestore = false, RequestedAtUtc = DateTime.UtcNow });
+        AtomicFileStore.WriteJsonAtomic(intentPath, intents);
+
+        try
+        {
+            await ManagementSupport.ExecuteSingleBrokerAsync(new PowerBrokerActionItem
+            {
+                ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = path, TargetEnabled = enabled, IsRestore = false
+            }).ConfigureAwait(false);
+        }
+        catch { try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { } throw; }
+        finally
+        {
+            try
+            {
+                var remaining = AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(intentPath) ?? [];
+                remaining.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+                AtomicFileStore.WriteJsonAtomic(intentPath, remaining);
+            }
+            catch { }
+        }
+    }
+
+    private static async Task RestoreViaBrokerAsync(string path)
+    {
+        ValidateTaskPath(path);
+        string backupPath = BackupPath(path);
+        if (!File.Exists(backupPath)) throw new InvalidOperationException("The scheduled task backup is missing.");
+        var backup = ReadBackup(backupPath);
+        await ManagementSupport.ExecuteSingleBrokerAsync(new PowerBrokerActionItem
+        {
+            ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = path, TargetEnabled = backup.Enabled, IsRestore = true
+        }).ConfigureAwait(false);
+        if (File.Exists(backupPath)) File.Delete(backupPath);
+    }
 
     private static XDocument WithoutEnabled(string xml)
     {
-        var definition = XDocument.Parse(xml);
-        var root = definition.Root!;
+        var def = XDocument.Parse(xml);
+        var root = def.Root!;
         root.Element(root.Name.Namespace + "Settings")?.Element(root.Name.Namespace + "Enabled")?.Remove();
-        return definition;
+        return def;
+    }
+
+    private static void ValidateTaskPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith(@"\", StringComparison.Ordinal) ||
+            path.Contains("..", StringComparison.Ordinal) || path.Any(char.IsControl) || path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Protected or invalid scheduled task path.");
+        if (path.LastIndexOf('\\') == path.Length - 1) throw new ArgumentException("Missing scheduled task name.", nameof(path));
     }
 
     private static Task ChangeAsync(string path, Action<dynamic, string> operation) => Task.Run(() =>
     {
-        if (string.IsNullOrWhiteSpace(path) ||
-            !path.StartsWith(@"\", StringComparison.Ordinal) ||
-            path.Contains("..", StringComparison.Ordinal) ||
-            path.Any(char.IsControl) ||
-            path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Protected or invalid scheduled task path.");
+        ValidateTaskPath(path);
         int boundary = path.LastIndexOf('\\');
-        if (boundary == path.Length - 1) throw new ArgumentException("Missing scheduled task name.", nameof(path));
-
         lock (MutationLock)
         {
             dynamic service = OpenScheduler();
@@ -99,54 +153,38 @@ public static class ScheduledTasks
                     dynamic task = folder.GetTask(path[(boundary + 1)..]);
                     try
                     {
-                        string? resolvedPath = task.Path as string;
-                        if (string.IsNullOrWhiteSpace(resolvedPath) ||
-                            !resolvedPath.StartsWith(@"\", StringComparison.Ordinal) ||
-                            resolvedPath.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) ||
-                            !string.Equals(resolvedPath, path, StringComparison.OrdinalIgnoreCase))
+                        string? resolved = task.Path as string;
+                        if (string.IsNullOrWhiteSpace(resolved) || !resolved.StartsWith(@"\", StringComparison.Ordinal) ||
+                            resolved.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) || !string.Equals(resolved, path, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidOperationException("Resolved scheduled task path does not match the requested task.");
-                        operation(task, BackupPath(resolvedPath));
+                        operation(task, BackupPath(resolved));
                     }
-                    finally { Release(task); }
+                    finally { Marshal.ReleaseComObject(task); }
                 }
-                finally { Release(folder); }
+                finally { Marshal.ReleaseComObject(folder); }
             }
-            finally { Release(service); }
+            finally { Marshal.ReleaseComObject(service); }
         }
     });
 
-    private static string BackupPath(string path) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "TaskBackups",
+    internal static string BackupPath(string path) => Path.Combine(
+        VeloceDataPaths.TaskBackupsDirectory,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant()))) + ".json");
 
     private static dynamic OpenScheduler()
     {
-        Type serviceType = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
-        dynamic service = Activator.CreateInstance(serviceType)!;
-        try
-        {
-            service.Connect();
-            return service;
-        }
-        catch
-        {
-            Release(service);
-            throw;
-        }
+        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!)!;
+        try { service.Connect(); return service; }
+        catch { Marshal.ReleaseComObject(service); throw; }
     }
 
-    public static Task<IReadOnlyList<ScheduledTaskInfo>> ReadAsync() =>
-        Task.Run<IReadOnlyList<ScheduledTaskInfo>>(() =>
-        {
-            var tasks = new List<ScheduledTaskInfo>();
-            dynamic service = OpenScheduler();
-            try
-            {
-                ReadFolder(service.GetFolder("\\"), tasks);
-                return tasks.OrderBy(task => task.Path, StringComparer.OrdinalIgnoreCase).ToArray();
-            }
-            finally { Release(service); }
-        });
+    public static Task<IReadOnlyList<ScheduledTaskInfo>> ReadAsync() => Task.Run<IReadOnlyList<ScheduledTaskInfo>>(() =>
+    {
+        var tasks = new List<ScheduledTaskInfo>();
+        dynamic service = OpenScheduler();
+        try { ReadFolder(service.GetFolder("\\"), tasks); return tasks.OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToArray(); }
+        finally { Marshal.ReleaseComObject(service); }
+    });
 
     private static void ReadFolder(dynamic folder, List<ScheduledTaskInfo> result)
     {
@@ -155,50 +193,31 @@ public static class ScheduledTasks
             dynamic tasks = folder.GetTasks(0);
             try
             {
-                for (int index = 1; index <= (int)tasks.Count; index++)
+                for (int i = 1; i <= (int)tasks.Count; i++)
                 {
-                    dynamic task = tasks.Item(index);
+                    dynamic task = tasks.Item(i);
                     try
                     {
-                        string? state = (int)task.State switch
-                        {
-                            1 => "Task_Disabled",
-                            2 => "Task_Queued",
-                            3 => "Task_Ready",
-                            4 => "Task_Running",
-                            _ => null
-                        };
+                        string? state = (int)task.State switch { 1 => "Task_Disabled", 2 => "Task_Queued", 3 => "Task_Ready", 4 => "Task_Running", _ => null };
                         string path = task.Path;
                         var metadata = new ScheduledTaskInfo(path, (bool)task.Enabled, state, File.Exists(BackupPath(path)));
                         try
                         {
-                            DateTime last = task.LastRunTime;
-                            DateTime next = task.NextRunTime;
-                            metadata = metadata with
-                            {
-                                LastRun = last.Year > 1900 ? last : null,
-                                NextRun = next.Year > 1900 ? next : null,
-                                LastResult = last.Year > 1900 ? (int)task.LastTaskResult : null
-                            };
+                            DateTime last = task.LastRunTime, next = task.NextRunTime;
+                            metadata = metadata with { LastRun = last.Year > 1900 ? last : null, NextRun = next.Year > 1900 ? next : null, LastResult = last.Year > 1900 ? (int)task.LastTaskResult : null };
                         }
                         catch (COMException) { }
                         result.Add(metadata);
                     }
-                    finally { Release(task); }
+                    finally { Marshal.ReleaseComObject(task); }
                 }
             }
-            finally { Release(tasks); }
+            finally { Marshal.ReleaseComObject(tasks); }
 
             dynamic folders = folder.GetFolders(0);
-            try
-            {
-                for (int index = 1; index <= (int)folders.Count; index++)
-                    ReadFolder(folders.Item(index), result);
-            }
-            finally { Release(folders); }
+            try { for (int i = 1; i <= (int)folders.Count; i++) ReadFolder(folders.Item(i), result); }
+            finally { Marshal.ReleaseComObject(folders); }
         }
-        finally { Release(folder); }
+        finally { Marshal.ReleaseComObject(folder); }
     }
-
-    private static void Release(object value) => Marshal.ReleaseComObject(value);
 }
