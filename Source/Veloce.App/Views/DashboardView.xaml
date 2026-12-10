@@ -107,13 +107,21 @@
                                         </TextBlock>
                                     </Border>
                             </UniformGrid>
+                            <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding DiagnosticsBadgeText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Diag_OpenBtn], Mode=OneWay, FallbackValue='진단 화면 열기'}"
+                                            Command="{Binding NavigateCommand}" CommandParameter="Diagnostics" Height="30" Padding="12,0" Margin="10,0,0,0" />
+                                </Grid>
+                            </Border>
                         </StackPanel>
                     </Grid>
                 </Grid>
             </Border>
 
             <Grid x:Name="Actions" Grid.Column="2" MinHeight="184" Margin="0,0,0,10">
-                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="*" /><RowDefinition Height="6" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Button Style="{StaticResource BrandAction}" Command="{Binding OneClickBoostCommand}" Padding="12,8">
                     <DockPanel>
                         <TextBlock Style="{StaticResource LineIcon}" Text="&#xE945;" FontSize="22" Margin="0,0,8,0" />
@@ -144,6 +152,18 @@
                         </StackPanel>
                     </DockPanel>
                 </controls:ConfirmButton></Grid>
+                <Border Grid.Row="6" Style="{StaticResource SurfaceCard}" Padding="12,10">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Loc[Boost_Preset_SelectTitle], Mode=OneWay, FallbackValue='원클릭 부스트 프리셋'}"
+                                   FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" />
+                        <ComboBox ItemsSource="{Binding BoostPresetOptions}" SelectedItem="{Binding SelectedBoostPresetOption, Mode=TwoWay}"
+                                  DisplayMemberPath="Name" Height="30" />
+                        <TextBlock Text="{Binding SelectedPresetItemCountText}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding Loc[Boost_Preset_RestoreNote], Mode=OneWay, FallbackValue='버튼 하나로 언제든 원래 상태로 복원할 수 있습니다.'}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
             </Grid>
 
             <Border x:Name="Metrics" Grid.Row="1" Style="{StaticResource SurfaceCard}" Margin="0,0,10,10" MinHeight="164">

@@ -27,6 +27,7 @@
         <DataTemplate x:Key="ServicesPage"><views:ServicesView /></DataTemplate>
         <DataTemplate x:Key="SecurityPage"><views:SecurityView /></DataTemplate>
         <DataTemplate x:Key="StartupPage"><views:StartupView /></DataTemplate>
+        <DataTemplate x:Key="DiagnosticsPage"><views:DiagnosticsView /></DataTemplate>
         <DataTemplate x:Key="SnapshotsPage"><views:SnapshotsView /></DataTemplate>
         <DataTemplate x:Key="LogsPage"><views:LogsView /></DataTemplate>
         <DataTemplate x:Key="SettingsPage"><views:SettingsView /></DataTemplate>
@@ -142,6 +143,14 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource LineIcon}" Text="&#xEA18;" Width="24" Margin="0,0,8,0" />
                             <TextBlock Text="{Binding Loc[Nav_Security], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </RadioButton>
+                        <RadioButton GroupName="Sections" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Diagnostics}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Diagnostics"
+                                 AutomationProperties.AutomationId="Navigation.Diagnostics" AutomationProperties.Name="{Binding Loc[Nav_Diagnostics], Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource LineIcon}" Text="&#xE9D5;" Width="24" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Loc[Nav_Diagnostics], Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </RadioButton>
                         <RadioButton GroupName="Sections" Style="{StaticResource NavButton}"
@@ -293,6 +302,9 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding CurrentView}" Value="Startup">
                                     <Setter Property="ContentTemplate" Value="{StaticResource StartupPage}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding CurrentView}" Value="Diagnostics">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource DiagnosticsPage}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding CurrentView}" Value="Snapshots">
                                     <Setter Property="ContentTemplate" Value="{StaticResource SnapshotsPage}" />

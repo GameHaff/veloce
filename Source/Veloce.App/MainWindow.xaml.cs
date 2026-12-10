@@ -54,7 +54,7 @@ namespace Veloce.App
             ("Snapshots", "Nav_Snapshots"), ("Optimizer", "Nav_Optimizer"), ("Cleaner", "Nav_Cleaner"),
             ("Startup", "Nav_Startup"), ("Services", "Nav_Services"), ("Debloat", "Nav_Debloat"),
             ("Performance", "Perf_Title"), ("ScheduledTasks", "Task_Title"),
-            ("Security", "Nav_Security"), ("Logs", "Ui_Activity"), ("Settings", "Nav_Settings")
+            ("Security", "Nav_Security"), ("Diagnostics", "Nav_Diagnostics"), ("Logs", "Ui_Activity"), ("Settings", "Nav_Settings")
         };
 
         private sealed record SearchResult(string Title, string? Page, string? Game = null);

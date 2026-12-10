@@ -1,0 +1,126 @@
+<UserControl x:Class="Veloce.App.Views.DiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Diag_Title], Mode=OneWay, FallbackValue='시스템 진단'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Diag_Subtitle], Mode=OneWay, FallbackValue='내 컴퓨터 상태를 한 번에 점검합니다.'}"
+                           Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,3,0,0" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="11">
+                        <Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}" /><Run Text="{Binding DiagnosticsVM.LastCheckedText, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="SemiBold" />
+                    </TextBlock>
+                </Border>
+                <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Diag_ScanBtn], Mode=OneWay, FallbackValue='내 컴퓨터 점검하기'}"
+                        Command="{Binding DiagnosticsVM.ScanCommand}" Height="34" Padding="14,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Summary header -->
+        <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14,10">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DiagnosticsVM.SummaryText, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DiagnosticsVM.ProgressText, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+                </StackPanel>
+                <Button Style="{StaticResource BrandAction}" Content="{Binding Loc[Diag_FixAllBtn], Mode=OneWay, FallbackValue='발견된 문제 한 번에 해결'}"
+                        Command="{Binding DiagnosticsVM.FixAllCommand}" Height="34" Padding="14,0"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        IsEnabled="{Binding DiagnosticsVM.CanFixAll, Mode=OneWay}" />
+            </Grid>
+        </Border>
+
+        <!-- Issue cards, severity order -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="{Binding DiagnosticsVM.FixAllResultText, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers><DataTrigger Binding="{Binding DiagnosticsVM.FixAllResultText, Mode=OneWay}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger></Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding DiagnosticsVM.CheckErrorsText, Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers><DataTrigger Binding="{Binding DiagnosticsVM.CheckErrorsText, Mode=OneWay}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger></Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <ItemsControl ItemsSource="{Binding DiagnosticsVM.Issues}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,8" Padding="16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding SeverityLabel}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="10" FontWeight="Bold" />
+                                            </Border>
+                                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding CategoryLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Cause}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Impact}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding FixResult}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers><DataTrigger Binding="{Binding FixResult}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="{Binding FixButtonLabel}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DiagnosticsVM.FixIssueCommand}"
+                                            CommandParameter="{Binding}" Height="34" Padding="14,0" VerticalAlignment="Center"
+                                            Visibility="{Binding IsFixable, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Loc[Diag_NoIssues], Mode=OneWay, FallbackValue='발견된 문제가 없습니다.'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding DiagnosticsVM.HasScanned, Mode=OneWay}" Value="True" />
+                                        <Condition Binding="{Binding DiagnosticsVM.ActionCount, Mode=OneWay}" Value="0" />
+                                        <Condition Binding="{Binding DiagnosticsVM.WarningCount, Mode=OneWay}" Value="0" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

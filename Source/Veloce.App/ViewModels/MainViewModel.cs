@@ -184,12 +184,63 @@ namespace Veloce.App.ViewModels
         private BoostEngine? _boostEngine;
         private DebloatViewModel? _debloatViewModel;
         private CleanerViewModel? _cleanerViewModel;
+        private DiagnosticsViewModel? _diagnosticsViewModel;
         private int _shutdownStarted;
         private bool _disposed;
         protected override bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
         public DebloatViewModel DebloatVM => _debloatViewModel ??= CreateDebloatViewModel();
         public CleanerViewModel CleanerVM => _cleanerViewModel ??= CreateCleanerViewModel();
+        public DiagnosticsViewModel DiagnosticsVM => _diagnosticsViewModel ??= CreateDiagnosticsViewModel();
+
+        private DiagnosticsViewModel CreateDiagnosticsViewModel()
+        {
+            var vm = new DiagnosticsViewModel
+            {
+                NavigateAction = view => CurrentView = view,
+                ApplySafePresetFunc = ApplySafeGamingPresetAsync
+            };
+            vm.ReportUpdated += report => RunOnUI(() =>
+            {
+                DiagnosticsBadgeText = report.SummaryState;
+                OnPropertyChanged(nameof(DiagnosticsBadgeText));
+            });
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName)) OnPropertyChanged(e.PropertyName);
+            };
+            return vm;
+        }
+
+        private string _diagnosticsBadgeText = "";
+        public string DiagnosticsBadgeText
+        {
+            get => string.IsNullOrEmpty(_diagnosticsBadgeText) ? Loc["Diag_Summary_NotScanned"] : _diagnosticsBadgeText;
+            private set => SetProperty(ref _diagnosticsBadgeText, value);
+        }
+
+        /// <summary>
+        /// Applies only the "Safe Gaming Recommended" preset optimizers through
+        /// BoostEngine (snapshot first, PowerBroker for the power plan,
+        /// CoreParking excluded by the preset definition itself).
+        /// </summary>
+        public async Task<bool> ApplySafeGamingPresetAsync()
+        {
+            if (_snapshotEngine == null) return false;
+            var preset = BoostPresets.Get(BoostPresetId.SafeGamingRecommended);
+            IEnumerable<IOptimizer> optimizers = _boostEngine != null
+                ? _boostEngine.Optimizers.Where(o => preset.ContainsOptimizer(o.Id)).ToList()
+                : new IOptimizer[]
+                {
+                    new PowerPlanOptimizer(new BrokerPowerSchemeSetter()),
+                    new ProcessPriorityOptimizer(),
+                    new GameModeOptimizer(),
+                    new RegistryOptimizer()
+                };
+            var scopedEngine = new BoostEngine(_snapshotEngine, optimizers);
+            var summary = await scopedEngine.BoostAsync("Diagnostics", "", PerformanceProfileType.Gaming);
+            return summary is { IsSuccessful: true, PersistenceFailed: false };
+        }
 
         private DebloatViewModel CreateDebloatViewModel()
         {
@@ -350,6 +401,7 @@ namespace Veloce.App.ViewModels
             "Services" => Loc["Nav_Services"],
             "Security" => Loc["Nav_Security"],
             "Startup" => Loc["Nav_Startup"],
+            "Diagnostics" => Loc["Nav_Diagnostics"],
             "Snapshots" => Loc["Nav_Snapshots"],
             "Logs" => Loc["Ui_Activity"],
             "Settings" => Loc["Nav_Settings"],
@@ -593,6 +645,7 @@ namespace Veloce.App.ViewModels
             BindingOperations.EnableCollectionSynchronization(Snapshots, _snapshotsLock);
             BindingOperations.EnableCollectionSynchronization(RecentLogs, _logsLock);
             BindingOperations.EnableCollectionSynchronization(Optimizers, _optimizersLock);
+            BindingOperations.EnableCollectionSynchronization(OptimizerCards, _optimizerCardsLock);
 
             BindingOperations.EnableCollectionSynchronization(Services, _servicesLock);
             BindingOperations.EnableCollectionSynchronization(SecurityModules, _securityLock);
@@ -823,7 +876,7 @@ namespace Veloce.App.ViewModels
             }
             else
             {
-                await ExecuteBoostForProfileAsync(new GameProfile { Name = "Global Gaming", ProcessName = "System", ProfileType = PerformanceProfileType.Gaming });
+                await ExecuteBoostForProfileAsync(new GameProfile { Name = "Global Gaming", ProcessName = "System", ProfileType = SelectedPresetDefinition.ProfileType });
             }
         }
 
@@ -1379,7 +1432,21 @@ namespace Veloce.App.ViewModels
                         Optimizers.Add(o);
                     }
                 }
+                var snapshots = _snapshotEngine == null
+                    ? Array.Empty<SnapshotRecord>()
+                    : ReadSnapshots().ToArray();
+                lock (_optimizerCardsLock)
+                {
+                    OptimizerCards.Clear();
+                    foreach (var o in _boostEngine.Optimizers)
+                    {
+                        var card = new OptimizerCardViewModel(o);
+                        card.RefreshStatus(snapshots);
+                        OptimizerCards.Add(card);
+                    }
+                }
             });
+            _ = RefreshOptimizerStatusesAsync();
         }
 
         public void RefreshLogs()
@@ -1539,6 +1606,11 @@ namespace Veloce.App.ViewModels
             OnPropertyChanged(nameof(GraphicsAdaptersDisplay));
             OnPropertyChanged(nameof(ScheduledTaskRows));
             OnPropertyChanged(nameof(ScheduledTaskDetails));
+            RebuildBoostPresetOptions();
+            RefreshOptimizerCardsLocalized();
+            OnPropertyChanged(nameof(SelectedPresetItemCountText));
+            OnPropertyChanged(nameof(SelectedPresetCaution));
+            OnPropertyChanged(nameof(HasSelectedPresetCaution));
             RefreshDashboardSnapshots();
         });
 
