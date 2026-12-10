@@ -389,6 +389,127 @@ namespace Veloce.Core.Metadata
             )
         };
 
+        // 5. Optimizer / System Audit Metadata (result-focused explanations)
+        // Covers every optimizer registered in BoostEngine (6), every system
+        // audit (3) and the unregistered MemoryOptimizer, so the optimizer
+        // cards never have a missing explanation. RiskLvl maps from
+        // OptimizationRiskLevel: Safe -> Low, Advanced -> Medium,
+        // Experimental -> High.
+        private static readonly Dictionary<string, (string RoleKR, string ImpactKR, string RecKR, string RiskKR, string Code, string RiskLvl, bool Prot,
+                                                string RoleEN, string ImpactEN, string RecEN, string RiskEN)> OptimizerDb = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["PowerPlan"] = (
+                "활성 전원 계획을 고성능 계획으로 전환합니다.",
+                "게임 중 프레임이 더 안정적으로 유지되고, 전원 절약으로 인한 끊김이 줄어듭니다.",
+                "유지 권장 (게임을 할 때만 적용됩니다)",
+                "낮음 (언제든 이전 계획으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Switches the active power plan to the high performance plan.",
+                "Frames stay steadier during games, with fewer stutters from power saving.",
+                "Keep recommended (only applies while gaming)",
+                "Low (restores to the previous plan at any time)"
+            ),
+            ["ProcessPriority"] = (
+                "실행 중인 게임 프로세스의 우선순위를 높음으로 올립니다.",
+                "게임이 백그라운드 작업보다 먼저 처리되어 입력 반응이 빨라집니다.",
+                "유지 권장",
+                "낮음 (게임이 끝나면 원래 우선순위로 돌아갑니다)",
+                "Keep", "Low", false,
+                "Raises the running game process priority to High.",
+                "The game is scheduled ahead of background work, so input feels more responsive.",
+                "Keep recommended",
+                "Low (returns to the original priority when the game ends)"
+            ),
+            ["GameMode"] = (
+                "Windows 게임 모드를 켜고 백그라운드 녹화를 끕니다.",
+                "게임에 시스템 자원이 더 집중되어 프레임이 안정되고, 불필요한 녹화로 인한 끊김이 줄어듭니다.",
+                "유지 권장",
+                "낮음 (원래 설정으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Enables Windows Game Mode and turns off background recording.",
+                "More system resources focus on the game, so frames stay stable and recording stutters drop.",
+                "Keep recommended",
+                "Low (restores to the original setting)"
+            ),
+            ["Registry"] = (
+                "게임 중 네트워크 반응 속도를 높이는 시스템 설정을 바꿉니다.",
+                "온라인 게임에서 입력이 화면에 반영되는 시간이 짧아질 수 있습니다.",
+                "선택 사항 (네트워크 지연이 신경 쓰일 때 적용)",
+                "중간 (관리자 권한이 필요할 수 있으며, 원래 값으로 복원됩니다)",
+                "Optional", "Medium", false,
+                "Changes a system setting that improves network responsiveness while gaming.",
+                "Input may show up on screen faster in online games.",
+                "Optional (apply when network latency bothers you)",
+                "Medium (may need administrator rights; restores to the original value)"
+            ),
+            ["CoreParking"] = (
+                "CPU 코어가 절전 상태로 들어가는 것을 막아 모든 코어를 바로 쓸 수 있게 합니다.",
+                "갑작스러운 프레임 하락이 줄어들고, 게임 장면 전환 시 반응이 빨라집니다.",
+                "선택 사항 (안전 게이밍 추천 프리셋에는 포함되지 않습니다)",
+                "중간 (전원 계획 설정을 바꾸며, 원래 비율로 복원됩니다)",
+                "Optional", "Medium", false,
+                "Keeps CPU cores out of sleep states so every core is ready immediately.",
+                "Sudden frame drops become rarer and scene changes respond faster.",
+                "Optional (not included in the Safe Gaming Recommended preset)",
+                "Medium (changes a power plan setting; restores to the original ratio)"
+            ),
+            ["TimerResolution"] = (
+                "Windows 타이머 해상도를 0.5ms로 요청해 시간 측정 간격을 촘촘하게 만듭니다.",
+                "프레임 간격이 더 고르게 유지되어 끊기는 느낌이 줄어듭니다. 다만 배터리 사용 시간이 짧아질 수 있습니다.",
+                "선택 사항 (저지연 프리셋에서만 적용됩니다)",
+                "높음 (Veloce를 종료하면 자동으로 해제됩니다)",
+                "Optional", "High", false,
+                "Requests 0.5ms Windows timer resolution for finer-grained timing.",
+                "Frame pacing feels smoother, with less hitching. Battery life may shorten while active.",
+                "Optional (only applies in the low-latency preset)",
+                "High (released automatically when Veloce exits)"
+            ),
+            ["HAGS"] = (
+                "하드웨어 가속 GPU 스케줄링이 켜져 있는지 확인만 합니다. 설정을 바꾸지 않습니다.",
+                "켜져 있으면 GPU가 메모리를 직접 관리해 게임 반응이 좋아집니다. 꺼져 있어도 Veloce가 바꾸지 않으니 직접 설정에서 켜야 합니다.",
+                "확인만 합니다 (변경하지 않습니다)",
+                "낮음 (읽기만 합니다)",
+                "Keep", "Low", false,
+                "Only checks whether hardware-accelerated GPU scheduling is on. It changes nothing.",
+                "When on, the GPU manages its memory directly and games feel more responsive. If off, Veloce leaves it alone.",
+                "Check only (does not change anything)",
+                "Low (read-only)"
+            ),
+            ["HPET"] = (
+                "고정밀 이벤트 타이머의 상태를 확인만 합니다. 설정을 바꾸지 않습니다.",
+                "타이머 설정에 따라 게임 프레임이 들쭉날쭉해질 수 있어, 상태만 알려드립니다.",
+                "확인만 합니다 (변경하지 않습니다)",
+                "높음 (변경 시 재부팅이 필요할 수 있어 직접 바꾸지 않습니다)",
+                "Keep", "High", false,
+                "Only checks the high precision event timer state. It changes nothing.",
+                "Timer settings can make game frames uneven, so only the state is reported.",
+                "Check only (does not change anything)",
+                "High (changing it may need a reboot, so Veloce does not change it)"
+            ),
+            ["BCD"] = (
+                "부팅 구성 데이터의 타이머 관련 상태를 확인만 합니다. 설정을 바꾸지 않습니다.",
+                "부팅 설정이 게임 성능에 영향을 줄 수 있어, 상태만 알려드립니다.",
+                "확인만 합니다 (변경하지 않습니다)",
+                "높음 (변경 시 재부팅이 필요할 수 있어 직접 바꾸지 않습니다)",
+                "Keep", "High", false,
+                "Only checks the boot configuration data timer state. It changes nothing.",
+                "Boot settings can affect game performance, so only the state is reported.",
+                "Check only (does not change anything)",
+                "High (changing it may need a reboot, so Veloce does not change it)"
+            ),
+            ["Memory"] = (
+                "유휴 백그라운드 프로세스의 메모리 사용량을 정리합니다.",
+                "게임에 쓸 수 있는 메모리가 늘어나 장면 전환이 부드러워질 수 있습니다.",
+                "선택 사항 (현재 부스트 목록에 포함되지 않습니다)",
+                "높음 (사용 중인 앱에는 영향을 주지 않습니다)",
+                "Optional", "High", false,
+                "Trims the memory working sets of idle background processes.",
+                "More memory becomes available to the game, so scene changes can feel smoother.",
+                "Optional (not currently in the boost list)",
+                "High (does not affect apps in use)"
+            ),
+        };
+
         private static bool IsCurrentKorean(string? culture)
         {
             culture ??= LocalizationManager.Instance.CurrentLanguage;
@@ -564,6 +685,54 @@ namespace Veloce.Core.Metadata
                 RecommendationCode = "NeedsReview",
                 IsProtected = false,
                 SourceInfo = isKr ? "Veloce 보안 모듈 스캐너" : "Veloce Security Module Scanner"
+            };
+        }
+
+        /// <summary>
+        /// Result-focused explanation for an optimizer or system audit, looked
+        /// up by its <see cref="Veloce.Optimization.IOptimizer.Id"/> (or audit
+        /// Id). Unknown ids fall back to a NeedsReview entry so the optimizer
+        /// cards never render an empty explanation.
+        /// </summary>
+        public static ItemExplanation GetOptimizerExplanation(string optimizerId, string? culture = null)
+        {
+            bool isKr = IsCurrentKorean(culture);
+
+            var entry = OptimizerDb.FirstOrDefault(kvp => optimizerId.Equals(kvp.Key, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(entry.Key))
+            {
+                var v = entry.Value;
+                return new ItemExplanation
+                {
+                    Identifier = optimizerId,
+                    DisplayName = optimizerId,
+                    Publisher = "Veloce",
+                    Category = isKr ? "시스템 최적화" : "System Optimization",
+                    RoleDescription = isKr ? v.RoleKR : v.RoleEN,
+                    ImpactDescription = isKr ? v.ImpactKR : v.ImpactEN,
+                    RecommendationText = isKr ? v.RecKR : v.RecEN,
+                    RiskText = isKr ? v.RiskKR : v.RiskEN,
+                    RiskLevel = v.RiskLvl,
+                    RecommendationCode = v.Code,
+                    IsProtected = v.Prot,
+                    SourceInfo = isKr ? "Veloce 최적화 엔진 메타데이터" : "Veloce Optimization Engine Metadata"
+                };
+            }
+
+            return new ItemExplanation
+            {
+                Identifier = optimizerId,
+                DisplayName = optimizerId,
+                Publisher = "Veloce",
+                Category = isKr ? "시스템 최적화" : "System Optimization",
+                RoleDescription = isKr ? "이 최적화 항목에 대한 설명이 아직 등록되지 않았습니다." : "No explanation is registered for this optimizer yet.",
+                ImpactDescription = isKr ? "적용 전후 체감 변화를 확인할 수 없습니다." : "The noticeable change from applying it is unknown.",
+                RecommendationText = isKr ? "확인 필요" : "Needs Review",
+                RiskText = isKr ? "확인 필요" : "Needs Review",
+                RiskLevel = "Unknown",
+                RecommendationCode = "NeedsReview",
+                IsProtected = false,
+                SourceInfo = isKr ? "Veloce 최적화 엔진 메타데이터" : "Veloce Optimization Engine Metadata"
             };
         }
     }

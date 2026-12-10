@@ -8,6 +8,7 @@
             <converters:StringToVisibilityConverter x:Key="StringToVis" />
             <converters:StateToColorConverter x:Key="StateToColor" />
             <converters:RiskToColorConverter x:Key="RiskToColor" />
+            <converters:RiskToTextConverter x:Key="RiskToText" />
             <converters:BoolToToggleTextConverter x:Key="BoolToToggleText" />
             <converters:CountToVisibilityConverter x:Key="CountToVis" />
             <converters:InverseBoolConverter x:Key="InvertBool" />

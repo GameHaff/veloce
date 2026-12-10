@@ -58,6 +58,7 @@ namespace Veloce.Tests
             resources["StringToVis"] = new StringToVisibilityConverter();
             resources["StateToColor"] = new StateToColorConverter();
             resources["RiskToColor"] = new RiskToColorConverter();
+            resources["RiskToText"] = new RiskToTextConverter();
             resources["BoolToToggleText"] = new BoolToToggleTextConverter();
             resources["CountToVis"] = new CountToVisibilityConverter();
             resources["InvertBool"] = new InverseBoolConverter();

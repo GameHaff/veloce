@@ -231,6 +231,7 @@ public partial class MainViewModel
             _stateMachine.TransitionTo(state, profile.Name);
             ReloadSnapshots();
             AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}");
+            await RefreshOptimizerStatusesAsync().ConfigureAwait(false);
             return snapshot;
         }
         finally { EndBusy(); }
@@ -283,6 +284,7 @@ public partial class MainViewModel
             HasUnfinishedSessions = ReadSnapshots().Any(snapshot => snapshot.RecoveryRequired ||
                 (snapshot.IsActive && !_gameSessions.Values.Any(game => game.Snapshot?.Id == snapshot.Id)));
             ReloadSnapshots();
+            await RefreshOptimizerStatusesAsync().ConfigureAwait(false);
         }
         finally { EndBusy(); }
     });

@@ -8,21 +8,41 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Loc[Boost_HeaderTitle], Mode=OneWay, FallbackValue='MANUAL PERFORMANCE BOOST'}" 
+                        <TextBlock Text="{Binding Loc[Boost_HeaderTitle], Mode=OneWay, FallbackValue='수동 부스트와 게임 엔진 제어'}"
                                    Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay, FallbackValue='Apply system-wide low latency power scheme, core unparking, and priority tuning.'}" 
+                        <TextBlock Text="{Binding Loc[Boost_HeaderSubtitle], Mode=OneWay, FallbackValue='게임 프로세스를 선택하여 고성능 튜닝 및 프로세스 격리를 즉시 실행합니다.'}"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='START BOOST'}"
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Boost_ExecuteBtn], Mode=OneWay, FallbackValue='⚡ 부스트 실행'}"
                                 Command="{Binding OneClickBoostCommand}" Height="36" Padding="18,0" Margin="0,0,8,0" />
-                        <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='RESTORE'}"
+                        <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Boost_RestoreBtn], Mode=OneWay, FallbackValue='🔄 베이스라인 복원'}"
                                 Command="{Binding StopRestoreCommand}" Height="36" Padding="18,0" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <TextBlock Text="{Binding Loc[Boost_ResultsTitle], Mode=OneWay, FallbackValue='APPLIED OPTIMIZATION LOG'}" 
+            <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="{Binding Loc[Boost_Preset_SelectTitle], Mode=OneWay, FallbackValue='원클릭 부스트 프리셋'}"
+                               Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding BoostPresetOptions}" SelectedItem="{Binding SelectedBoostPresetOption, Mode=TwoWay}"
+                              DisplayMemberPath="Name" Height="30" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding SelectedBoostPresetOption.Description}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="{Binding SelectedPresetItemCountText}"
+                               Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding SelectedPresetCaution}"
+                               Foreground="{DynamicResource AccentOrangeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Visibility="{Binding HasSelectedPresetCaution, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding Loc[Boost_Preset_RestoreNote], Mode=OneWay, FallbackValue='버튼 하나로 언제든 원래 상태로 복원할 수 있습니다.'}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding Loc[Boost_Preset_Hint], Mode=OneWay, FallbackValue='프리셋을 바꾸면 적용 항목 수와 실행 프로필이 함께 바뀝니다.'}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{Binding Loc[Boost_ResultsTitle], Mode=OneWay, FallbackValue='적용된 최적화 상세 내역'}"
                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8" />
             <Border Style="{StaticResource SurfaceCard}">
                 <ItemsControl ItemsSource="{Binding LastBoostResults}">

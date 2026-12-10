@@ -58,6 +58,32 @@ namespace Veloce.App.Converters
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }
 
+    /// <summary>
+    /// Converts an <see cref="OptimizationRiskLevel"/> to a localized Korean risk
+    /// badge label (Safe -&gt; 안전, Advanced -&gt; 주의, Experimental -&gt; 고급).
+    /// Text conversion only; <see cref="RiskToColorConverter"/> still owns the color.
+    /// </summary>
+    public class RiskToTextConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            var loc = Veloce.Core.Localization.LocalizationManager.Instance;
+            if (value is OptimizationRiskLevel risk)
+            {
+                return risk switch
+                {
+                    OptimizationRiskLevel.Safe => loc["Opt_Risk_Safe"],
+                    OptimizationRiskLevel.Advanced => loc["Opt_Risk_Advanced"],
+                    OptimizationRiskLevel.Experimental => loc["Opt_Risk_Experimental"],
+                    _ => loc["Opt_Status_Default"]
+                };
+            }
+            return loc["Opt_Status_Default"];
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
+    }
+
     public class RiskToColorConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

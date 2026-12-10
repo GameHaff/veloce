@@ -6,14 +6,14 @@
         <StackPanel Margin="0,0,0,24">
             <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
                 <StackPanel>
-                    <TextBlock Text="{Binding Loc[Opt_Title], Mode=OneWay, FallbackValue='OPTIMIZATION ENGINE MODULES'}" 
+                    <TextBlock Text="{Binding Loc[Opt_Title], Mode=OneWay, FallbackValue='고급 시스템 최적화 엔진'}"
                                Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='Fine-tune modular kernel, power plan, timer resolution, and memory optimizers.'}" 
+                    <TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='시스템 커널, 네트워크, 타이머 해상도 등 고급 시스템 설정을 관리합니다.'}"
                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
-            <ItemsControl ItemsSource="{Binding Optimizers}">
+            <ItemsControl ItemsSource="{Binding OptimizerCards}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
@@ -21,22 +21,40 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0">
+                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" />
-                                        <Border Background="{Binding RiskLevel, Converter={StaticResource RiskToColor}}" CornerRadius="3" Padding="6,2">
-                                            <TextBlock Text="{Binding RiskLevel}" Foreground="{DynamicResource OnBrandBrush}" FontSize="10" FontWeight="Bold" />
+                                        <Border Background="{Binding RiskLevel, Converter={StaticResource RiskToColor}}" CornerRadius="3" Padding="6,2" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding RiskLevel, Converter={StaticResource RiskToText}}" Foreground="{DynamicResource OnBrandBrush}" FontSize="10" FontWeight="Bold" />
+                                        </Border>
+                                        <Border CornerRadius="3" Padding="6,2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource BorderMediumBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsApplied}" Value="True">
+                                                            <Setter Property="Background" Value="#10B981" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource OnBrandBrush}" FontSize="10" FontWeight="Bold" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding ResultExplanation}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding CurrentValueDisplay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
 
-                                <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}"
-                                        Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSingleOptimizerCommand}" 
-                                        CommandParameter="{Binding}" Height="30" Padding="14,0" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Apply], Mode=OneWay, FallbackValue='적용'}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ApplySingleOptimizerCommand}"
+                                            CommandParameter="{Binding Optimizer}" Height="30" Padding="14,0" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmOptimizer], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_Btn_Restore], Mode=OneWay, FallbackValue='복원'}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreSingleOptimizerCommand}"
+                                            CommandParameter="{Binding Optimizer}" Height="30" Padding="14,0" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </DataTemplate>
