@@ -39,7 +39,7 @@ namespace Veloce.Tests
             var scanResults = await cleanerEngine.ScanAllAsync();
 
             Assert.NotNull(scanResults);
-            Assert.Equal(4, scanResults.Count); // Temp, WindowsTemp, ShaderCache, RecycleBin
+            Assert.Equal(8, scanResults.Count); // Temp, WindowsTemp, ShaderCache, WindowsErrorReports, ThumbnailCache, BrowserCache, GameLauncherCache, RecycleBin
 
             long totalBytes = scanResults.Sum(r => r.BytesTotal);
             Assert.True(totalBytes >= 0);

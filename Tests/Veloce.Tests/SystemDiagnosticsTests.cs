@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Veloce.App.ViewModels;
 using Veloce.Cleaner;
+using Veloce.Core.Localization;
 using Veloce.Management;
 using Xunit;
 
@@ -304,7 +305,8 @@ namespace Veloce.Tests
 
             var results = await vm.FixAllAsync();
             Assert.Empty(results);
-            Assert.Equal("Diag_Batch_NoSafe", vm.FixAllResultText);
+            // FixAllResultText holds the localized message, not the resource key.
+            Assert.Equal(LocalizationManager.Instance["Diag_Batch_NoSafe"], vm.FixAllResultText);
         }
     }
 }

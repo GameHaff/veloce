@@ -16,11 +16,13 @@ namespace Veloce.App.ViewModels
     /// status and a result-focused explanation from
     /// <see cref="ExplanationMetadataRepository"/>.
     ///
-    /// Status source of truth: an optimizer counts as applied while an active,
-    /// unrestored snapshot holds a <see cref="SnapshotItem.NeedsRestore"/> item
-    /// for it. That is the same record the restore pipeline
-    /// (<see cref="BoostEngine.RestoreWithResultAsync"/>) consumes, so the
-    /// badge can only say "applied" for something restore can actually undo.
+    /// Status source of truth: an optimizer counts as applied while the most
+    /// recent snapshot holding a <see cref="SnapshotItem.NeedsRestore"/> item
+    /// for it is active and unrestored. That is the same record the restore
+    /// pipeline (<see cref="BoostEngine.RestoreWithResultAsync"/>) consumes,
+    /// so the badge can only say "applied" for something restore can
+    /// actually undo. A later restore supersedes an earlier apply, and a
+    /// later re-apply supersedes an earlier restore.
     /// </summary>
     public sealed class OptimizerCardViewModel : ViewModelBase
     {
@@ -80,12 +82,29 @@ namespace Veloce.App.ViewModels
 
         /// <summary>
         /// Pure status rule, unit-testable without Windows: applied exactly
-        /// while an active, unrestored snapshot has a restorable item for this
-        /// optimizer.
+        /// while the most recent snapshot holding a restorable item for this
+        /// optimizer is active and unrestored. "Most recent" is decided by
+        /// <see cref="SnapshotRecord.CreatedAt"/> (ties fall to the later
+        /// record in the enumeration), so a later restore of the same
+        /// optimizer supersedes an earlier apply, and a later re-apply
+        /// supersedes an earlier restore. This matters because a restore
+        /// mutates its own record, but a fresh apply creates a new record
+        /// while the restored one is still in the history.
         /// </summary>
-        public static bool ComputeIsApplied(string optimizerId, IEnumerable<SnapshotRecord> snapshots) =>
-            snapshots.Any(snapshot => snapshot.IsActive && !snapshot.IsRestored &&
-                snapshot.Items.Any(item => item.Category == optimizerId && item.NeedsRestore));
+        public static bool ComputeIsApplied(string optimizerId, IEnumerable<SnapshotRecord> snapshots)
+        {
+            SnapshotRecord? latest = null;
+            foreach (var snapshot in snapshots)
+            {
+                if (!snapshot.Items.Any(item => item.Category == optimizerId))
+                    continue;
+                if (latest == null || snapshot.CreatedAt >= latest.CreatedAt)
+                    latest = snapshot;
+            }
+
+            return latest != null && latest.IsActive && !latest.IsRestored &&
+                latest.Items.Any(item => item.Category == optimizerId && item.NeedsRestore);
+        }
 
         public void RefreshStatus(IEnumerable<SnapshotRecord> snapshots) =>
             IsApplied = ComputeIsApplied(Id, snapshots);
