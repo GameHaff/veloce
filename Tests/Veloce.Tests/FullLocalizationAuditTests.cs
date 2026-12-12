@@ -28,7 +28,8 @@ namespace Veloce.Tests
             "Terminal", "Core", "Parking", "High", "Performance", "Balanced", "Power", "Saver", "Ultimate",
             "RealTime", "Normal", "AboveNormal", "Low", "Medium", "English", "Korean", "Dark", "Light", "System",
             "Mode", "Active", "Running", "Stopped", "Starting", "Stopping", "Paused", "Disabled", "Enabled", "Automatic", "Manual",
-            "Nagle", "SuperFetch", "RPC", "ADVANCED", "EXPERIMENTAL", "SAFE"
+            "Nagle", "SuperFetch", "RPC", "ADVANCED", "EXPERIMENTAL", "SAFE",
+            "Xbox", "EcoQoS", "VBS", "HVCI", "DNS", "DoH"
         };
 
         [Fact]

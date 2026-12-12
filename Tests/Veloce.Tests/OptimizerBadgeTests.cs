@@ -193,8 +193,10 @@ namespace Veloce.Tests
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
 
-            // 6 registered optimizers + 3 audits + unregistered MemoryOptimizer.
-            Assert.Equal(10, ids.Length);
+            // 11 registered optimizers + 4 audits + unregistered MemoryOptimizer
+            // (GameDvr/WindowedGameFlip/MouseAcceleration/ProcessEcoQos/NetworkDns
+            // and the VbsHvci audit added in the PR #4 port).
+            Assert.Equal(16, ids.Length);
 
             foreach (var id in ids)
             {
