@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Veloce.Core.Models;
 
@@ -33,14 +34,17 @@ namespace Veloce.Core.PowerBroker
             IReadOnlyCollection<Guid> knownSchemes,
             Guid currentActiveScheme,
             DateTime utcNow,
-            int? currentCoreParkingPercent = null)
+            int? currentCoreParkingPercent = null,
+            string? currentDnsDisplay = null)
         {
             if (request == null) return PowerBrokerValidation.Fail("The request is empty.");
             if (request.Version != PowerBrokerProtocol.CurrentVersion)
                 return PowerBrokerValidation.Fail("Unsupported request version.");
             bool isSchemeChange = string.Equals(request.Operation, PowerBrokerProtocol.SetActiveSchemeOperation, StringComparison.Ordinal);
             bool isCoreParkingWrite = string.Equals(request.Operation, PowerBrokerProtocol.SetCoreParkingOperation, StringComparison.Ordinal);
-            if (!isSchemeChange && !isCoreParkingWrite)
+            bool isRestorePoint = string.Equals(request.Operation, PowerBrokerProtocol.CreateRestorePointOperation, StringComparison.Ordinal);
+            bool isDnsWrite = string.Equals(request.Operation, PowerBrokerProtocol.SetNetworkAdapterDnsOperation, StringComparison.Ordinal);
+            if (!isSchemeChange && !isCoreParkingWrite && !isRestorePoint && !isDnsWrite)
                 return PowerBrokerValidation.Fail("Unsupported operation.");
             if (!Guid.TryParseExact(request.RequestId, "N", out _) ||
                 !string.Equals(Path.GetFileName(requestFilePath), request.RequestId + ".request.json", StringComparison.OrdinalIgnoreCase))
@@ -65,6 +69,19 @@ namespace Veloce.Core.PowerBroker
             if (request.CreatedUtc > utcNow + PowerBrokerProtocol.MaxClockSkew ||
                 utcNow - request.CreatedUtc > PowerBrokerProtocol.MaxRequestAge)
                 return FailHere("The request is stale. Review the change again.");
+            if (isRestorePoint)
+            {
+                // Creating a restore point is protective, not destructive, so
+                // no recovery record is required; the description is the only
+                // caller-controlled input and is tightly bounded.
+                string description = request.RestorePointDescription ?? string.Empty;
+                if (description.Length == 0 || description.Length > 64 ||
+                    description.Any(ch => char.IsControl(ch) || ch is '\\' or '"' or '\''))
+                    return FailHere("The restore point description is invalid.");
+                return new PowerBrokerValidation(true, null, dataDirectory);
+            }
+            if (isDnsWrite)
+                return ValidateDnsWrite(request, readSnapshotJson, utcNow, dataDirectory, currentDnsDisplay);
             if (request.TargetSchemeGuid == Guid.Empty || request.ExpectedActiveSchemeGuid == Guid.Empty)
                 return FailHere("The request is missing a power scheme.");
             if (!knownSchemes.Contains(request.TargetSchemeGuid))
@@ -153,6 +170,78 @@ namespace Veloce.Core.PowerBroker
             if (!apply && !restore)
                 return FailHere("The recovery record does not describe this change.");
 
+            return new PowerBrokerValidation(true, null, dataDirectory);
+        }
+
+        private static PowerBrokerValidation ValidateDnsWrite(
+            PowerBrokerRequest request, Func<string, string?> readSnapshotJson,
+            DateTime utcNow, string dataDirectory, string? currentDnsDisplay)
+        {
+            PowerBrokerValidation FailHere(string error) => new(false, error, dataDirectory);
+            if (!Guid.TryParse(request.DnsInterfaceGuid, out var interfaceGuid) || interfaceGuid == Guid.Empty)
+                return FailHere("The network interface id is invalid.");
+            var ipv4 = request.DnsIpv4Servers ?? new System.Collections.Generic.List<string>();
+            var ipv6 = request.DnsIpv6Servers ?? new System.Collections.Generic.List<string>();
+            if (ipv4.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetwork)) ||
+                ipv6.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetworkV6)))
+                return FailHere("A DNS server address is not allowed.");
+            string doh = DnsStateDisplay.NormalizeDohTemplate(request.DnsDohTemplate);
+            if (!request.DnsIsRestore)
+            {
+                // Apply payloads must match an approved preset exactly,
+                // including the DoH template.
+                if (request.DnsUseDhcp ||
+                    !NetworkDnsPresets.IsAllowedPresetPayload(request.DnsPresetId, ipv4, ipv6, doh))
+                    return FailHere("The DNS servers or DoH template do not match an approved preset.");
+            }
+            else if (doh.Length > 0 &&
+                     (!Uri.TryCreate(doh, UriKind.Absolute, out var dohUri) ||
+                      dohUri.Scheme != Uri.UriSchemeHttps))
+            {
+                return FailHere("The DoH template is invalid.");
+            }
+            // The live adapter state, DoH template included, must still be
+            // the value the user approved replacing.
+            if (currentDnsDisplay == null ||
+                !string.Equals(currentDnsDisplay, request.DnsExpectedCurrentValue, StringComparison.OrdinalIgnoreCase))
+                return FailHere("The DNS configuration changed after approval. No change was made.");
+
+            if (!Guid.TryParseExact(request.SnapshotId, "N", out _))
+                return FailHere("The snapshot id is malformed.");
+            string? snapshotJson = readSnapshotJson(request.SnapshotId);
+            if (snapshotJson == null)
+                return FailHere("The recovery record for this change is missing.");
+            SnapshotRecord? snapshot;
+            try { snapshot = JsonSerializer.Deserialize<SnapshotRecord>(snapshotJson); }
+            catch { return FailHere("The recovery record for this change is unreadable."); }
+            if (snapshot == null || !string.Equals(snapshot.Id, request.SnapshotId, StringComparison.OrdinalIgnoreCase))
+                return FailHere("The recovery record does not match the request.");
+            var item = snapshot.Items.Find(i => i.Category == "NetworkDns" &&
+                string.Equals(i.TargetName, interfaceGuid.ToString("D"), StringComparison.OrdinalIgnoreCase));
+            if (item == null)
+                return FailHere("The recovery record has no DNS entry for this adapter.");
+
+            if (!request.DnsIsRestore)
+            {
+                bool apply = item.Status == OptimizerStatus.Running &&
+                    string.Equals(item.TargetValue, request.DnsPresetId, StringComparison.OrdinalIgnoreCase);
+                return apply
+                    ? new PowerBrokerValidation(true, null, dataDirectory)
+                    : FailHere("The recovery record does not describe this DNS change.");
+            }
+
+            AdapterDnsStateSnapshot? before;
+            try { before = JsonSerializer.Deserialize<AdapterDnsStateSnapshot>(item.BeforeValue); }
+            catch { return FailHere("The original DNS state in the recovery record is unreadable."); }
+            if (before == null ||
+                !string.Equals(before.InterfaceGuid, interfaceGuid.ToString("D"), StringComparison.OrdinalIgnoreCase) ||
+                before.UseDhcp != request.DnsUseDhcp ||
+                !before.Ipv4Servers.SequenceEqual(ipv4, StringComparer.OrdinalIgnoreCase) ||
+                !before.Ipv6Servers.SequenceEqual(ipv6, StringComparer.OrdinalIgnoreCase) ||
+                !string.Equals(DnsStateDisplay.NormalizeDohTemplate(before.DohTemplate), doh,
+                    StringComparison.OrdinalIgnoreCase) ||
+                !item.IsMutated || !item.IsRestorable || item.RestoreStatus == OptimizerStatus.Success)
+                return FailHere("The recovery record does not describe this DNS restore.");
             return new PowerBrokerValidation(true, null, dataDirectory);
         }
 

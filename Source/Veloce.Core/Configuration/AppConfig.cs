@@ -28,6 +28,12 @@ namespace Veloce.Core.Configuration
         public bool KeepNormalPriorityOnBattery { get; set; } = false;
         public bool EnableWorkingSetOptimization { get; set; } = false;
         public bool EnableRegistryOptimization { get; set; } = false;
+        public bool EnableGameDvrOptimization { get; set; } = false;
+        public bool EnableWindowedGameOptimization { get; set; } = false;
+        public bool EnableMouseAccelerationOptimization { get; set; } = false;
+        public bool EnableProcessEcoQosOptimization { get; set; } = false;
+        public bool EnableNetworkDnsOptimization { get; set; } = false;
+        public string PreferredDnsPreset { get; set; } = "Cloudflare";
         public bool CleanTempOnBoost { get; set; } = false;
         public bool CleanShaderCacheOnBoost { get; set; } = false;
         public string Language { get; set; } = "ko-KR";

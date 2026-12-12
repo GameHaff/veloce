@@ -37,6 +37,7 @@ namespace Veloce.Optimization
             _optimizers.Add(new WindowedGameFlipOptimizer());
             _optimizers.Add(new MouseAccelerationOptimizer());
             _optimizers.Add(new ProcessEcoQosOptimizer());
+            _optimizers.Add(new NetworkDnsOptimizer());
             
             // Register System Audits
             _systemAudits.Add(new HagsOptimizer());
@@ -119,6 +120,11 @@ namespace Veloce.Optimization
                         "GameMode" => config.EnableGameModeOptimization,
                         "ProcessPriority" => config.EnableProcessPriorityOptimization,
                         "Registry" => config.EnableRegistryOptimization,
+                        "GameDvr" => config.EnableGameDvrOptimization,
+                        "WindowedGameFlip" => config.EnableWindowedGameOptimization,
+                        "MouseAcceleration" => config.EnableMouseAccelerationOptimization,
+                        "ProcessEcoQos" => config.EnableProcessEcoQosOptimization,
+                        "NetworkDns" => config.EnableNetworkDnsOptimization,
                         _ => true
                     };
                     var result = enabled ? await optimizer.ApplyAsync(snapshot, profile, gameProcess) :

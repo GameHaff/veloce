@@ -563,6 +563,17 @@ namespace Veloce.Core.Metadata
                 "Audit only (no change)",
                 "None (read-only)"
             ),
+            ["NetworkDns"] = (
+                "활성 네트워크 어댑터에 승인된 DNS 프리셋과 DoH를 적용합니다.",
+                "DNS 응답이 빨라지고 질의가 암호화됩니다.",
+                "필요할 때만 켜기 권장",
+                "낮음 (원래 DNS 설정으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Applies an approved DNS preset with DoH to active adapters.",
+                "Faster DNS answers with encrypted queries.",
+                "Enable only when wanted",
+                "Low (restores the original DNS configuration)"
+            ),
         };
 
         private static bool IsCurrentKorean(string? culture)

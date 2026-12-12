@@ -288,5 +288,90 @@ namespace Veloce.Tests
             Assert.False(result.IsValid);
         }
 
+        private static readonly Guid AdapterGuid = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        private static PowerBrokerRequest DnsRequest(bool restore = false, string doh = "https://cloudflare-dns.com/dns-query")
+        {
+            return new PowerBrokerRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Operation = PowerBrokerProtocol.SetNetworkAdapterDnsOperation,
+                SnapshotId = SnapshotId,
+                RequesterSid = RequesterSid,
+                CreatedUtc = Now,
+                DnsInterfaceGuid = AdapterGuid.ToString("D"),
+                DnsPresetId = restore ? string.Empty : "Cloudflare",
+                DnsUseDhcp = restore,
+                DnsIpv4Servers = restore ? new System.Collections.Generic.List<string>() : new System.Collections.Generic.List<string> { "1.1.1.1", "1.0.0.1" },
+                DnsIpv6Servers = restore ? new System.Collections.Generic.List<string>() : new System.Collections.Generic.List<string> { "2606:4700:4700::1111", "2606:4700:4700::1001" },
+                DnsDohTemplate = restore ? string.Empty : doh,
+                DnsExpectedCurrentValue = restore ? "Cloudflare" : "DHCP",
+                DnsIsRestore = restore
+            };
+        }
+
+        private static string DnsJournalJson()
+        {
+            var snapshot = new SnapshotRecord { Id = SnapshotId, GameName = "Fixture", ProcessName = "fixture" };
+            var before = new AdapterDnsStateSnapshot
+            {
+                InterfaceGuid = AdapterGuid.ToString("D"), AdapterName = "Ethernet", UseDhcp = true
+            };
+            snapshot.Items.Add(new SnapshotItem
+            {
+                Category = "NetworkDns",
+                TargetName = AdapterGuid.ToString("D"),
+                BeforeValue = JsonSerializer.Serialize(before),
+                TargetValue = "Cloudflare",
+                AfterActualValue = "Cloudflare",
+                Status = OptimizerStatus.Success,
+                IsMutated = true,
+                IsRestorable = true
+            });
+            return JsonSerializer.Serialize(snapshot);
+        }
+
+        private static PowerBrokerValidation ValidateDns(PowerBrokerRequest request, string currentDisplay)
+        {
+            return PowerBrokerRequestValidator.Validate(
+                request, RequestPath(request),
+                sid => sid == RequesterSid ? ProfileRoot : null,
+                _ => DnsJournalJson(), Schemes, Before, Now, null, currentDisplay);
+        }
+
+        [Fact]
+        public void Dns_ValidPresetApply_IsAccepted()
+        {
+            // Apply record must be Running; reuse journal then flip status via restore=false path
+            var request = DnsRequest();
+            string json = DnsJournalJson().Replace("\"Status\":0", "\"Status\":1");
+            var result = PowerBrokerRequestValidator.Validate(
+                request, RequestPath(request),
+                sid => sid == RequesterSid ? ProfileRoot : null,
+                _ => json, Schemes, Before, Now, null, "DHCP");
+            Assert.True(result.IsValid, result.Error);
+        }
+
+        [Fact]
+        public void Dns_PresetWithWrongDohTemplate_IsRefused()
+        {
+            var result = ValidateDns(DnsRequest(doh: "https://dns.google/dns-query"), "DHCP");
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void Dns_LiveStateChangedAfterApproval_IsRefused()
+        {
+            var result = ValidateDns(DnsRequest(restore: true), "8.8.8.8 (DoH:https://dns.google/dns-query)");
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void Dns_ValidRestoreToDhcp_IsAccepted()
+        {
+            var result = ValidateDns(DnsRequest(restore: true), "Cloudflare");
+            Assert.True(result.IsValid, result.Error);
+        }
+
     }
 }

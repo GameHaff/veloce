@@ -103,6 +103,101 @@ namespace Veloce.Optimization.Optimizers
             return ExecuteBrokerRequestAsync(request, CancellationToken.None).GetAwaiter().GetResult();
         }
 
+        /// <summary>
+        /// Creates a Windows system restore point through the broker (or
+        /// directly when already elevated). Returns the outcome name
+        /// (Created/SystemProtectionDisabled/Failed/...) and detail message.
+        /// </summary>
+        public async Task<(string Outcome, string Message)> CreateRestorePointAsync(
+            string description, CancellationToken cancellationToken = default)
+        {
+            if (_isElevated())
+                return await Task.Run(() => CreateRestorePointCore(description), cancellationToken).ConfigureAwait(false);
+            if (!File.Exists(_brokerPath))
+                throw new InvalidOperationException("The Veloce power broker is missing, so no restore point was created.");
+            var request = new PowerBrokerRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Operation = PowerBrokerProtocol.CreateRestorePointOperation,
+                RestorePointDescription = description,
+                SnapshotId = Guid.NewGuid().ToString("N"),
+                RequesterSid = _requesterSid(),
+                CreatedUtc = DateTime.UtcNow
+            };
+            string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);
+            string resultPath = PowerBrokerProtocol.GetResultPath(_dataDirectory, request.RequestId);
+            PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
+            try
+            {
+                int exit = _runBrokerOverride != null
+                    ? await Task.Run(() => _runBrokerOverride(_brokerPath, requestPath), cancellationToken).ConfigureAwait(false)
+                    : await RunBrokerProcessAsync(_brokerPath, requestPath, cancellationToken).ConfigureAwait(false);
+                if (!File.Exists(resultPath) || PowerBrokerProtocol.HasReparsePointInPath(resultPath))
+                    throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result.");
+                var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(
+                    await File.ReadAllTextAsync(resultPath, cancellationToken).ConfigureAwait(false));
+                if (result == null || result.RequestId != request.RequestId)
+                    throw new InvalidOperationException("The power broker reported an unreadable result.");
+                int split = result.Message.IndexOf(": ", StringComparison.Ordinal);
+                return split > 0
+                    ? (result.Message[..split], result.Message[(split + 2)..])
+                    : (result.Outcome == PowerBrokerOutcome.Applied ? "Created" : "Failed", result.Message);
+            }
+            finally
+            {
+                TryDelete(requestPath);
+                TryDelete(resultPath);
+            }
+        }
+
+        private static (string Outcome, string Message) CreateRestorePointCore(string description)
+        {
+            try
+            {
+                using var cls = new System.Management.ManagementClass(
+                    new System.Management.ManagementScope(@"\\localhost\root\default"),
+                    new System.Management.ManagementPath("SystemRestore"), null);
+                using var inParams = cls.GetMethodParameters("CreateRestorePoint");
+                inParams["Description"] = description;
+                inParams["RestorePointType"] = 12;
+                inParams["EventType"] = 100;
+                using var outParams = cls.InvokeMethod("CreateRestorePoint", inParams, null);
+                uint rv = outParams?["ReturnValue"] != null ? Convert.ToUInt32(outParams["ReturnValue"]) : 1u;
+                return rv switch
+                {
+                    0 => ("Created", "System restore point created."),
+                    1058 => ("SystemProtectionDisabled", "System Protection is disabled on the system drive."),
+                    _ => ("Failed", $"CreateRestorePoint returned code {rv}.")
+                };
+            }
+            catch (Exception ex)
+            {
+                return (ex.Message.Contains("1058") ? "SystemProtectionDisabled" : "Failed", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Applies one adapter DNS change through the broker. The snapshot
+        /// record describing the change must already be persisted; the broker
+        /// re-validates the preset payload (DoH template included) or the
+        /// recorded original state before writing.
+        /// </summary>
+        public async Task<uint> SetNetworkAdapterDnsAsync(PowerBrokerRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            // Always broker-mediated, even when elevated, so validation and
+            // verification live in exactly one place.
+            if (!File.Exists(_brokerPath))
+                throw new InvalidOperationException("The Veloce power broker is missing, so DNS was not changed.");
+            request.RequestId = Guid.NewGuid().ToString("N");
+            request.Operation = PowerBrokerProtocol.SetNetworkAdapterDnsOperation;
+            request.RequesterSid = _requesterSid();
+            request.CreatedUtc = DateTime.UtcNow;
+            return await ExecuteBrokerRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        public bool IsElevatedInstance => _isElevated();
+
         private async Task<uint> ExecuteBrokerRequestAsync(PowerBrokerRequest request, CancellationToken cancellationToken)
         {
             string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);

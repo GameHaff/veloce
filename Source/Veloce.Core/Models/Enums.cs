@@ -24,6 +24,16 @@ namespace Veloce.Core.Models
         Unsupported
     }
 
+    public enum RestorePointOutcome
+    {
+        Created,
+        SystemProtectionDisabled,
+        FrequencyLimitReached,
+        ElevationCancelled,
+        Unsupported,
+        Failed
+    }
+
     public enum OptimizationState
     {
         Idle,

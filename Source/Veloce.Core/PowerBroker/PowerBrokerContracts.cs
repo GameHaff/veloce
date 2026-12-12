@@ -30,6 +30,19 @@ namespace Veloce.Core.PowerBroker
         public int? TargetCoreParkingPercent { get; set; }
         /// <summary>Core-parking write only: percent the user approved replacing.</summary>
         public int? ExpectedCoreParkingPercent { get; set; }
+        /// <summary>Create-restore-point only: sanitized description (max 64 chars).</summary>
+        public string RestorePointDescription { get; set; } = string.Empty;
+        // Network DNS write only. The payload must match an approved preset
+        // exactly (servers and DoH template) for apply, or the snapshot's
+        // recorded original state exactly for restore.
+        public string DnsInterfaceGuid { get; set; } = string.Empty;
+        public string DnsPresetId { get; set; } = string.Empty;
+        public bool DnsUseDhcp { get; set; }
+        public System.Collections.Generic.List<string> DnsIpv4Servers { get; set; } = new();
+        public System.Collections.Generic.List<string> DnsIpv6Servers { get; set; } = new();
+        public string DnsDohTemplate { get; set; } = string.Empty;
+        public string DnsExpectedCurrentValue { get; set; } = string.Empty;
+        public bool DnsIsRestore { get; set; }
         public string SnapshotId { get; set; } = string.Empty;
         public string RequesterSid { get; set; } = string.Empty;
         public DateTime CreatedUtc { get; set; }
@@ -53,6 +66,8 @@ namespace Veloce.Core.PowerBroker
         public const int CurrentVersion = 1;
         public const string SetActiveSchemeOperation = "SetActivePowerScheme";
         public const string SetCoreParkingOperation = "SetCoreParkingMinCores";
+        public const string CreateRestorePointOperation = "CreateSystemRestorePoint";
+        public const string SetNetworkAdapterDnsOperation = "SetNetworkAdapterDns";
         public const string BrokerDirectoryName = "PowerBroker";
         public const int MaxRequestFileBytes = 64 * 1024;
         public const int MaxSnapshotFileBytes = 2 * 1024 * 1024;
