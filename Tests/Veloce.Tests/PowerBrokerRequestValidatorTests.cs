@@ -205,5 +205,88 @@ namespace Veloce.Tests
             var result = Validate(request, json, current: Unknown);
             Assert.False(result.IsValid);
         }
+        private static PowerBrokerRequest CoreParkingRequest(int targetPercent = 100, int expectedPercent = 50)
+        {
+            return new PowerBrokerRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Operation = PowerBrokerProtocol.SetCoreParkingOperation,
+                TargetSchemeGuid = Target,
+                ExpectedActiveSchemeGuid = Target,
+                TargetCoreParkingPercent = targetPercent,
+                ExpectedCoreParkingPercent = expectedPercent,
+                SnapshotId = SnapshotId,
+                RequesterSid = RequesterSid,
+                CreatedUtc = Now
+            };
+        }
+
+        private static string CoreParkingJournalJson(string before, string target, OptimizerStatus status, string? after = null)
+        {
+            var snapshot = new SnapshotRecord { Id = SnapshotId, GameName = "Fixture", ProcessName = "fixture" };
+            snapshot.Items.Add(new SnapshotItem
+            {
+                Category = "CoreParking",
+                TargetName = $"MinCores_{Target:D}",
+                BeforeValue = before,
+                TargetValue = target,
+                AfterActualValue = after,
+                Status = status,
+                IsMutated = true,
+                IsRestorable = true
+            });
+            return JsonSerializer.Serialize(snapshot);
+        }
+
+        private static PowerBrokerValidation ValidateCoreParking(
+            PowerBrokerRequest request, string? snapshotJson, int? currentPercent)
+        {
+            return PowerBrokerRequestValidator.Validate(
+                request, RequestPath(request),
+                sid => sid == RequesterSid ? ProfileRoot : null,
+                _ => snapshotJson, Schemes, Target, Now, currentPercent);
+        }
+
+        [Fact]
+        public void CoreParking_ValidApplyRequest_IsAccepted()
+        {
+            var result = ValidateCoreParking(CoreParkingRequest(),
+                CoreParkingJournalJson("50", "100", OptimizerStatus.Running), currentPercent: 50);
+            Assert.True(result.IsValid, result.Error);
+        }
+
+        [Fact]
+        public void CoreParking_ValidRestoreRequest_IsAccepted()
+        {
+            var request = CoreParkingRequest(targetPercent: 50, expectedPercent: 100);
+            var result = ValidateCoreParking(request,
+                CoreParkingJournalJson("50", "100", OptimizerStatus.Success, after: "100"), currentPercent: 100);
+            Assert.True(result.IsValid, result.Error);
+        }
+
+        [Fact]
+        public void CoreParking_ValueChangedAfterApproval_IsRefused()
+        {
+            var result = ValidateCoreParking(CoreParkingRequest(),
+                CoreParkingJournalJson("50", "100", OptimizerStatus.Running), currentPercent: 75);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void CoreParking_OutOfRangePercent_IsRefused()
+        {
+            var result = ValidateCoreParking(CoreParkingRequest(targetPercent: 150),
+                CoreParkingJournalJson("50", "150", OptimizerStatus.Running), currentPercent: 50);
+            Assert.False(result.IsValid);
+        }
+
+        [Fact]
+        public void CoreParking_RecordDescribingAnotherChange_IsRefused()
+        {
+            var result = ValidateCoreParking(CoreParkingRequest(),
+                CoreParkingJournalJson("10", "100", OptimizerStatus.Running), currentPercent: 50);
+            Assert.False(result.IsValid);
+        }
+
     }
 }

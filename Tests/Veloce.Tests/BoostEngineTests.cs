@@ -15,7 +15,7 @@ namespace Veloce.Tests
             var snapshots = new SnapshotEngine();
             var engine = new BoostEngine(snapshots);
 
-            Assert.Equal(6, engine.Optimizers.Count);
+            Assert.Equal(10, engine.Optimizers.Count); // + GameDvr/WindowedGameFlip/MouseAcceleration/ProcessEcoQos (PR #4 이식)
             Assert.Equal("PowerPlan", engine.Optimizers[0].Id);
             Assert.Equal("ProcessPriority", engine.Optimizers[1].Id);
             Assert.Equal("GameMode", engine.Optimizers[2].Id);

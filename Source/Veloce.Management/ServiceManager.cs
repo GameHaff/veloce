@@ -1,3 +1,4 @@
+using Veloce.Core.Management;
 using Veloce.Core.Metadata;
 using System;
 using System.Collections.Generic;
@@ -44,20 +45,10 @@ namespace Veloce.Management
 
     public class ServiceManager
     {
-        private static readonly HashSet<string> ProtectedCoreServices = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "RpcSs", "RpcEptMapper", "EventLog", "EventSystem", "SENS",
-            "CryptSvc", "DcomLaunch", "WinDefend", "SecurityHealthService",
-            "BFE", "mpssvc", "PlugPlay", "DeviceInstall",
-            "Dnscache", "Dhcp", "TrustedInstaller", "wuauserv",
-            "LanmanWorkstation", "LanmanServer",
-            "BrokerInfrastructure", "SystemEventsBroker", "LSM", "SamSs",
-            "UserManager", "CoreMessagingRegistrar", "StateRepository",
-            "Appinfo", "Power", "Schedule", "Winmgmt", "ProfSvc",
-            // Anti-cheat services: disabling these breaks the games that
-            // require them and can trigger anti-cheat enforcement.
-            "vgk", "vgc"
-        };
+        // Single source of truth shared with the broker boundary; includes
+        // anti-cheat services (vgk/vgc, FACEIT, EAAntiCheatService).
+        private static readonly IReadOnlySet<string> ProtectedCoreServices =
+            ProtectedServicesCatalog.ProtectedCoreServices;
 
         internal static bool IsProtectedService(string serviceName) =>
             !string.IsNullOrWhiteSpace(serviceName) && ProtectedCoreServices.Contains(serviceName);

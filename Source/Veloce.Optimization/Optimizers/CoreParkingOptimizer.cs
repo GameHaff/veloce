@@ -17,6 +17,12 @@ namespace Veloce.Optimization.Optimizers
         public string Description => LocalizationManager.Instance["Opt_CoreParking_Desc"];
         public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Advanced;
 
+        private readonly ICoreParkingSetter _setter;
+
+        public CoreParkingOptimizer() : this(new BrokerPowerSchemeSetter()) { }
+
+        internal CoreParkingOptimizer(ICoreParkingSetter setter) => _setter = setter;
+
         public bool IsSupported() => true;
 
         public Task<string> QueryCurrentValueAsync()
@@ -112,13 +118,12 @@ namespace Veloce.Optimization.Optimizers
                 });
                 try
                 {
-                    uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref activeGuid, ref subGroup, ref setting, targetVal);
+                    // The write itself goes through the elevated broker; the
+                    // pending-change record above is already persisted, which
+                    // is what the broker corroborates before writing.
+                    uint writeRes = _setter.SetCoreParkingMinCores(activeGuid, targetVal, beforeVal, snapshot.Id);
                     if (writeRes != 0)
-                        throw new InvalidOperationException($"PowerWriteACValueIndex failed with code {writeRes}.");
-
-                    uint setRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref activeGuid);
-                    if (setRes != 0)
-                        throw new InvalidOperationException($"PowerSetActiveScheme failed with code {setRes}");
+                        throw new InvalidOperationException($"Core parking write failed with code {writeRes}.");
 
                     // Query ACTUAL
                     uint actualVal = beforeVal;
@@ -240,38 +245,12 @@ namespace Veloce.Optimization.Optimizers
                     return Task.FromResult(guarded);
                 }
 
-                // Apply
-                uint writeRes = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, origVal);
+                // Apply through the elevated broker (snapshot record is
+                // already persisted; the broker re-validates it).
+                uint writeRes = _setter.SetCoreParkingMinCores(schemeGuid, origVal, currentVal, snapshot.Id);
                 if (writeRes != 0)
                 {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerWriteACValueIndex failed with code {writeRes}", Duration = sw.Elapsed });
-                }
-
-                // Refresh if active
-                uint getActiveRes = NativeMethods.PowerGetActiveScheme(IntPtr.Zero, out IntPtr activeGuidPtr);
-                if (getActiveRes != 0)
-                {
-                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerGetActiveScheme failed with code {getActiveRes}", Duration = sw.Elapsed });
-                }
-                
-                if (activeGuidPtr != IntPtr.Zero)
-                {
-                    try
-                    {
-                        Guid activeGuid = Marshal.PtrToStructure<Guid>(activeGuidPtr);
-                        if (activeGuid == schemeGuid)
-                        {
-                            uint setSchemeRes = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
-                            if (setSchemeRes != 0)
-                            {
-                                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"PowerSetActiveScheme failed with code {setSchemeRes}", Duration = sw.Elapsed });
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        NativeMethods.LocalFree(activeGuidPtr);
-                    }
+                    return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = $"Core parking write failed with code {writeRes}", Duration = sw.Elapsed });
                 }
 
                 // Query ACTUAL

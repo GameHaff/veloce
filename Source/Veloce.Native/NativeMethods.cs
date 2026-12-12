@@ -17,6 +17,29 @@ namespace Veloce.Native
         public const uint HIGH_PRIORITY_CLASS = 0x00000080;
         public const uint REALTIME_PRIORITY_CLASS = 0x00000100;
         public const uint IDLE_PRIORITY_CLASS = 0x00000040;
+        public const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+        public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+
+        public enum PROCESS_INFORMATION_CLASS
+        {
+            ProcessMemoryPriority = 0,
+            ProcessMemoryExhaustionInfo = 1,
+            ProcessAppMemoryInfo = 2,
+            ProcessInPrivateInfo = 3,
+            ProcessPowerThrottling = 4
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PROCESS_POWER_THROTTLING_STATE
+        {
+            public uint Version, ControlMask, StateMask;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetProcessInformation(IntPtr hProcess,
+            PROCESS_INFORMATION_CLASS ProcessInformationClass,
+            ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, uint ProcessInformationSize);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
         public class MEMORYSTATUSEX
@@ -177,6 +200,14 @@ namespace Veloce.Native
 
         [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        public const uint SPI_GETMOUSE = 0x0003, SPI_SETMOUSE = 0x0004;
+        public const uint SPIF_UPDATEINIFILE = 0x0001, SPIF_SENDCHANGE = 0x0002;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam,
+            [In, Out] int[] pvParam, uint fWinIni);
 
         public const int SW_RESTORE = 9;
         public const int SW_SHOW = 5;

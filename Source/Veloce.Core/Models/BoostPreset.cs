@@ -20,9 +20,9 @@ namespace Veloce.Core.Models
     /// <summary>
     /// A preset definition: which profile to run and which optimizer ids are
     /// in scope. Audit ids (HAGS/HPET/BCD) never appear here because audits
-    /// are read-only and cannot be applied. CoreParking is intentionally
-    /// excluded from every preset (see veloce-프리셋-항목-목록.md §5): it
-    /// calls PowerSetActiveScheme directly, bypassing the PowerBroker.
+    /// are read-only and cannot be applied. CoreParking stays excluded from
+    /// every preset by design (see veloce-프리셋-항목-목록.md §5); its write
+    /// now goes through the PowerBroker like the power plan change.
     /// </summary>
     public sealed class BoostPresetDefinition
     {

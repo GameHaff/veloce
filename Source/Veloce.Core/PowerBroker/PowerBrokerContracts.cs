@@ -26,6 +26,10 @@ namespace Veloce.Core.PowerBroker
         public string Operation { get; set; } = string.Empty;
         public Guid TargetSchemeGuid { get; set; }
         public Guid ExpectedActiveSchemeGuid { get; set; }
+        /// <summary>Core-parking write only: percent to write into TargetSchemeGuid.</summary>
+        public int? TargetCoreParkingPercent { get; set; }
+        /// <summary>Core-parking write only: percent the user approved replacing.</summary>
+        public int? ExpectedCoreParkingPercent { get; set; }
         public string SnapshotId { get; set; } = string.Empty;
         public string RequesterSid { get; set; } = string.Empty;
         public DateTime CreatedUtc { get; set; }
@@ -38,6 +42,7 @@ namespace Veloce.Core.PowerBroker
         public string RequestId { get; set; } = string.Empty;
         public PowerBrokerOutcome Outcome { get; set; } = PowerBrokerOutcome.Refused;
         public Guid ObservedActiveSchemeGuid { get; set; }
+        public int? ObservedCoreParkingPercent { get; set; }
         public string BrokerSid { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; }
@@ -47,6 +52,7 @@ namespace Veloce.Core.PowerBroker
     {
         public const int CurrentVersion = 1;
         public const string SetActiveSchemeOperation = "SetActivePowerScheme";
+        public const string SetCoreParkingOperation = "SetCoreParkingMinCores";
         public const string BrokerDirectoryName = "PowerBroker";
         public const int MaxRequestFileBytes = 64 * 1024;
         public const int MaxSnapshotFileBytes = 2 * 1024 * 1024;

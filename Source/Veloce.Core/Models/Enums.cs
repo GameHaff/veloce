@@ -9,6 +9,21 @@ namespace Veloce.Core.Models
         Experimental
     }
 
+    public enum OptimizationScope
+    {
+        Session,
+        Persistent
+    }
+
+    public enum OptimizerLiveStatus
+    {
+        Unknown,
+        Default,
+        Optimized,
+        Custom,
+        Unsupported
+    }
+
     public enum OptimizationState
     {
         Idle,

@@ -17,6 +17,16 @@ namespace Veloce.Optimization.Optimizers
             Task.FromResult(SetActiveScheme(schemeGuid, context));
     }
 
+    /// <summary>
+    /// Writes the processor core-parking min-cores percent of one scheme,
+    /// directly when elevated or through the elevated broker otherwise.
+    /// The snapshot record describing the change must already be persisted.
+    /// </summary>
+    public interface ICoreParkingSetter
+    {
+        uint SetCoreParkingMinCores(Guid schemeGuid, uint targetPercent, uint expectedPercent, string snapshotId);
+    }
+
     /// <summary>Applies the change in-process. Used when the process already runs elevated.</summary>
     public sealed class NativePowerSchemeSetter : IPowerSchemeSetter
     {

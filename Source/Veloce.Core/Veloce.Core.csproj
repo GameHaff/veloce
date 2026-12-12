@@ -9,6 +9,9 @@
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Catalogs\*.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Veloce.Tests" />
   </ItemGroup>
 </Project>

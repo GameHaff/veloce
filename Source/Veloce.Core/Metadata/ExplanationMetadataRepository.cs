@@ -508,6 +508,61 @@ namespace Veloce.Core.Metadata
                 "Optional (not currently in the boost list)",
                 "High (does not affect apps in use)"
             ),
+            ["GameDvr"] = (
+                "Xbox Game DVR 백그라운드 녹화를 끕니다.",
+                "녹화 부하가 사라져 프레임이 안정됩니다.",
+                "유지 권장",
+                "낮음 (원래 설정으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Turns off Xbox Game DVR background recording.",
+                "Recording overhead disappears, stabilizing frame times.",
+                "Keep recommended",
+                "Low (restores to the original setting)"
+            ),
+            ["WindowedGameFlip"] = (
+                "창 모드 게임에 플립 모델 프레젠테이션을 적용합니다.",
+                "창 모드에서도 전체 화면에 가까운 낮은 지연을 얻을 수 있습니다.",
+                "유지 권장",
+                "낮음 (원래 설정으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Applies flip-model presentation to windowed games.",
+                "Windowed mode gets near-fullscreen latency.",
+                "Keep recommended",
+                "Low (restores to the original setting)"
+            ),
+            ["MouseAcceleration"] = (
+                "마우스 가속(포인터 정확도 향상)을 끕니다.",
+                "마우스 이동량과 화면 이동이 일정하게 대응해 조준이 안정됩니다.",
+                "게임 중 유지 권장",
+                "낮음 (게임이 끝나면 원래 값으로 복원됩니다)",
+                "Keep", "Low", false,
+                "Turns off mouse acceleration (Enhance pointer precision).",
+                "Pointer movement maps consistently, stabilizing aim.",
+                "Keep recommended while gaming",
+                "Low (restores when the game ends)"
+            ),
+            ["ProcessEcoQos"] = (
+                "게임 프로세스를 EcoQoS 절전 스케줄링에서 제외합니다.",
+                "게임이 효율 코어로 밀려 느려지는 일을 막습니다.",
+                "유지 권장",
+                "낮음 (프로세스 단위 설정입니다)",
+                "Keep", "Low", false,
+                "Opts the game process out of EcoQoS efficiency scheduling.",
+                "Prevents the game from being parked on efficiency cores.",
+                "Keep recommended",
+                "Low (per-process setting)"
+            ),
+            ["VbsHvci"] = (
+                "VBS와 메모리 무결성(HVCI) 상태를 점검합니다.",
+                "켜져 있으면 보안에 유리하지만 일부 게임에서 성능 영향이 있을 수 있습니다.",
+                "점검 전용 (변경하지 않음)",
+                "없음 (읽기 전용)",
+                "Keep", "Low", false,
+                "Audits VBS and memory integrity (HVCI) status.",
+                "Good for security when on; may affect performance in some games.",
+                "Audit only (no change)",
+                "None (read-only)"
+            ),
         };
 
         private static bool IsCurrentKorean(string? culture)

@@ -18,7 +18,7 @@ namespace Veloce.Optimization.Optimizers
     /// the requester SID before it changes anything. When the process is already
     /// elevated the change is applied directly, with no helper involved.
     /// </summary>
-    public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
+    public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter, ICoreParkingSetter
     {
         internal const string BrokerFileName = "Veloce.PowerBroker.exe";
         private static readonly TimeSpan BrokerTimeout = TimeSpan.FromMinutes(5);
@@ -70,6 +70,41 @@ namespace Veloce.Optimization.Optimizers
                 RequesterSid = _requesterSid(),
                 CreatedUtc = DateTime.UtcNow
             };
+            return await ExecuteBrokerRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        public uint SetCoreParkingMinCores(Guid schemeGuid, uint targetPercent, uint expectedPercent, string snapshotId)
+        {
+            if (_isElevated())
+            {
+                Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
+                Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
+                uint write = NativeMethods.PowerWriteACValueIndex(IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, targetPercent);
+                if (write != 0) return write;
+                // Reactivate the scheme so the new value takes effect when it
+                // is the active one; harmless when it is not.
+                return NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
+            }
+            if (!File.Exists(_brokerPath))
+                throw new InvalidOperationException("The Veloce power broker is missing, so core parking was not changed.");
+
+            var request = new PowerBrokerRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Operation = PowerBrokerProtocol.SetCoreParkingOperation,
+                TargetSchemeGuid = schemeGuid,
+                ExpectedActiveSchemeGuid = schemeGuid,
+                TargetCoreParkingPercent = checked((int)targetPercent),
+                ExpectedCoreParkingPercent = checked((int)expectedPercent),
+                SnapshotId = snapshotId,
+                RequesterSid = _requesterSid(),
+                CreatedUtc = DateTime.UtcNow
+            };
+            return ExecuteBrokerRequestAsync(request, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        private async Task<uint> ExecuteBrokerRequestAsync(PowerBrokerRequest request, CancellationToken cancellationToken)
+        {
             string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);
             string resultPath = PowerBrokerProtocol.GetResultPath(_dataDirectory, request.RequestId);
             PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
@@ -79,11 +114,11 @@ namespace Veloce.Optimization.Optimizers
                     ? await Task.Run(() => _runBrokerOverride(_brokerPath, requestPath), cancellationToken).ConfigureAwait(false)
                     : await RunBrokerProcessAsync(_brokerPath, requestPath, cancellationToken).ConfigureAwait(false);
                 if (!File.Exists(resultPath) || PowerBrokerProtocol.HasReparsePointInPath(resultPath))
-                    throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result. The power plan was not changed.");
+                    throw new InvalidOperationException($"The power broker exited ({exit}) without reporting a result. No change was made.");
                 var result = PowerBrokerProtocol.Deserialize<PowerBrokerResult>(
                     await File.ReadAllTextAsync(resultPath, cancellationToken).ConfigureAwait(false));
                 if (result == null || result.RequestId != request.RequestId)
-                    throw new InvalidOperationException("The power broker reported an unreadable result. The power plan was not changed.");
+                    throw new InvalidOperationException("The power broker reported an unreadable result. No change was made.");
                 return result.Outcome switch
                 {
                     PowerBrokerOutcome.Applied => 0u,

@@ -33,11 +33,16 @@ namespace Veloce.Optimization
             _optimizers.Add(new RegistryOptimizer());
             _optimizers.Add(new CoreParkingOptimizer());
             _optimizers.Add(new TimerResolutionOptimizer());
+            _optimizers.Add(new GameDvrOptimizer());
+            _optimizers.Add(new WindowedGameFlipOptimizer());
+            _optimizers.Add(new MouseAccelerationOptimizer());
+            _optimizers.Add(new ProcessEcoQosOptimizer());
             
             // Register System Audits
             _systemAudits.Add(new HagsOptimizer());
             _systemAudits.Add(new HpetQueryOptimizer());
             _systemAudits.Add(new BcdQueryOptimizer());
+            _systemAudits.Add(new VbsHvciQueryAudit());
         }
 
         public BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)

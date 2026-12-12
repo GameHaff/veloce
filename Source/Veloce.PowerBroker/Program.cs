@@ -41,6 +41,7 @@ namespace Veloce.PowerBroker
 
             var schemes = PowerPlanOptimizer.EnumerateAllSchemes().Select(scheme => scheme.Guid).ToList();
             Guid active = PowerPlanOptimizer.GetActiveSchemeGuid();
+            int? currentCoreParking = ReadCoreParkingPercent(request.TargetSchemeGuid);
             var validation = PowerBrokerRequestValidator.Validate(
                 request,
                 requestPath!,
@@ -48,7 +49,8 @@ namespace Veloce.PowerBroker
                 snapshotId => ReadSnapshot(request, snapshotId),
                 schemes,
                 active,
-                DateTime.UtcNow);
+                DateTime.UtcNow,
+                currentCoreParking);
 
             if (validation.DataDirectory != null)
             {
@@ -70,6 +72,9 @@ namespace Veloce.PowerBroker
 
             // Consume single-use request before mutating system power state.
             TryDelete(requestPath!);
+
+            if (string.Equals(request.Operation, PowerBrokerProtocol.SetCoreParkingOperation, StringComparison.Ordinal))
+                return ExecuteCoreParkingWrite(validation.DataDirectory, request, active);
 
             var target = request.TargetSchemeGuid;
             uint setResult = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref target);
@@ -123,8 +128,43 @@ namespace Veloce.PowerBroker
             return null;
         }
 
+        private static int ExecuteCoreParkingWrite(string dataDirectory, PowerBrokerRequest request, Guid active)
+        {
+            var scheme = request.TargetSchemeGuid;
+            uint targetPercent = (uint)request.TargetCoreParkingPercent!.Value;
+            Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
+            Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
+            uint writeResult = NativeMethods.PowerWriteACValueIndex(
+                IntPtr.Zero, ref scheme, ref subGroup, ref setting, targetPercent);
+            uint reactivateResult = 0;
+            if (writeResult == 0 && active == scheme)
+                reactivateResult = NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref scheme);
+            int? observedPercent = ReadCoreParkingPercent(scheme);
+            bool applied = writeResult == 0 && reactivateResult == 0 &&
+                           observedPercent == request.TargetCoreParkingPercent;
+            if (!TryWriteResult(dataDirectory, request,
+                    applied ? PowerBrokerOutcome.Applied : PowerBrokerOutcome.Failed,
+                    PowerPlanOptimizer.GetActiveSchemeGuid(),
+                    applied ? "Applied."
+                        : $"Core parking write returned {writeResult}/{reactivateResult}; the observed value is {observedPercent}.",
+                    observedPercent))
+                return ExitRefused;
+            return applied ? ExitApplied : ExitFailed;
+        }
+
+        private static int? ReadCoreParkingPercent(Guid schemeGuid)
+        {
+            if (schemeGuid == Guid.Empty) return null;
+            Guid subGroup = NativeMethods.GUID_PROCESSOR_SETTINGS_SUBGROUP;
+            Guid setting = NativeMethods.GUID_CORE_PARKING_MIN_CORES;
+            return NativeMethods.PowerReadACValueIndex(
+                       IntPtr.Zero, ref schemeGuid, ref subGroup, ref setting, out uint value) == 0
+                ? checked((int)value)
+                : null;
+        }
+
         private static bool TryWriteResult(string dataDirectory, PowerBrokerRequest request,
-            PowerBrokerOutcome outcome, Guid observed, string message)
+            PowerBrokerOutcome outcome, Guid observed, string message, int? observedCoreParkingPercent = null)
         {
             try
             {
@@ -134,6 +174,7 @@ namespace Veloce.PowerBroker
                     RequestId = request.RequestId,
                     Outcome = outcome,
                     ObservedActiveSchemeGuid = observed,
+                    ObservedCoreParkingPercent = observedCoreParkingPercent,
                     BrokerSid = identity.User?.Value ?? string.Empty,
                     Message = message,
                     CompletedUtc = DateTime.UtcNow
