@@ -53,7 +53,10 @@ namespace Veloce.Management
             "LanmanWorkstation", "LanmanServer",
             "BrokerInfrastructure", "SystemEventsBroker", "LSM", "SamSs",
             "UserManager", "CoreMessagingRegistrar", "StateRepository",
-            "Appinfo", "Power", "Schedule", "Winmgmt", "ProfSvc"
+            "Appinfo", "Power", "Schedule", "Winmgmt", "ProfSvc",
+            // Anti-cheat services: disabling these breaks the games that
+            // require them and can trigger anti-cheat enforcement.
+            "vgk", "vgc"
         };
 
         internal static bool IsProtectedService(string serviceName) =>

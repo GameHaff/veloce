@@ -78,6 +78,8 @@ namespace Veloce.Tests
             Assert.True(ServiceManager.IsProtectedService("WinDefend"));
             Assert.True(ServiceManager.IsProtectedService("ProfSvc"));
             Assert.True(ServiceManager.IsProtectedService("Power"));
+            Assert.True(ServiceManager.IsProtectedService("vgk"));
+            Assert.True(ServiceManager.IsProtectedService("VGC"));
 
             Assert.False(ServiceManager.IsProtectedService("DWM"));
             Assert.False(ServiceManager.IsProtectedService("Spooler"));
