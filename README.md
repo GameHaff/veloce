@@ -41,3 +41,7 @@ $$\text{SAFETY} > \text{REVERSIBILITY} > \text{STABILITY} > \text{CORRECTNESS} >
 4. **사용자 데이터 보호 (User Data Protection)**: 개인 문서, 다운로드, 사진, 게임 세이브 데이터는 일절 건드리지 않으며 오직 안전한 임시 캐시만 처리합니다.
 
 ---
+
+## 라이선스
+
+MIT License. 자세한 내용은 [LICENSE](LICENSE) 파일을 참고하세요.
