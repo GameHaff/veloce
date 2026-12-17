@@ -121,7 +121,9 @@ public partial class MainViewModel
         {
             var summary = await _boostEngine!.ApplyPersistentTweaksAsync(ids);
             if (summary.Snapshot != null) TrackSave(summary.Snapshot, !summary.PersistenceFailed);
-            onCompleted(summary); ReloadSnapshots(); await RefreshOptimizerStatesAsync(); ReloadRecoveryLedgers();
+            onCompleted(summary);
+            if (summary.AppliedCount > 0 || summary.FailedCount > 0) NotifyIfEnabled(errorTitle, summary.FailedCount > 0 ? Loc["Session_ApplyFailed"] : $"{Loc["State_BoostActive"]} ({summary.AppliedCount})");
+            ReloadSnapshots(); await RefreshOptimizerStatesAsync(); ReloadRecoveryLedgers();
         }
         catch (Exception ex) { ShowError(errorTitle, Loc["Session_ApplyFailed"], ex.Message); }
     }, Loc["State_Boosting"]));

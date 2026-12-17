@@ -33,7 +33,7 @@ public partial class MainViewModel
     private volatile bool _telemetryVisible;
     private SessionPerformanceSummary? _selectedSessionPerformance;
     private IReadOnlyList<DxgiAdapterInfo> _graphicsAdapters = [];
-    private readonly FrameCaptureStore _frameCaptureStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Performance"));
+    private readonly FrameCaptureStore _frameCaptureStore = new(Veloce.Core.Storage.VeloceDataPaths.PerformanceDirectory);
 
     public sealed record CaptureTarget(string SessionId, string Label);
     public IReadOnlyList<CaptureTarget> CaptureTargets { get; private set; } = [];
@@ -151,7 +151,7 @@ public partial class MainViewModel
     }
 
     private void ShowCaptureStatus(string key, string? error = null) { (_captureMessage, _captureError) = (key, error); OnPropertyChanged(nameof(CaptureStatus)); }
-    private Task StartFrameCaptureAsync(bool benchmarkTrial = false) => !IsPresentMonArchitectureSupported ? Task.Run(() => ShowCaptureStatus("Perf_Arm64Unsupported")) : _captureTask is { IsCompleted: false } || _captureCancellation != null ? Task.CompletedTask : (_captureTask = RunFrameCaptureCoreAsync(benchmarkTrial));
+    private Task StartFrameCaptureAsync(bool benchmarkTrial = false) => _captureTask is { IsCompleted: false } || _captureCancellation != null ? Task.CompletedTask : (_captureTask = RunFrameCaptureCoreAsync(benchmarkTrial));
 
     private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial)
     {
@@ -221,6 +221,9 @@ public partial class MainViewModel
         finally { if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null; _captureTask = null; _collectCaptureHardware = false; RefreshCaptureTargets(); UpdateTelemetryDemand(); Notify(nameof(IsCapturingFrames), nameof(LiveFrameDisplay)); CommandManager.InvalidateRequerySuggested(); }
     }
 
+    internal static List<string> ReadDisplayDriverFingerprints(IEnumerable<string> subKeyNames, Func<string, (string? DeviceId, string? Version)> readSubKey) =>
+        subKeyNames.Order(StringComparer.Ordinal).Select(n => { try { var (id, v) = readSubKey(n); return string.IsNullOrWhiteSpace(v) ? null : $"{n}:{id}:{v}"; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; } }).Where(x => x != null).ToList()!;
+
     private static string? ReadCaptureEnvironment()
     {
         if (!NativeMethods.GetSystemPowerStatus(out var power) || power.AcLineStatus > 1) return null;
@@ -229,7 +232,7 @@ public partial class MainViewModel
             using var windows = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
             using var display = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
             if (windows?.GetValue("UBR") is not int revision || display == null) return null;
-            var drivers = display.GetSubKeyNames().Order(StringComparer.Ordinal).Select(n => { using var d = display.OpenSubKey(n); return d?.GetValue("DriverVersion") is string v ? $"{n}:{d.GetValue("MatchingDeviceId")}:{v}" : null; }).Where(x => x != null).ToList();
+            var drivers = ReadDisplayDriverFingerprints(display.GetSubKeyNames(), n => { using var d = display.OpenSubKey(n); return (d?.GetValue("MatchingDeviceId")?.ToString(), d?.GetValue("DriverVersion") as string); });
             return drivers.Count == 0 ? null : FormattableString.Invariant($"{Environment.OSVersion.Version}.{revision}|{power.AcLineStatus}|{SystemParameters.VirtualScreenWidth}x{SystemParameters.VirtualScreenHeight}|{string.Join(",", drivers)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }

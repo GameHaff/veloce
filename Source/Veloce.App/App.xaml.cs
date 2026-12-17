@@ -129,7 +129,7 @@ public partial class App : Application
         StartShowWindowListener(model);
         if (!IsSafeMode)
         {
-            try { _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray, () => MainWindow?.IsVisible == true); ShutdownMode = ShutdownMode.OnExplicitShutdown; }
+            try { _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray, () => MainWindow?.IsVisible == true); model.NotifyUserAction = (t, b) => _trayIcon.ShowNotification(t, b); ShutdownMode = ShutdownMode.OnExplicitShutdown; }
             catch (Exception ex) { LogBoot($"Could not initialize the tray: {ex.Message}"); startMinimized = false; }
         }
         if (!startMinimized) { if (!ShowMainWindow(model)) return; } else LogBoot("Starting minimized to tray");

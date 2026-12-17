@@ -123,7 +123,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private ServiceManager? _serviceManager;
     private SecurityScanner? _securityScanner;
     private StartupManager? _startupManager;
-    private int _shutdownStarted, _busyDepth;
+    private int _shutdownStarted, _busyDepth, _settingsNoticeVersion;
     private bool _disposed, _pageDataReady;
     protected override bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
@@ -587,7 +587,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ConfigurationManager.Save(Config);
         if (!App.IsSafeMode) ApplyMonitoringSettings();
         RefreshDashboardState(); SettingsSavedNoticeVisible = true;
-        Task.Run(async () => { await Task.Delay(3000); RunOnUI(() => SettingsSavedNoticeVisible = false); });
+        int version = Interlocked.Increment(ref _settingsNoticeVersion);
+        _ = Task.Delay(3000).ContinueWith(_ => RunOnUI(() => { if (Volatile.Read(ref _settingsNoticeVersion) == version) SettingsSavedNoticeVisible = false; }));
     }
 
     public void SwitchLanguage(string lang)
@@ -606,6 +607,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task QueryActivePowerPlanAsync() { try { if (_boostEngine?.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault() is { } opt) CurrentPowerPlan = await opt.QueryCurrentValueAsync(); } catch { } }
     private void AddLog(string msg) { Logger.Info(msg, "App"); RunOnUI(() => { lock (_logsLock) { RecentLogs.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {msg}"); if (RecentLogs.Count > 50) RecentLogs.RemoveAt(RecentLogs.Count - 1); } }); }
     private void ShowError(string title, string summary, string details) => RunOnUI(() => { ErrorTitle = title; ErrorSummary = summary; ErrorDetails = details; HasErrorMessage = true; });
+    internal Action<string, string>? NotifyUserAction { get; set; }
+    private void NotifyIfEnabled(string title, string message) { if (Config.EnableNotifications && !string.IsNullOrWhiteSpace(message)) PostToUI(() => NotifyUserAction?.Invoke(title, message)); }
 
     private void OnLanguageChanged() => PostToUI(() =>
     {

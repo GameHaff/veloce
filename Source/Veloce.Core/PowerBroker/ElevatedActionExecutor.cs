@@ -277,30 +277,29 @@ internal static class ElevatedActionExecutor
         var iface = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => Guid.TryParse(n.Id, out var p) && p == targetGuid);
         if (iface == null) return Fail(index, action, $"Network adapter '{action.AdapterName}' was not found.");
         string adapterName = iface.Name, netsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "netsh.exe");
-        if (action.UseDhcp)
-        {
-            RunNetsh(netsh, "interface", "ipv4", "set", "dnsservers", $"name={adapterName}", "source=dhcp");
-            RunNetsh(netsh, "interface", "ipv6", "set", "dnsservers", $"name={adapterName}", "source=dhcp");
-            ClearAdapterDohSettings(targetGuid);
-            return Result(index, action.ActionType, PowerBrokerOutcome.Applied, $"Restored DNS on '{adapterName}' to DHCP.", "DHCP");
-        }
-        ApplyStaticServers(netsh, "ipv4", adapterName, action.Ipv4Servers);
-        ApplyStaticServers(netsh, "ipv6", adapterName, action.Ipv6Servers);
+        bool ipv4 = iface.Supports(NetworkInterfaceComponent.IPv4), ipv6 = iface.Supports(NetworkInterfaceComponent.IPv6), ipv6Applied = ApplyAdapterDnsCore(adapterName, ipv4, ipv6, action, a => RunNetsh(netsh, a));
         ClearAdapterDohSettings(targetGuid);
-        if (!string.IsNullOrWhiteSpace(action.DohTemplate))
-        {
-            foreach (string s in action.Ipv4Servers.Concat(action.Ipv6Servers))
-                TryRunNetsh(netsh, "dns", "add", "encryption", $"server={s}", $"dohtemplate={action.DohTemplate}", "autoupgrade=yes", "udpfallback=no");
-            WriteAdapterDohSettings(targetGuid, action.Ipv4Servers, action.Ipv6Servers, action.DohTemplate);
-        }
+        if (action.UseDhcp) return Result(index, action.ActionType, PowerBrokerOutcome.Applied, $"Restored DNS on '{adapterName}' to DHCP.", "DHCP");
+        if (!string.IsNullOrWhiteSpace(action.DohTemplate)) { IReadOnlyList<string> v4 = ipv4 ? action.Ipv4Servers : [], v6 = ipv6Applied ? action.Ipv6Servers : []; foreach (string s in v4.Concat(v6)) TryRunNetsh(netsh, "dns", "add", "encryption", $"server={s}", $"dohtemplate={action.DohTemplate}", "autoupgrade=yes", "udpfallback=no"); WriteAdapterDohSettings(targetGuid, v4, v6, action.DohTemplate); }
         return Result(index, action.ActionType, PowerBrokerOutcome.Applied, $"Updated DNS configuration on '{adapterName}'.", string.IsNullOrWhiteSpace(action.DnsPresetId) ? "Custom" : action.DnsPresetId);
     }
 
-    private static void ApplyStaticServers(string netsh, string family, string adapterName, IReadOnlyList<string> servers)
+    internal static bool ApplyAdapterDnsCore(string adapterName, bool ipv4Enabled, bool ipv6Enabled, PowerBrokerActionItem action, Action<string[]> runNetsh)
     {
-        if (servers.Count == 0) { RunNetsh(netsh, "interface", family, "set", "dnsservers", $"name={adapterName}", "source=dhcp"); return; }
-        RunNetsh(netsh, "interface", family, "set", "dnsservers", $"name={adapterName}", "static", servers[0], "primary", "validate=no");
-        for (int i = 1; i < servers.Count; i++) RunNetsh(netsh, "interface", family, "add", "dnsservers", $"name={adapterName}", servers[i], $"index={i + 1}", "validate=no");
+        if (!ipv4Enabled && !ipv6Enabled) throw new InvalidOperationException($"Adapter '{adapterName}' has neither IPv4 nor IPv6 enabled.");
+        if (action.UseDhcp) { if (ipv4Enabled) runNetsh(["interface", "ipv4", "set", "dnsservers", $"name={adapterName}", "source=dhcp"]); if (ipv6Enabled) runNetsh(["interface", "ipv6", "set", "dnsservers", $"name={adapterName}", "source=dhcp"]); return false; }
+        if (ipv4Enabled) ApplyStaticServersCore(runNetsh, "ipv4", adapterName, action.Ipv4Servers);
+        else if (action.Ipv4Servers.Count > 0 && action.Ipv6Servers.Count == 0) throw new InvalidOperationException($"IPv4 is disabled on '{adapterName}'.");
+        bool ipv6Applied = false;
+        if (ipv6Enabled) try { ApplyStaticServersCore(runNetsh, "ipv6", adapterName, action.Ipv6Servers); ipv6Applied = action.Ipv6Servers.Count > 0; } catch (InvalidOperationException) when (ipv4Enabled && !action.IsRestore) { ipv6Applied = false; }
+        return ipv6Applied;
+    }
+
+    private static void ApplyStaticServersCore(Action<string[]> runNetsh, string family, string adapterName, IReadOnlyList<string> servers)
+    {
+        if (servers.Count == 0) { runNetsh(["interface", family, "set", "dnsservers", $"name={adapterName}", "source=dhcp"]); return; }
+        runNetsh(["interface", family, "set", "dnsservers", $"name={adapterName}", "static", servers[0], "primary", "validate=no"]);
+        for (int i = 1; i < servers.Count; i++) runNetsh(["interface", family, "add", "dnsservers", $"name={adapterName}", servers[i], $"index={i + 1}", "validate=no"]);
     }
 
     private static void ClearAdapterDohSettings(Guid interfaceGuid)

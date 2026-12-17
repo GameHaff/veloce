@@ -103,7 +103,7 @@ public partial class MainViewModel
                         TrackSave(item, result.Saved); _deferredRestores.Remove(item.Id); results.Add(result);
                         if (item.Id != snapshot.Id) AddLog($"[{item.Id}] {item.GameName} · {item.ResultDisplay}");
                     }
-                    UpdateRestoreState(results, _gameSessions.Count > 0 && ReadSnapshots().Any(i => i.IsActive && !i.RecoveryRequired && (_deferredRestores.Contains(i.Id) || _gameSessions.Values.Any(g => g.Snapshot?.Id == i.Id))));
+                    UpdateRestoreState(results, _gameSessions.Count > 0 && ReadSnapshots().Any(i => i.IsActive && !i.RecoveryRequired && (_deferredRestores.Contains(i.Id) || _gameSessions.Values.Any(g => g.Snapshot?.Id == i.Id)))); NotifyIfEnabled("Veloce", $"{profile.Name} · {snapshot.ResultDisplay}");
                 }
             }
             if (_gameSessions.Count == 0) _deferredRestores.Clear();
@@ -167,7 +167,7 @@ public partial class MainViewModel
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results);
             _stateMachine.TransitionTo(snapshot.RecoveryRequired ? OptimizationState.RecoveryRequired : snapshot.ApplyFailed || summary.PersistenceFailed ? OptimizationState.Error :
                 snapshot.IsActive || ReadSnapshots().Any(i => i.IsActive && !i.RecoveryRequired) ? OptimizationState.BoostActive : OptimizationState.Idle, profile.Name);
-            ReloadSnapshots(); AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}");
+            ReloadSnapshots(); AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}"); NotifyIfEnabled("Veloce", $"{profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;
         }
         finally { EndBusy(); }
@@ -193,7 +193,7 @@ public partial class MainViewModel
             }
             if (results.Count == 0 && blockedCount == 0) AddLog(Loc["Session_NoChanges"]);
             bool sharedActive = ReadSnapshots().Any(s => s.IsActive && s.Items.Any(i => i.NeedsRestore) && (_deferredRestores.Contains(s.Id) || _gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id)));
-            UpdateRestoreState(results, sharedActive);
+            UpdateRestoreState(results, sharedActive); if (results.Count > 0) NotifyIfEnabled("Veloce", Loc[results.All(r => r.SettingsRestored && r.Saved) ? "State_Restored" : "State_RecoveryRequired"]);
             HasUnfinishedSessions = ReadSnapshots().Any(s => s.RecoveryRequired || (s.IsActive && !_gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id)));
             ReloadSnapshots();
         }

@@ -135,7 +135,7 @@ public partial class MainViewModel
             if (!preview.HasChanges) { PresetStatusMessage = Loc["Settings_Preset_NoChanges"]; return; }
             if (!ConfirmPrompt(string.Format(Loc["Settings_Preset_ConfirmImport"], PresetService.FormatPreviewSummary(preview)), Loc["Settings_Preset_Title"], MessageBoxImage.Question)) return;
             var updatedGames = PresetService.ApplyImport(preview, Config, games, g => _gameRepo?.AddOrUpdateProfile(g));
-            ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme);
+            ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); UpdateTelemetryDemand();
             Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset)); _ = RefreshOptimizerStatesAsync();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");
         }

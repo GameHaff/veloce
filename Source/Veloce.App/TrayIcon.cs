@@ -8,7 +8,7 @@ namespace Veloce.App;
 internal sealed class TrayIcon : IDisposable
 {
     private const int CallbackMessage = 0x8001;
-    private const uint IconId = 1, AddIcon = 0, DeleteIcon = 2, SetVersion = 4, OpenCommand = 1, HideCommand = 2, ExitCommand = 3;
+    private const uint IconId = 1, AddIcon = 0, ModifyIcon = 1, DeleteIcon = 2, SetVersion = 4, InfoFlag = 0x10, InfoIconFlag = 1, OpenCommand = 1, HideCommand = 2, ExitCommand = 3;
     private const string TrayWindowClass = "Veloce.TrayIcon";
     private readonly IntPtr _module = GetModuleHandle(null);
     private readonly WindowProcedure _windowProcedure;
@@ -42,6 +42,9 @@ internal sealed class TrayIcon : IDisposable
     }
 
     private bool RegisterIcon() => ShellNotifyIcon(AddIcon, ref _data) && ShellNotifyIcon(SetVersion, ref _data);
+
+    public void ShowNotification(string title, string message) { if (_data.Icon != IntPtr.Zero && !string.IsNullOrWhiteSpace(message)) { var balloon = _data with { Flags = _data.Flags | InfoFlag, InfoFlags = InfoIconFlag, InfoTitle = TrimForNotify(title, 63), Info = TrimForNotify(message, 255) }; ShellNotifyIcon(ModifyIcon, ref balloon); } }
+    internal static string TrimForNotify(string? text, int maxLen) => string.IsNullOrWhiteSpace(text) || maxLen <= 0 ? string.Empty : text.Trim() is var s && s.Length <= maxLen ? s : maxLen == 1 ? s[..1] : s[..(maxLen - 1)] + "…";
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam)
     {
