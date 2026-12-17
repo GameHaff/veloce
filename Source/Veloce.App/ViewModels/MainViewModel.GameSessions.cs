@@ -139,9 +139,8 @@ public partial class MainViewModel
 
     private Task<SnapshotRecord?> RunSessionBoostInternalAsync(GameProfile profile, Process? process, GameSessionRecord? session, IReadOnlyCollection<string>? selectedOptimizerIds = null)
     {
-        var tcs = new TaskCompletionSource<SnapshotRecord?>();
-        _ = RunOptimizationAsync(async () => tcs.TrySetResult(await ApplyBoostAsync(profile, process, session, approvedPowerPlan: null, scopeFilter: OptimizationScope.Session, selectedOptimizerIds: selectedOptimizerIds)))
-            .ContinueWith(t => { if (t.IsFaulted && t.Exception != null) tcs.TrySetException(t.Exception); else if (t.IsCanceled) tcs.TrySetCanceled(); });
+        var tcs = new TaskCompletionSource<SnapshotRecord?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = RunOptimizationAsync(async () => { SnapshotRecord? snap = null; try { snap = await ApplyBoostAsync(profile, process, session, approvedPowerPlan: null, scopeFilter: OptimizationScope.Session, selectedOptimizerIds: selectedOptimizerIds); } finally { tcs.TrySetResult(snap); } }).ContinueWith(_ => tcs.TrySetResult(null));
         return tcs.Task;
     }
 

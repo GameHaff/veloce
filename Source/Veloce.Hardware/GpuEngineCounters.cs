@@ -35,7 +35,7 @@ internal sealed class GpuEngineCounters : IDisposable
             uint status = PdhGetFormattedCounterArray(_counter, FormatDouble, ref bytes, out uint count, _buffer);
             if (status == MoreData && bytes > _capacity)
             {
-                _buffer = Marshal.ReAllocHGlobal(_buffer, checked((int)bytes));
+                _buffer = _buffer == IntPtr.Zero ? Marshal.AllocHGlobal(checked((int)bytes)) : Marshal.ReAllocHGlobal(_buffer, checked((int)bytes));
                 _capacity = bytes;
                 status = PdhGetFormattedCounterArray(_counter, FormatDouble, ref bytes, out count, _buffer);
             }

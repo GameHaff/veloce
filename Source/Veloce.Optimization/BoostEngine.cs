@@ -98,7 +98,7 @@ public class BoostEngine
         var handledByBatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (scopeFilter == OptimizationScope.Persistent && !_brokerClient.IsElevatedInstance)
         {
-            var batchCandidates = candidates.Where(o => o.RequiresElevation && o is IBatchBrokerCapableOptimizer && o.IsSupported()).ToArray();
+            var batchCandidates = candidates.Where(o => o.RequiresElevation && o is IBatchBrokerCapableOptimizer && o.IsSupported() && (selectedOptimizerIds != null || BoostPolicy.IsOptimizerEnabledInConfig(o.Id, config, requestedProfile))).ToArray();
             if (batchCandidates.Length >= 2)
                 await ExecuteElevatedBatchAsync(batchCandidates, snapshot, profile, summary, handledByBatch).ConfigureAwait(false);
         }
@@ -222,7 +222,8 @@ public class BoostEngine
             RecordApplyResult(summary, snapshot, opt, capable.FinalizeBatchApply(snapshot, prepared, slice));
             offset += prepared.Count;
         }
-        if (!_snapshotEngine.SaveSnapshot(snapshot)) { summary.FailedCount++; summary.PersistenceFailed = true; }
+        if (summary.FailedCount > 0) await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+        else if (!_snapshotEngine.SaveSnapshot(snapshot)) { summary.FailedCount++; summary.PersistenceFailed = true; await RestoreWithResultAsync(snapshot).ConfigureAwait(false); }
     }
 
     public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)

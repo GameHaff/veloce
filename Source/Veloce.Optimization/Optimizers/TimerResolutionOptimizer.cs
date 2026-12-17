@@ -73,6 +73,7 @@ public class TimerResolutionOptimizer : IOptimizer
                 return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active timer resolution request is held by this process.", alreadySatisfied: true, duration: sw.Elapsed));
             uint req = uint.TryParse(item.TargetValue, out uint parsed) ? parsed : 5000;
             int status = NativeMethods.NtSetTimerResolution(req, false, out uint cur);
+            if (status != 0) Interlocked.Increment(ref _activeRequestCount);
             return Task.FromResult(status != 0
                 ? RegistryDwordChange.Result(this, OptimizerStatus.Failed, $"NtSetTimerResolution failed with NTSTATUS 0x{status:X8}", duration: sw.Elapsed)
                 : RegistryDwordChange.Result(this, OptimizerStatus.Success, $"Revoked timer resolution request. Current active resolution: {cur / 10000.0:0.00}ms", duration: sw.Elapsed));

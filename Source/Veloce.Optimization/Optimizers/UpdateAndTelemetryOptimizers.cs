@@ -261,25 +261,31 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
             if (!IsServiceDisabledTarget(targets))
             {
                 string beforeSvc = $"{targets.ServiceStartType}/{targets.ServiceStatus}";
+                bool hadSvcBackup = false;
                 UpdateServiceBackups(list =>
                 {
-                    if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } ex) { ex.TargetStartType = "Manual"; ex.TargetStatus = "Stopped"; ex.IsPendingOrApplied = true; ex.ChangedAtUtc = DateTime.UtcNow; }
+                    if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } ex) { hadSvcBackup = true; ex.TargetStartType = "Manual"; ex.TargetStatus = "Stopped"; ex.IsPendingOrApplied = true; ex.ChangedAtUtc = DateTime.UtcNow; }
                     else list.Add(new ServiceBackupRecord { ServiceName = "NvTelemetryContainer", DisplayName = "NVIDIA Telemetry Container", OriginalStartType = targets.ServiceStartType, OriginalStatus = targets.ServiceStatus, TargetStartType = "Manual", TargetStatus = "Stopped", IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow });
                 });
                 var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = "Service:NvTelemetryContainer", BeforeValue = beforeSvc, TargetValue = "Manual/Stopped" });
-                var res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetServiceStateAndStartType, ServiceName = "NvTelemetryContainer", TargetStartType = "Manual", TargetStatus = "Stopped", ExpectedCurrentStartType = targets.ServiceStartType, ExpectedCurrentStatus = targets.ServiceStatus });
-                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue(beforeSvc, false); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
+                PowerBrokerActionResult res;
+                try { res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetServiceStateAndStartType, ServiceName = "NvTelemetryContainer", TargetStartType = "Manual", TargetStatus = "Stopped", ExpectedCurrentStartType = targets.ServiceStartType, ExpectedCurrentStatus = targets.ServiceStatus }); }
+                catch { item.RecordObservedValue(beforeSvc, false); if (!hadSvcBackup) UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase))); throw; }
+                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue(beforeSvc, false); if (!hadSvcBackup) UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase))); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
                 UpdateServiceBackups(list => { if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } m) { m.ObservedStartType = "Manual"; m.ObservedStatus = "Stopped"; } });
                 item.RecordObservedValue("Manual/Stopped", true);
                 changed++;
             }
             foreach (var (taskPath, enabled, xml) in targets.Tasks.Where(t => t.Enabled))
             {
+                bool hadTaskBackup = File.Exists(TaskBackupPath(taskPath));
                 UpsertTaskBackupAndIntent(taskPath, enabled, xml, targetEnabled: false);
                 var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = $"Task:{taskPath}", BeforeValue = "Enabled", TargetValue = "Disabled" });
-                var res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = taskPath, TargetEnabled = false });
-                ClearTaskIntent(taskPath);
-                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue("Enabled", false); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
+                PowerBrokerActionResult res;
+                try { res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = taskPath, TargetEnabled = false }); }
+                catch { item.RecordObservedValue("Enabled", false); if (!hadTaskBackup) DeleteTaskBackup(taskPath); throw; }
+                finally { ClearTaskIntent(taskPath); }
+                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue("Enabled", false); if (!hadTaskBackup) DeleteTaskBackup(taskPath); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
                 item.RecordObservedValue("Disabled", true);
                 changed++;
             }
@@ -327,10 +333,12 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
         RegistryDwordChange.RestoreMatchingItemsAsync(this, snapshot, i => RestoreItemAsync(snapshot, i),
             "No NVIDIA telemetry changes require restoration.", "Restored NVIDIA telemetry targets.", "Original NVIDIA telemetry states already active.");
 
+    private static List<T> SafeReadJsonList<T>(string path) { try { return AtomicFileStore.ReadJsonOrDefault<List<T>>(path) ?? []; } catch { return []; } }
+
     private static void UpdateServiceBackups(Action<List<ServiceBackupRecord>> mutate)
     {
         string path = VeloceDataPaths.GetManagementBackupPath("services.json");
-        var records = AtomicFileStore.ReadJsonOrDefault<List<ServiceBackupRecord>>(path) ?? [];
+        var records = SafeReadJsonList<ServiceBackupRecord>(path);
         mutate(records);
         AtomicFileStore.WriteJsonAtomic(path, records);
     }
@@ -349,7 +357,7 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
     private static void UpdateIntents(string taskPath, Action<List<TaskIntentRecord>> append)
     {
         string intentPath = VeloceDataPaths.GetManagementBackupPath("task-intents.json");
-        var intents = AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(intentPath) ?? [];
+        var intents = SafeReadJsonList<TaskIntentRecord>(intentPath);
         intents.RemoveAll(i => string.Equals(i.Path, taskPath, StringComparison.OrdinalIgnoreCase));
         append(intents);
         AtomicFileStore.WriteJsonAtomic(intentPath, intents);

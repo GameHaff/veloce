@@ -56,7 +56,7 @@ public sealed class SystemRestorePointService
         try
         {
             string path = VeloceDataPaths.GetManagementBackupPath("restore-points.json");
-            var existing = AtomicFileStore.ReadJsonOrDefault<List<RestorePointRecord>>(path) ?? [];
+            var existing = ReadHistory().ToList();
             existing.Insert(0, new RestorePointRecord { Description = sanitized, Outcome = built.Outcome, Message = built.Message, CreatedAtUtc = DateTime.UtcNow });
             if (existing.Count > 100) existing.RemoveRange(100, existing.Count - 100);
             AtomicFileStore.WriteJsonAtomic(path, existing);

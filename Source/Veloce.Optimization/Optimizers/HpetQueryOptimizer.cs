@@ -21,7 +21,8 @@ public class HpetQueryOptimizer : ISystemAudit
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT Name, DeviceID, Status FROM Win32_PnPEntity WHERE Name LIKE '%High precision event timer%' OR DeviceID LIKE '%PNP0103%'");
-            foreach (var obj in searcher.Get()) return $"HPET Device Detected ({obj["Status"]?.ToString() ?? "OK"})";
+            using var col = searcher.Get();
+            foreach (var obj in col) using (obj) return $"HPET Device Detected ({obj["Status"]?.ToString() ?? "OK"})";
         }
         catch { }
         return "HPET: Standard ACPI Timer active";

@@ -52,7 +52,7 @@ public partial class MainViewModel
     {
         NotifySnapshotSubTabsChanged();
         Notify(nameof(SessionHistoryHeader), nameof(SessionDetailsBackLabel), nameof(HistoryLabels), nameof(SessionHistoryEmptyMessage), nameof(SessionHistoryFilterOptions));
-        _historyLoad?.Cancel();
+        TryIgnore(() => _historyLoad?.Cancel());
         if (!_sessionHistorySelected || CurrentView != "Snapshots") { _historyPerformance.Clear(); UpdateSessionHistoryRows([]); return; }
         if (!IsShowingSessionHistory) return;
         NotifySessionHistoryRows();

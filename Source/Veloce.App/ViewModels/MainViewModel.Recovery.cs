@@ -98,7 +98,7 @@ public partial class MainViewModel
         }
         AddLog($"[Service Restore] {service.ServiceName}: {result.Message}");
         await RefreshServicesAsync(); ReloadRecoveryLedgers();
-        if (!result.Success && !result.ConflictDetected) ShowError(Loc["Service_ControlTitle"], Loc["Service_StopFailedSummary"], result.Message);
+        if (!result.Success && !result.ConflictDetected) ShowError(Loc["Service_ControlTitle"], Loc["Services_Btn_RestoreBackup"], result.Message);
     }, Loc["Services_Title"]);
 
     private async Task ReRegisterDebloatHistoryAsync(DebloatHistoryRecord? record)

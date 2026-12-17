@@ -217,8 +217,8 @@ public sealed class NetworkDnsOptimizer : IOptimizer, IBatchBrokerCapableOptimiz
         if (_provider.GetActivePhysicalAdapters().Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Unsupported, "No active physical Ethernet or Wi-Fi adapters were detected.");
         var prepared = PrepareApplyBatch(snapshot, profile);
         if (prepared.Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Active physical adapters already use the selected DNS preset.");
-        var actionResults = await _provider.ExecuteDnsBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false);
-        return FinalizeBatchApply(snapshot, prepared, actionResults);
+        try { return FinalizeBatchApply(snapshot, prepared, await _provider.ExecuteDnsBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false)); }
+        catch { foreach (var p in prepared) p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false); throw; }
     }
 
     public Task<OptimizationResult> RestoreItemAsync(SnapshotRecord snapshot, SnapshotItem item)

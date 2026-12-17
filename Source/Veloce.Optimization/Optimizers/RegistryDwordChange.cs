@@ -118,7 +118,7 @@ internal static class RegistryDwordChange
         }
         else
         {
-            using var key = root.OpenSubKey(path, writable: true) ?? throw new InvalidOperationException("Registry key is unavailable.");
+            using var key = (item.BeforeValue.Length == 0 ? root.OpenSubKey(path, writable: true) : root.CreateSubKey(path, writable: true)) ?? throw new InvalidOperationException("Registry key is unavailable.");
             if (item.BeforeValue.Length == 0) key.DeleteValue(name, throwOnMissingValue: false);
             else key.SetValue(name, int.Parse(item.BeforeValue), RegistryValueKind.DWord);
         }

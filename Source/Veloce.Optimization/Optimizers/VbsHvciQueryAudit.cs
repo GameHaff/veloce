@@ -69,7 +69,8 @@ public sealed class VbsHvciQueryAudit : ISystemAudit
         try
         {
             using var searcher = new ManagementObjectSearcher(@"\\.\root\Microsoft\Windows\DeviceGuard", "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
-            foreach (var obj in searcher.Get().OfType<ManagementObject>())
+            using var col = searcher.Get();
+            foreach (var obj in col.OfType<ManagementObject>()) using (obj)
             {
                 if (obj["VirtualizationBasedSecurityStatus"] != null) wmiStatus = Convert.ToInt32(obj["VirtualizationBasedSecurityStatus"]);
                 if (obj["SecurityServicesRunning"] is uint[] svcs && svcs.Contains(2u)) hvciRunning = true;

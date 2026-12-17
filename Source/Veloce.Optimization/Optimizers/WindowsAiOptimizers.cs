@@ -139,8 +139,13 @@ public sealed class BuiltInAppAiOptimizer : IOptimizer, IBatchBrokerCapableOptim
             }
             return FinalizeBatchApply(snapshot, prepared, Array.Empty<PowerBrokerActionResult>());
         }
-        var br = await new PowerBrokerClient().ExecuteBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false);
-        return FinalizeBatchApply(snapshot, prepared, br.ActionResults);
+        PowerBrokerResult br;
+        try { br = await new PowerBrokerClient().ExecuteBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false); }
+        catch { foreach (var p in prepared) p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false); throw; }
+        var results = br.ActionResults.Count == 0 && br.Outcome != PowerBrokerOutcome.Applied
+            ? prepared.Select((p, i) => new PowerBrokerActionResult { Index = i, ActionType = p.Action.ActionType, Outcome = br.Outcome, Message = br.Message }).ToArray()
+            : (IReadOnlyList<PowerBrokerActionResult>)br.ActionResults;
+        return FinalizeBatchApply(snapshot, prepared, results);
     }
 
     public IReadOnlyList<PreparedBrokerChange> PrepareApplyBatch(SnapshotRecord snapshot, PerformanceProfileType profile) => !IsSupported()

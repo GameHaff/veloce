@@ -98,6 +98,7 @@ public partial class MainViewModel
         return selectedIds.Length == 0 ? Task.CompletedTask : RunPersistentApplyAsync(selectedIds, Loc["Opt_Title"], summary =>
         {
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results, () => { lock (_optimizerCardsLock) foreach (var c in OptimizerCards) c.IsSelectedForBatch = false; });
+            if (summary.FailedCount > 0) ShowError(Loc["Opt_Title"], Loc["Session_ApplyFailed"], summary.Results.FirstOrDefault(r => r.Status == OptimizerStatus.Failed)?.Message ?? string.Empty);
             AddLog($"[Optimizer Batch] Applied {summary.AppliedCount}, Skipped {summary.SkippedCount}, Failed {summary.FailedCount}");
         });
     }
@@ -114,16 +115,16 @@ public partial class MainViewModel
         }).ConfigureAwait(false);
     }
 
-    private Task RunPersistentApplyAsync(string[] ids, string errorTitle, Action<BoostSummary> onCompleted) => RunBusyAsync(async () =>
+    private Task RunPersistentApplyAsync(string[] ids, string errorTitle, Action<BoostSummary> onCompleted) => RunOptimizationAsync(() => RunBusyAsync(async () =>
     {
         try
         {
-            var summary = await _boostEngine!.ApplyPersistentTweaksAsync(ids).ConfigureAwait(false);
+            var summary = await _boostEngine!.ApplyPersistentTweaksAsync(ids);
             if (summary.Snapshot != null) TrackSave(summary.Snapshot, !summary.PersistenceFailed);
-            onCompleted(summary); ReloadSnapshots(); await RefreshOptimizerStatesAsync().ConfigureAwait(false); ReloadRecoveryLedgers();
+            onCompleted(summary); ReloadSnapshots(); await RefreshOptimizerStatesAsync(); ReloadRecoveryLedgers();
         }
         catch (Exception ex) { ShowError(errorTitle, Loc["Session_ApplyFailed"], ex.Message); }
-    }, Loc["State_Boosting"]);
+    }, Loc["State_Boosting"]));
 
     public async Task RestoreOptimizerCardAsync(OptimizerCardViewModel? card) { if (card?.Optimizer != null) { await RestoreSingleOptimizerAsync(card.Optimizer).ConfigureAwait(false); await RefreshOptimizerStatesAsync().ConfigureAwait(false); ReloadRecoveryLedgers(); } }
 

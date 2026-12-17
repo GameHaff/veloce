@@ -157,7 +157,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<OptimizationResult> LastBoostResults { get; } = [];
     public ObservableCollection<WindowsServiceItem> FilteredServices { get; } = [];
     public ObservableCollection<StartupItem> FilteredStartupItems { get; } = [];
-    public ObservableCollection<DetectedSecurityModule> FilteredSecurityModules { get; } = [];
     public ObservableCollection<string> AvailableThemes { get; } = ["Dark", "Light", "System"];
 
     public ItemExplanation? SelectedDrawerItem { get; set => SetProperty(ref field, value); }
@@ -209,7 +208,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public OptimizationState CurrentState { get; set => SetProperty(ref field, value); } = OptimizationState.Idle;
     public string StatusDisplay { get; set => SetProperty(ref field, value); } = "SYSTEM READY";
     public string ActiveGameName { get; set => SetProperty(ref field, value); } = "";
-    public string CurrentPowerPlan { get; set => SetProperty(ref field, value); } = "Balanced";
+    public string CurrentPowerPlan { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CurrentPowerPlanDisplay)); } } = "Balanced";
     public bool IsFirstRun { get; set => SetProperty(ref field, value); }
     public string HardwareSummary { get; set => SetProperty(ref field, value); } = "Scanning hardware...";
     public double CpuUsage { get; set => SetProperty(ref field, value); }
@@ -294,7 +293,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ICommand StopServiceCommand => field ??= new RelayCommand<WindowsServiceItem>(async s => await StopServiceAsync(s));
     public ICommand StartServiceCommand => field ??= new RelayCommand<WindowsServiceItem>(async s => await StartServiceAsync(s));
     public ICommand RefreshSecurityCommand => field ??= new RelayCommand(async _ => await RefreshSecurityAsync());
-    public ICommand LaunchUninstallerCommand => field ??= new RelayCommand<DetectedSecurityModule>(LaunchUninstaller);
+    public ICommand LaunchUninstallerCommand => field ??= new RelayCommand<DetectedSecurityModule>(LaunchUninstaller, m => m?.HasOfficialUninstaller == true);
     public ICommand VerifySecurityModuleCommand => field ??= new RelayCommand<DetectedSecurityModule>(async m => await VerifySecurityModuleAsync(m));
     public ICommand RefreshStartupCommand => field ??= new RelayCommand(async _ => await RefreshStartupAsync());
     public ICommand ToggleStartupItemCommand => field ??= new RelayCommand<StartupItem>(async i => await ToggleStartupItemAsync(i));
@@ -319,7 +318,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             (Games, _gamesLock), (FilteredGames, _filteredGamesLock), (Snapshots, _snapshotsLock), (RecentLogs, _logsLock),
             (Optimizers, _optimizersLock), (Services, _servicesLock), (SecurityModules, _securityLock), (StartupItems, _startupLock),
             (LastBoostResults, _boostResultsLock), (FilteredServices, _servicesLock), (FilteredStartupItems, _startupLock),
-            (FilteredSecurityModules, _securityLock), (OptimizerCards, _optimizerCardsLock), (FilteredOptimizerCards, _optimizerCardsLock),
+            (OptimizerCards, _optimizerCardsLock), (FilteredOptimizerCards, _optimizerCardsLock),
             (SessionOptimizerCards, _optimizerCardsLock), (ChangeHistoryEntries, _recoveryLock), (LegacyBackupEntries, _recoveryLock)
         }) BindingOperations.EnableCollectionSynchronization(col, gate);
 
@@ -420,20 +419,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public async Task ScanGamesAsync()
     {
         if (IsGameScanning || _discoveryEngine == null || _gameRepo == null) return;
-        IsGameScanning = true; _discoveryCts = new CancellationTokenSource(); DiscoveryStatusText = Loc["Games_ScanBtn"];
+        IsGameScanning = true; using var cts = new CancellationTokenSource(); _discoveryCts = cts; DiscoveryStatusText = Loc["Games_ScanBtn"];
         try
         {
-            var results = await _discoveryEngine.DiscoverAllGamesAsync(new Progress<DiscoveryProgress>(r => RunOnUI(() => DiscoveryStatusText = $"{r.CurrentLauncher}: {r.TotalDiscoveredSoFar} found")), _discoveryCts.Token);
+            var results = await _discoveryEngine.DiscoverAllGamesAsync(new Progress<DiscoveryProgress>(r => RunOnUI(() => DiscoveryStatusText = $"{r.CurrentLauncher}: {r.TotalDiscoveredSoFar} found")), cts.Token);
             _discoveryEngine.MergeDiscoveredIntoRepository(results, _gameRepo);
             ReloadGameProfiles();
             DiscoveryStatusText = $"Scan complete. {results.Count} games verified.";
         }
         catch (OperationCanceledException) { DiscoveryStatusText = Loc["Games_CancelScanBtn"]; }
         catch (Exception ex) { DiscoveryStatusText = $"Scan error: {ex.Message}"; }
-        finally { IsGameScanning = false; _discoveryCts = null; }
+        finally { if (ReferenceEquals(_discoveryCts, cts)) _discoveryCts = null; IsGameScanning = false; }
     }
 
-    public void CancelGameScan() => _discoveryCts?.Cancel();
+    public void CancelGameScan() => TryIgnore(() => _discoveryCts?.Cancel());
     public void SetGameFilter(string filter) { CurrentGameFilter = filter; ApplyGameFilters(); }
 
     private void ApplyGameFilters() => ApplyFilters(_filteredGamesLock, Games, FilteredGames, GameSearchQuery,
@@ -550,7 +549,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public Task RefreshSecurityAsync() => _securityScanner == null ? Task.CompletedTask : RunBusyAsync(async () =>
     { var mods = await _securityScanner.ScanModulesAsync(); ReplaceCollection(_securityLock, SecurityModules, mods, () => { SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(SecurityLastUpdated)); }); });
 
-    public void LaunchUninstaller(DetectedSecurityModule? mod) { if (mod != null) _securityScanner?.LaunchOfficialUninstaller(mod); }
+    public void LaunchUninstaller(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null && !_securityScanner.LaunchOfficialUninstaller(mod)) ShowError(mod.Name, Loc["Common_Error"], Loc["Security_UninstallBtn"]); }
     public async Task VerifySecurityModuleAsync(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null) { await _securityScanner.VerifyUninstallationAsync(mod); await RefreshSecurityAsync(); } }
 
     public Task RefreshStartupAsync() => _startupManager == null ? Task.CompletedTask : RunBusyAsync(async () =>

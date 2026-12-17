@@ -84,13 +84,13 @@ public static class ScheduledTasks
         if (createdBackup == null) return;
 
         string intentPath = VeloceDataPaths.GetManagementBackupPath("task-intents.json");
-        var intents = AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(intentPath) ?? [];
-        intents.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-        intents.Add(new TaskIntentRecord { Path = path, TargetEnabled = enabled, IsRestore = false, RequestedAtUtc = DateTime.UtcNow });
-        AtomicFileStore.WriteJsonAtomic(intentPath, intents);
-
+        static List<TaskIntentRecord> ReadIntents(string p) { try { return AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(p) ?? []; } catch { return []; } }
         try
         {
+            var intents = ReadIntents(intentPath);
+            intents.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            intents.Add(new TaskIntentRecord { Path = path, TargetEnabled = enabled, IsRestore = false, RequestedAtUtc = DateTime.UtcNow });
+            AtomicFileStore.WriteJsonAtomic(intentPath, intents);
             await ManagementSupport.ExecuteSingleBrokerAsync(new PowerBrokerActionItem
             {
                 ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = path, TargetEnabled = enabled, IsRestore = false
@@ -101,7 +101,7 @@ public static class ScheduledTasks
         {
             try
             {
-                var remaining = AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(intentPath) ?? [];
+                var remaining = ReadIntents(intentPath);
                 remaining.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
                 AtomicFileStore.WriteJsonAtomic(intentPath, remaining);
             }

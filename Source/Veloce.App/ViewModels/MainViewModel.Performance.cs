@@ -110,7 +110,7 @@ public partial class MainViewModel
           string.Format(Loc["Perf_CompareMetrics"], FormatDelta(r.AverageFpsDelta), FormatDelta(r.OnePercentLowDelta), FormatDelta(r.PointOnePercentLowDelta), FormatDelta(r.P95DeltaMs), FormatDelta(r.P99DeltaMs), FormatDelta(r.CpuDelta), FormatDelta(r.GpuDelta), FormatDelta(r.RamDeltaGb));
 
     public RelayCommand StartFrameCaptureCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(), _ => IsPresentMonArchitectureSupported);
-    public RelayCommand StopFrameCaptureCommand => field ??= new RelayCommand(async _ => { if (_captureCancellation != null) { _captureCancellation.Cancel(); return; } await RestoreExperimentPowerPlansAsync(); });
+    public RelayCommand StopFrameCaptureCommand => field ??= new RelayCommand(async _ => { if (_captureCancellation is { } cts) { TryIgnore(cts.Cancel); return; } await RestoreExperimentPowerPlansAsync(); });
     public RelayCommand ExportFrameCaptureCommand => field ??= new RelayCommand(async _ => await ExportFrameCaptureAsync());
     public RelayCommand SaveCaptureBaselineCommand => field ??= new RelayCommand(async _ => await SaveCaptureBaselineAsync());
     public RelayCommand CaptureBenchmarkTrialCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true), _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete && IsPresentMonArchitectureSupported);

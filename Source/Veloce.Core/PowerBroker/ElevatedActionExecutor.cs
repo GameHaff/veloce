@@ -107,20 +107,25 @@ internal static class ElevatedActionExecutor
     {
         if (ProtectedServicesCatalog.IsProtected(action.ServiceName)) return Fail(index, action, "Protected service cannot be modified.");
         using var controller = new ServiceController(action.ServiceName);
-        if (string.Equals(action.TargetStatus, "Stopped", StringComparison.OrdinalIgnoreCase) && controller.Status is not ServiceControllerStatus.Stopped and not ServiceControllerStatus.StopPending)
+        if (string.Equals(action.TargetStatus, "Stopped", StringComparison.OrdinalIgnoreCase))
         {
-            if (!controller.CanStop) return Fail(index, action, $"Service '{action.ServiceName}' cannot be stopped by policy.");
-            var deps = new List<string>();
-            foreach (var d in controller.DependentServices) using (d) if (d.Status != ServiceControllerStatus.Stopped) deps.Add(d.DisplayName);
-            if (deps.Count > 0) return Fail(index, action, $"Active dependent services running: {string.Join(", ", deps)}");
-            controller.Stop(stopDependentServices: false);
-            controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+            if (controller.Status == ServiceControllerStatus.StopPending) controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+            else if (controller.Status != ServiceControllerStatus.Stopped)
+            {
+                if (!controller.CanStop) return Fail(index, action, $"Service '{action.ServiceName}' cannot be stopped by policy.");
+                var deps = new List<string>();
+                foreach (var d in controller.DependentServices) using (d) if (d.Status != ServiceControllerStatus.Stopped) deps.Add(d.DisplayName);
+                if (deps.Count > 0) return Fail(index, action, $"Active dependent services running: {string.Join(", ", deps)}");
+                controller.Stop(stopDependentServices: false);
+                controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+            }
         }
         ApplyServiceStartType(action.ServiceName, action.TargetStartType);
         if (string.Equals(action.TargetStatus, "Running", StringComparison.OrdinalIgnoreCase))
         {
             controller.Refresh();
-            if (controller.Status is not ServiceControllerStatus.Running and not ServiceControllerStatus.StartPending)
+            if (controller.Status == ServiceControllerStatus.StartPending) controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            else if (controller.Status != ServiceControllerStatus.Running)
             { controller.Start(); controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10)); }
         }
         controller.Refresh();
@@ -321,14 +326,14 @@ internal static class ElevatedActionExecutor
         var psi = new ProcessStartInfo { FileName = netshPath, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (string a in args) psi.ArgumentList.Add(a);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start netsh.exe.");
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
         var stderrTask = proc.StandardError.ReadToEndAsync();
-        string stdout = proc.StandardOutput.ReadToEnd();
         if (!proc.WaitForExit(15000))
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
             throw new System.TimeoutException("netsh.exe timed out after 15 seconds.");
         }
-        string stderr = stderrTask.GetAwaiter().GetResult();
+        string stdout = stdoutTask.GetAwaiter().GetResult(), stderr = stderrTask.GetAwaiter().GetResult();
         if (proc.ExitCode != 0) throw new InvalidOperationException($"netsh exited with {proc.ExitCode}: {(string.IsNullOrWhiteSpace(stderr) ? stdout : stderr).Trim()}");
     }
 

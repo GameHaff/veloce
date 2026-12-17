@@ -73,8 +73,7 @@ public class HardwareMonitorEngine : IDisposable
         { _cpuPerformanceCounter?.Dispose(); _cpuPerformanceCounter = null; }
 
         _useNativeCpu = NativeMethods.GetActiveProcessorGroupCount() == 1;
-        if (_useNativeCpu) _hasCpuBaseline = NativeMethods.GetSystemTimes(out _prevIdleTime, out _prevKernelTime, out _prevUserTime);
-        else
+        if (!_useNativeCpu)
         {
             try { _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total"); _cpuCounter.NextValue(); }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)

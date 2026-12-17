@@ -198,9 +198,13 @@ public class ServiceManager
 
         return await Task.Run(() =>
         {
+            bool createdNewBackup = false;
+            string curStatus = string.Empty, curStart = string.Empty;
+            void RollbackNewBackup(bool verifyUnchanged) { if (!createdNewBackup) return; if (verifyUnchanged) try { var now = _backend.InspectService(item.ServiceName); if (!now.Status.Equals(curStatus, StringComparison.OrdinalIgnoreCase) || !now.StartType.Equals(curStart, StringComparison.OrdinalIgnoreCase)) return; } catch { return; } RemoveBackup(item.ServiceName); item.HasBackup = false; }
             try
             {
-                var (curStatus, curStart, canStop, dependents) = _backend.InspectService(item.ServiceName);
+                bool canStop; IReadOnlyList<string> dependents;
+                (curStatus, curStart, canStop, dependents) = _backend.InspectService(item.ServiceName);
                 bool stopped = curStatus.Equals("Stopped", StringComparison.OrdinalIgnoreCase) || curStatus.Equals("StopPending", StringComparison.OrdinalIgnoreCase);
                 if (stopped && curStart.Equals("Manual", StringComparison.OrdinalIgnoreCase))
                 {
@@ -214,6 +218,7 @@ public class ServiceManager
                     return (false, ManagementSupport.L($"이 서비스에 의존하는 실행 중인 서비스가 있습니다. {string.Join(", ", dependents)}", $"These running services depend on the selected service. {string.Join(", ", dependents)}"));
 
                 // Persist backup atomically BEFORE changing service start type or stopping it.
+                bool hadBackup = ReadBackups().Any(b => b.ServiceName.Equals(item.ServiceName, StringComparison.OrdinalIgnoreCase));
                 var backupRecord = UpsertBackupBeforeChange(new ServiceBackupRecord
                 {
                     ServiceName = item.ServiceName,
@@ -222,6 +227,7 @@ public class ServiceManager
                     TargetStartType = "Manual", TargetStatus = "Stopped",
                     IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow
                 });
+                createdNewBackup = !hadBackup;
 
                 var action = new PowerBrokerActionItem
                 {
@@ -236,7 +242,7 @@ public class ServiceManager
 
                 if (execResult.Outcome != PowerBrokerOutcome.Applied)
                 {
-                    if (after.Status.Equals(curStatus, StringComparison.OrdinalIgnoreCase) && after.StartType.Equals(curStart, StringComparison.OrdinalIgnoreCase))
+                    if (createdNewBackup && after.Status.Equals(curStatus, StringComparison.OrdinalIgnoreCase) && after.StartType.Equals(curStart, StringComparison.OrdinalIgnoreCase))
                     { RemoveBackup(item.ServiceName); item.HasBackup = false; }
                     else { UpdateBackup(item.ServiceName, m => { m.ObservedStartType = after.StartType; m.ObservedStatus = after.Status; }); item.HasBackup = true; }
                     return (false, execResult.Message);
@@ -252,13 +258,14 @@ public class ServiceManager
                     ? ManagementSupport.L($"서비스 {item.ServiceName}을(를) 중지하고 시작 유형을 '수동'으로 백업 전환했습니다.", $"Stopped service {item.ServiceName} and switched start type to Manual (backup saved).")
                     : ManagementSupport.L($"서비스 상태: {after.Status}", $"Service {item.ServiceName} status is {after.Status}"));
             }
-            catch (OperationCanceledException) { return (false, ManagementSupport.L("관리자 권한 승인이 취소되었습니다.", "Administrator approval was cancelled.")); }
+            catch (OperationCanceledException) { RollbackNewBackup(verifyUnchanged: false); return (false, ManagementSupport.L("관리자 권한 승인이 취소되었습니다.", "Administrator approval was cancelled.")); }
             catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
             {
+                RollbackNewBackup(verifyUnchanged: false);
                 Logger.Error($"Access denied stopping {item.ServiceName}: Administrator elevation required.", "ServiceManager");
                 return (false, ManagementSupport.L("서비스를 변경하려면 관리자 권한이 필요합니다.", "Administrator permissions required to modify services"));
             }
-            catch (Exception ex) { Logger.Error($"Failed to stop service {item.ServiceName}: {ex.Message}", "ServiceManager"); return (false, ex.Message); }
+            catch (Exception ex) { RollbackNewBackup(verifyUnchanged: true); Logger.Error($"Failed to stop service {item.ServiceName}: {ex.Message}", "ServiceManager"); return (false, ex.Message); }
         });
     }
 

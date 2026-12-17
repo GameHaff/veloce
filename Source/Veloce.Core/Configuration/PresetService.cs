@@ -175,6 +175,7 @@ public static class PresetService
         package.PreferredDnsPreset = package.Config.PreferredDnsPreset = preset.Id;
         package.Config.HardwareMonitoringIntervalMs = Math.Clamp(package.Config.HardwareMonitoringIntervalMs, 500, 60000);
         package.Config.EnableWorkingSetOptimization = false;
+        package.GameTemplates = (package.GameTemplates ?? []).Where(t => t != null).ToList();
         foreach (var t in package.GameTemplates)
         {
             t.ExecutableFileName = string.IsNullOrWhiteSpace(t.ExecutableFileName) ? string.Empty : Path.GetFileName(t.ExecutableFileName.Trim());

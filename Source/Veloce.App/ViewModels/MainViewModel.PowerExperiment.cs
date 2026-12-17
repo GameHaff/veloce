@@ -45,7 +45,7 @@ public partial class MainViewModel
     public ICommand RestoreExperimentPowerPlanCommand => field ??= new RelayCommand(async _ =>
     {
         SetExperimentPreview(null);
-        _captureCancellation?.Cancel();
+        TryIgnore(() => _captureCancellation?.Cancel());
         await RestoreExperimentPowerPlansAsync();
         UpdateExperimentStatus(Loc[_deferredRestores.Count > 0 ? "Conflict_Blocked" : HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
     });

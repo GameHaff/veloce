@@ -181,12 +181,10 @@ public class StartupManager
     {
         bool targetEnabled = !item.IsEnabled;
         RecordHklmStartupBackup(item, targetEnabled);
-        var execResult = ManagementSupport.ExecuteSingleBroker(_brokerClient, new PowerBrokerActionItem
-        {
-            ActionType = PowerBrokerActionType.ToggleHklmStartup,
-            EntryName = item.Name, Use32BitView = item.Use32BitView, TargetEnabled = targetEnabled
-        });
-        if (execResult.Outcome != PowerBrokerOutcome.Applied) return (false, execResult.Message);
+        PowerBrokerActionResult execResult;
+        try { execResult = ManagementSupport.ExecuteSingleBroker(_brokerClient, new PowerBrokerActionItem { ActionType = PowerBrokerActionType.ToggleHklmStartup, EntryName = item.Name, Use32BitView = item.Use32BitView, TargetEnabled = targetEnabled }); }
+        catch { RemoveHklmStartupBackup(item); throw; }
+        if (execResult.Outcome != PowerBrokerOutcome.Applied) { RemoveHklmStartupBackup(item); return (false, execResult.Message); }
 
         ManagementSupport.MutateList<StartupBackupRecord>(BackupLock, StartupBackupPath, records =>
         {
@@ -224,6 +222,9 @@ public class StartupManager
             ? ManagementSupport.L($"시작 폴더 항목 '{item.Name}'이(가) 활성화되었습니다.", $"Enabled startup folder item '{item.Name}'")
             : ManagementSupport.L($"시작 폴더 항목 '{item.Name}'이(가) 비활성화되었습니다.", $"Disabled startup folder item '{item.Name}'"));
     }
+
+    private static void RemoveHklmStartupBackup(StartupItem item) => ManagementSupport.MutateList<StartupBackupRecord>(BackupLock, StartupBackupPath, records =>
+        records.RemoveAll(r => r.Name.Equals(item.Name, StringComparison.OrdinalIgnoreCase) && r.Use32BitView == item.Use32BitView));
 
     private static void RecordHklmStartupBackup(StartupItem item, bool targetEnabled)
     {

@@ -103,8 +103,10 @@ public class DebloatManager
                 return result;
             }
 
-            string output = proc.StandardOutput.ReadToEnd().Trim();
-            proc.WaitForExit(12000);
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(12000)) { try { proc.Kill(entireProcessTree: true); } catch { } result.State = DebloatScanState.ScanFailed; result.ErrorMessage = "PowerShell package scan timed out."; return result; }
+            string output = outTask.GetAwaiter().GetResult().Trim(); _ = errTask.GetAwaiter().GetResult();
             if (!string.IsNullOrWhiteSpace(output))
             {
                 var rawItems = output.StartsWith("[", StringComparison.Ordinal)
@@ -211,7 +213,12 @@ public class DebloatManager
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var outTask = process.StandardOutput.ReadToEndAsync(deadline.Token);
             var errTask = process.StandardError.ReadToEndAsync(deadline.Token);
-            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            try { await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                return (false, ManagementSupport.L("패키지 재등록 시간이 초과되었습니다.", "Package re-registration timed out."));
+            }
             string output = await outTask.ConfigureAwait(false), errors = await errTask.ConfigureAwait(false);
             if (process.ExitCode == 0 && output.Split('\n').Any(l => l.Trim() == "VELOCE_APPX_REREGISTERED"))
             {

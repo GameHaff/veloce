@@ -53,9 +53,11 @@ public sealed class ConfirmButton : Button
         var confirm = new Button { Content = loc["Ui_ConfirmAction"] };
         confirm.SetResourceReference(StyleProperty, "PrimaryButton");
 
+        bool closed = false;
+        dialog.Closed += (_, _) => closed = true;
         confirm.Click += async (_, _) =>
         {
-            if (rpCheckbox?.IsChecked != true || rpStatus == null) { dialog.DialogResult = true; return; }
+            if (rpCheckbox?.IsChecked != true || rpStatus == null) { if (!closed) dialog.DialogResult = true; return; }
             confirm.IsEnabled = cancel.IsEnabled = rpCheckbox.IsEnabled = false;
             rpStatus.Text = loc["RestorePoint_Creating"];
             rpStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentCyanBrush");
@@ -63,12 +65,13 @@ public sealed class ConfirmButton : Button
             try
             {
                 var rp = await new SystemRestorePointService().CreateRestorePointAsync(RestorePointDescription);
+                if (closed) return;
                 if (rp.Outcome == RestorePointOutcome.Created) { dialog.DialogResult = true; return; }
                 rpStatus.Text = rp.Message;
                 rpStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentOrangeBrush");
                 rpCheckbox.IsChecked = false;
             }
-            finally { confirm.IsEnabled = cancel.IsEnabled = true; rpCheckbox.IsEnabled = true; }
+            finally { if (!closed) { confirm.IsEnabled = cancel.IsEnabled = rpCheckbox.IsEnabled = true; } }
         };
 
         buttons.Children.Add(cancel); buttons.Children.Add(confirm); body.Children.Add(buttons);
@@ -76,6 +79,6 @@ public sealed class ConfirmButton : Button
         AutomationProperties.SetName(dialog, title);
         dialog.SourceInitialized += (_, _) => App.ApplyTitleBarTheme(dialog);
         dialog.Loaded += (_, _) => cancel.Focus();
-        if (dialog.ShowDialog() == true && Command.CanExecute(CommandParameter)) base.OnClick();
+        if (dialog.ShowDialog() == true && Command?.CanExecute(CommandParameter) == true) base.OnClick();
     }
 }

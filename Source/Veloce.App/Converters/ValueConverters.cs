@@ -19,7 +19,8 @@ public class BoolToVisibilityConverter : IValueConverter
 public class StringToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type t, object p, CultureInfo c) =>
-        value != null && p != null && string.Equals(value.ToString(), p.ToString(), StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+        (p == null ? !string.IsNullOrWhiteSpace(value?.ToString()) : value != null && string.Equals(value.ToString(), p.ToString(), StringComparison.OrdinalIgnoreCase))
+            ? Visibility.Visible : Visibility.Collapsed;
     public object ConvertBack(object v, Type t, object p, CultureInfo c) => throw new NotImplementedException();
 }
 

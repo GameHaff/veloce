@@ -43,7 +43,7 @@ public sealed class ChangeHistoryService
                 });
         }
 
-        foreach (var svc in AtomicFileStore.ReadJsonOrDefault<List<ServiceBackupRecord>>(VeloceDataPaths.GetManagementBackupPath("services.json")) ?? [])
+        foreach (var svc in SafeReadList<ServiceBackupRecord>(VeloceDataPaths.GetManagementBackupPath("services.json")))
             entries.Add(new ChangeHistoryEntry
             {
                 Id = $"svc:{svc.ServiceName}", TimestampUtc = svc.ChangedAtUtc, SourceCategory = kr ? "서비스 관리" : "Services",
@@ -52,7 +52,7 @@ public sealed class ChangeHistoryService
                 StatusDisplay = kr ? "백업 보유 (복원 가능)" : "Backed Up (Restorable)", CanRestore = true, RestoreReferenceId = svc.ServiceName
             });
 
-        foreach (var st in AtomicFileStore.ReadJsonOrDefault<List<StartupBackupRecord>>(VeloceDataPaths.GetManagementBackupPath("startup.json")) ?? [])
+        foreach (var st in SafeReadList<StartupBackupRecord>(VeloceDataPaths.GetManagementBackupPath("startup.json")))
             entries.Add(new ChangeHistoryEntry
             {
                 Id = $"startup:{st.Name}:{st.Use32BitView}", TimestampUtc = st.ChangedAtUtc, SourceCategory = kr ? "시작프로그램" : "Startup",
@@ -80,7 +80,7 @@ public sealed class ChangeHistoryService
             }
         }
 
-        foreach (var app in AtomicFileStore.ReadJsonOrDefault<List<DebloatHistoryRecord>>(VeloceDataPaths.GetManagementBackupPath("debloat-history.json")) ?? [])
+        foreach (var app in SafeReadList<DebloatHistoryRecord>(VeloceDataPaths.GetManagementBackupPath("debloat-history.json")))
             entries.Add(new ChangeHistoryEntry
             {
                 Id = $"debloat:{app.Id}", TimestampUtc = app.RemovedAtUtc, SourceCategory = kr ? "앱 제거/복구" : "Debloat", TargetName = app.Name, Summary = app.PackageFullName,
@@ -92,4 +92,6 @@ public sealed class ChangeHistoryService
 
         return entries.OrderByDescending(e => e.TimestampUtc).ToArray();
     }
+
+    private static List<T> SafeReadList<T>(string path) { try { return AtomicFileStore.ReadJsonOrDefault<List<T>>(path) ?? []; } catch { return []; } }
 }
