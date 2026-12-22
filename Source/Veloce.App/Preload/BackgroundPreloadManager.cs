@@ -33,6 +33,7 @@ public class PreloadModuleCache<T> : INotifyPropertyChanged
 public class BackgroundPreloadManager : IDisposable
 {
     private static BackgroundPreloadManager? _instance;
+    public static bool HasInstance => Volatile.Read(ref _instance) != null;
     public static BackgroundPreloadManager Instance => _instance ??= new BackgroundPreloadManager();
 
     private readonly SemaphoreSlim _concurrencyThrottler = new(3, 3);
@@ -54,7 +55,16 @@ public class BackgroundPreloadManager : IDisposable
 
     public int TotalModules => 8;
     public int CompletedModules => _completedModules;
-    public bool IsPreloadActive => _completedModules < TotalModules && _preloadCts != null && !_preloadCts.IsCancellationRequested;
+    public bool IsPreloadActive
+    {
+        get
+        {
+            var cts = Volatile.Read(ref _preloadCts);
+            if (_completedModules >= TotalModules || cts == null) return false;
+            try { return !cts.IsCancellationRequested; }
+            catch (ObjectDisposedException) { return false; }
+        }
+    }
 
     public async Task StartPreloadAsync(SubsystemContainer container, CancellationToken externalToken = default)
     {
@@ -146,6 +156,7 @@ public class BackgroundPreloadManager : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Interlocked.CompareExchange(ref _instance, null, this);
         var cts = Interlocked.Exchange(ref _preloadCts, null);
         try { cts?.Cancel(); cts?.Dispose(); } catch { }
         _concurrencyThrottler.Dispose();

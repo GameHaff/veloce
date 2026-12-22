@@ -16,14 +16,15 @@ public sealed record FrameStatistics(int Count, double AverageFps, double? OnePe
 {
     public static FrameStatistics? Calculate(IReadOnlyCollection<FrameSample> frames)
     {
-        if (frames.Count == 0) return null;
-        var sorted = frames.Select(f => f.DisplayIntervalMs).Order().ToArray();
+        var valid = frames.Where(f => double.IsFinite(f.DisplayIntervalMs) && f.DisplayIntervalMs > 0).ToArray();
+        if (valid.Length == 0) return null;
+        var sorted = valid.Select(f => f.DisplayIntervalMs).Order().ToArray();
         double Percentile(double p) => sorted[(int)Math.Ceiling(sorted.Length * p) - 1];
         double? Low(int div) => sorted.Length < div ? null : 1000 / sorted.TakeLast((int)Math.Ceiling((double)sorted.Length / div)).Average();
         var threshold = Math.Max(33.333, Percentile(0.5) * 2);
         return new(sorted.Length, 1000 / sorted.Average(), Low(100), Low(1000),
             Percentile(0.95), Percentile(0.99), Percentile(0.999), threshold,
-            frames.Where(f => f.DisplayIntervalMs > threshold).Select(f => f.TimeSeconds).ToArray());
+            valid.Where(f => f.DisplayIntervalMs > threshold).Select(f => f.TimeSeconds).ToArray());
     }
 }
 
@@ -155,15 +156,27 @@ public static class PresentMonCapture
         }
         finally
         {
+            _ = errors.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             try
             {
                 if (!process.HasExited)
                 {
-                    using var terminator = Process.Start(CreateCommand(executable, "--session_name", traceName, "--terminate_existing_session"));
+                    var termInfo = CreateCommand(executable, "--session_name", traceName, "--terminate_existing_session");
+                    termInfo.RedirectStandardOutput = false;
+                    termInfo.RedirectStandardError = false;
+                    using var terminator = Process.Start(termInfo);
                     using var stopDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                     try { await process.WaitForExitAsync(stopDeadline.Token).ConfigureAwait(false); }
                     catch (OperationCanceledException) { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { } }
-                    if (terminator is { HasExited: false }) { try { terminator.Kill(entireProcessTree: true); } catch { } }
+                    if (terminator != null)
+                    {
+                        try
+                        {
+                            if (!terminator.WaitForExit(1500) && !terminator.HasExited)
+                                terminator.Kill(entireProcessTree: true);
+                        }
+                        catch { }
+                    }
                 }
             }
             catch { }
@@ -182,7 +195,9 @@ public static class PresentMonCapture
         while (await input.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
             if (rawOutput != null) await rawOutput.WriteLineAsync(line).ConfigureAwait(false);
-            var cols = line.TrimStart('\uFEFF').Split(',');
+            string cleanLine = line.TrimStart('\uFEFF');
+            if (string.IsNullOrWhiteSpace(cleanLine)) continue;
+            var cols = SplitCsvLine(cleanLine);
             if (pidCol < 0)
             {
                 pidCol = HeaderColumn(cols, "ProcessID");
@@ -199,14 +214,27 @@ public static class PresentMonCapture
                 continue;
             }
 
-            if (cols.Length <= maxIndex || !int.TryParse(cols[pidCol], out var recordedPid) || recordedPid != pid ||
-                cols[droppedCol] != "0" || !TryNumber(cols[timeCol], out var time) || time < 0 ||
-                !TryNumber(cols[intervalCol], out var interval) || interval <= 0)
+            if (cols.Length <= maxIndex || !int.TryParse(cols[pidCol].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var recordedPid) || recordedPid != pid ||
+                cols[droppedCol].Trim() != "0" || !TryNumber(cols[intervalCol], out var interval) || interval <= 0)
             {
                 if (cols.Length <= maxIndex) rejectedRows++;
                 continue;
             }
-            if (usesQpc) time = (time - qpcOrigin!.Value) / Stopwatch.Frequency;
+
+            double time;
+            if (usesQpc)
+            {
+                if (!long.TryParse(cols[timeCol].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long qpc))
+                {
+                    rejectedRows++;
+                    continue;
+                }
+                time = (double)(qpc - qpcOrigin!.Value) / Stopwatch.Frequency;
+            }
+            else if (!TryNumber(cols[timeCol], out time))
+            {
+                continue;
+            }
             if (time < 0) continue;
 
             var chain = cols[chainCol];
@@ -224,7 +252,7 @@ public static class PresentMonCapture
             }
         }
 
-        if (streams.Count == 0) return new FrameCapture(start, game, sessionId, pid, string.Empty, [], null) { Metric = metric };
+        if (streams.Count == 0) return new FrameCapture(start, game, sessionId, pid, string.Empty, [], null) { Metric = metric, RejectedRows = rejectedRows };
         var selected = streams.MaxBy(e => e.Value.Count);
         var samples = selected.Value?.ToArray() ?? [];
         return new FrameCapture(start, game, sessionId, pid, selected.Key ?? string.Empty, samples, FrameStatistics.Calculate(samples))
@@ -233,11 +261,39 @@ public static class PresentMonCapture
         };
     }
 
+    internal static string[] SplitCsvLine(string line)
+    {
+        var fields = new List<string>();
+        var current = new System.Text.StringBuilder();
+        bool inQuotes = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (inQuotes)
+            {
+                if (c == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"') { current.Append('"'); i++; }
+                    else inQuotes = false;
+                }
+                else current.Append(c);
+            }
+            else
+            {
+                if (c == ',' ) { fields.Add(current.ToString()); current.Clear(); }
+                else if (c == '"' && current.Length == 0) inQuotes = true;
+                else current.Append(c);
+            }
+        }
+        fields.Add(current.ToString());
+        return [.. fields];
+    }
+
     private static int HeaderColumn(string[] columns, string name) =>
         Array.FindIndex(columns, c => string.Equals(c.Trim(), name, StringComparison.OrdinalIgnoreCase));
 
     private static bool TryNumber(string value, out double result) =>
-        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
+        double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
 
     private static ProcessStartInfo CreateCommand(string executable, params string[] args)
     {

@@ -7,7 +7,12 @@
 <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Title], Mode=OneWay, FallbackValue='PREFERENCES &amp; CONFIGURATION'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold"/>
 <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Subtitle], Mode=OneWay, FallbackValue='Configure system startup, automated gaming triggers, and optimizer risk profiles.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
 </StackPanel>
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_SaveBtn], Mode=OneWay, FallbackValue='SAVE SETTINGS'}" Command="{Binding SaveSettingsCommand}" Height="34" Padding="18,0" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding SettingsSavedNoticeVisible, Converter={StaticResource BoolToVis}}">
+<TextBlock Text="{Binding Loc[Settings_SavedNotice], Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="SemiBold"/>
+</Border>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_SaveBtn], Mode=OneWay, FallbackValue='SAVE SETTINGS'}" Command="{Binding SaveSettingsCommand}" Height="34" Padding="18,0"/>
+</StackPanel>
 </Grid>
 <TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Section_Language], Mode=OneWay, FallbackValue='LANGUAGE &amp; LOCALIZATION'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
 <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">

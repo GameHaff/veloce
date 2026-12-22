@@ -82,6 +82,7 @@ public class ViewModelBase : INotifyPropertyChanged
             if (disp == null) { action(); return; }
             if (disp.HasShutdownStarted || disp.HasShutdownFinished) return;
             if (disp.CheckAccess()) action();
+            else if (IsShuttingDown) _ = disp.BeginInvoke(action);
             else await disp.InvokeAsync(action);
         }
         catch (Exception ex) { Logger.Error($"Dispatcher async invocation warning: {ex.Message}", "ViewModelBase"); }
@@ -127,7 +128,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _disposed, _pageDataReady;
     protected override bool IsShuttingDown => Volatile.Read(ref _shutdownStarted) != 0;
 
-    public DebloatViewModel DebloatVM => _debloatViewModel ??= InitChild(new DebloatViewModel { SetBusyAction = UpdatePageBusy });
+    public DebloatViewModel DebloatVM => _debloatViewModel ??= InitChild(new DebloatViewModel { SetBusyAction = UpdatePageBusy, ShowErrorAction = ShowError });
     public CleanerViewModel CleanerVM => _cleanerViewModel ??= InitChild(new CleanerViewModel { SetBusyAction = UpdatePageBusy });
 
     private T InitChild<T>(T vm) where T : INotifyPropertyChanged
@@ -150,6 +151,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<AppxPackageItem> DebloatPackages => DebloatVM.DebloatPackages;
     public ICollectionView? DebloatItemsView => DebloatVM.DebloatItemsView;
     public string DebloatSearchResultText => DebloatVM.DebloatSearchResultText;
+    public string CurrentDebloatFilter => DebloatVM.CurrentDebloatFilter;
     public ObservableCollection<WindowsServiceItem> Services { get; } = [];
     public ObservableCollection<DetectedSecurityModule> SecurityModules { get; } = [];
     public ObservableCollection<StartupItem> StartupItems { get; } = [];
@@ -162,7 +164,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ItemExplanation? SelectedDrawerItem { get; set => SetProperty(ref field, value); }
     public bool IsDrawerOpen { get; set => SetProperty(ref field, value); }
     public string DebloatSearchQuery { get => DebloatVM.DebloatSearchQuery; set => DebloatVM.DebloatSearchQuery = value; }
-    public string DebloatFilter { get => ""; set { } }
+    public string DebloatFilter { get => DebloatVM.CurrentDebloatFilter; set { if (DebloatVM.SetDebloatFilterCommand.CanExecute(value)) DebloatVM.SetDebloatFilterCommand.Execute(value); } }
     public string ServicesSearchQuery { get; set { if (SetProperty(ref field, value)) ApplyServicesFilters(); } } = "";
     public string ServicesFilter { get; set { if (SetProperty(ref field, value)) ApplyServicesFilters(); } } = "All";
     public string StartupSearchQuery { get; set { if (SetProperty(ref field, value)) ApplyStartupFilters(); } } = "";
@@ -239,6 +241,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public CleanerStage CleanerStage => CleanerVM.CleanerStage;
     public string CleanableBytesFormatted => CleanerVM.CleanableBytesFormatted;
     public string FreedBytesFormatted => CleanerVM.FreedBytesFormatted;
+    public string CleanerFreedSummary => CleanerVM.CleanerFreedSummary;
     public bool HasErrorMessage { get; set => SetProperty(ref field, value); }
     public string ErrorTitle { get; set => SetProperty(ref field, value); } = "";
     public string ErrorSummary { get; set => SetProperty(ref field, value); } = "";
@@ -331,7 +334,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            var c = await BackgroundInitializationManager.InitializeSubsystemsAsync();
+            var c = await BackgroundInitializationManager.InitializeSubsystemsAsync().ConfigureAwait(false);
+            if (_disposed || IsShuttingDown)
+            {
+                TryIgnore(() => c.HardwareEngine?.Dispose());
+                TryIgnore(() => c.GameDetectionEngine?.Dispose());
+                return;
+            }
             (_hardwareEngine, _gameRepo, _gameDetectionEngine, _discoveryEngine, _snapshotEngine, _recoveryEngine, _boostEngine, _serviceManager, _securityScanner, _startupManager) =
                 (c.HardwareEngine, c.GameRepo, c.GameDetectionEngine, c.DiscoveryEngine, c.SnapshotEngine, c.RecoveryEngine, c.BoostEngine, c.ServiceManager, c.SecurityScanner, c.StartupManager);
             if (_hardwareEngine != null) _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
@@ -353,13 +362,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
             await RunOnUIAsync(() =>
             {
+                if (_disposed || IsShuttingDown) return;
                 if (!App.IsSafeMode) ApplyMonitoringSettings();
                 RefreshDashboardState();
                 HardwareSummary = $"{Environment.ProcessorCount} Cores | Windows {Environment.OSVersion.Version.Major} (Build {Environment.OSVersion.Version.Build})";
                 UpdateStatusDisplay();
             });
-            await QueryActivePowerPlanAsync();
-            await RunOnUIAsync(() => { _pageDataReady = true; _ = LoadPageDataAsync(CurrentView); });
+            await QueryActivePowerPlanAsync().ConfigureAwait(false);
+            if (_disposed || IsShuttingDown)
+            {
+                TryIgnore(() => _hardwareEngine?.Dispose());
+                TryIgnore(() => _gameDetectionEngine?.Dispose());
+                return;
+            }
+            await RunOnUIAsync(() => { if (!_disposed && !IsShuttingDown) { _pageDataReady = true; _ = LoadPageDataAsync(CurrentView); } });
         }
         catch (Exception ex) { Logger.Error($"Subsystem initialization warning: {ex.Message}", "MainViewModel"); }
     }
@@ -533,7 +549,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task RunBusyAsync(Func<Task> action, string message = "") { BeginBusy(message); try { await action(); } finally { EndBusy(); } }
 
     public Task RefreshServicesAsync() => _serviceManager == null ? Task.CompletedTask : RunBusyAsync(async () =>
-    { var list = await _serviceManager.GetAllServicesAsync(); ReplaceCollection(_servicesLock, Services, list, () => { ApplyServicesFilters(); ServicesLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(ServicesLastUpdated)); }); });
+    { var list = await _serviceManager.GetAllServicesAsync(); ReplaceCollection(_servicesLock, Services, list, () => { ApplyServicesFilters(); ServicesLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(ServicesLastUpdated)); }); }, Loc["Services_Title"]);
 
     public Task StopServiceAsync(WindowsServiceItem? s) => ControlServiceAsync(s, true);
     public Task StartServiceAsync(WindowsServiceItem? s) => ControlServiceAsync(s, false);
@@ -544,16 +560,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         AddLog($"[Service] {(stop ? "Stop" : "Start")} {svc.ServiceName}: {msg}");
         await RefreshServicesAsync();
         if (!ok) ShowError(Loc["Service_ControlTitle"], Loc[stop ? "Service_StopFailedSummary" : "Service_StartFailedSummary"], msg);
-    });
+    }, Loc["Service_ControlTitle"]);
 
     public Task RefreshSecurityAsync() => _securityScanner == null ? Task.CompletedTask : RunBusyAsync(async () =>
-    { var mods = await _securityScanner.ScanModulesAsync(); ReplaceCollection(_securityLock, SecurityModules, mods, () => { SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(SecurityLastUpdated)); }); });
+    { var mods = await _securityScanner.ScanModulesAsync(); ReplaceCollection(_securityLock, SecurityModules, mods, () => { SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(SecurityLastUpdated)); }); }, Loc["Nav_Security"]);
 
     public void LaunchUninstaller(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null && !_securityScanner.LaunchOfficialUninstaller(mod)) ShowError(mod.Name, Loc["Common_Error"], Loc["Security_UninstallBtn"]); }
     public async Task VerifySecurityModuleAsync(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null) { await _securityScanner.VerifyUninstallationAsync(mod); await RefreshSecurityAsync(); } }
 
     public Task RefreshStartupAsync() => _startupManager == null ? Task.CompletedTask : RunBusyAsync(async () =>
-    { var items = await _startupManager.GetStartupItemsAsync(); ReplaceCollection(_startupLock, StartupItems, items, () => { ApplyStartupFilters(); StartupLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(StartupLastUpdated)); }); });
+    { var items = await _startupManager.GetStartupItemsAsync(); ReplaceCollection(_startupLock, StartupItems, items, () => { ApplyStartupFilters(); StartupLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(StartupLastUpdated)); }); }, Loc["Startup_Title"]);
 
     public Task ToggleStartupItemAsync(StartupItem? item) => item == null || _startupManager == null ? Task.CompletedTask : RunBusyAsync(async () =>
     {
@@ -561,13 +577,25 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         AddLog($"[Startup] Toggle {item.Name}: {msg}");
         await RefreshStartupAsync();
         if (!ok) ShowError(Loc["Startup_ControlTitle"], Loc["Startup_ToggleFailedSummary"], msg);
-    });
+    }, Loc["Startup_ControlTitle"]);
 
     public Task RestoreSingleOptimizerAsync(IOptimizer? optimizer) => optimizer == null ? Task.CompletedTask : RestoreSnapshotsAsync(optimizer: optimizer);
     public Task RestoreSnapshotAsync(SnapshotRecord? snapshot) => snapshot == null ? Task.CompletedTask : RestoreSnapshotsAsync(snapshot.Id);
     public Task RestoreAllSnapshotsAsync() => RestoreSnapshotsAsync();
     public Task RecoverCrashSessionAsync() => RestoreSnapshotsAsync();
-    public void ReloadGameProfiles() { if (_gameRepo != null) ReplaceCollection(_gamesLock, Games, _gameRepo.GetAllProfiles(), () => { ApplyGameFilters(); RefreshDashboardState(); }); }
+    public void ReloadGameProfiles()
+    {
+        if (_gameRepo == null) return;
+        string? prevId = SelectedBoostProfile?.Id;
+        var all = _gameRepo.GetAllProfiles();
+        ReplaceCollection(_gamesLock, Games, all, () =>
+        {
+            ApplyGameFilters();
+            if (prevId != null)
+                SelectedBoostProfile = Games.FirstOrDefault(g => string.Equals(g.Id, prevId, StringComparison.OrdinalIgnoreCase));
+            RefreshDashboardState();
+        });
+    }
     public void ReloadSnapshots() { if (_snapshotEngine != null) ReplaceCollection(_snapshotsLock, Snapshots, ReadSnapshots().OrderByDescending(s => s.CreatedAt), RefreshDashboardSnapshots); }
     public void ReloadOptimizers() { if (_boostEngine != null) { ReplaceCollection(_optimizersLock, Optimizers, _boostEngine.Optimizers); RebuildOptimizerCards(); } }
     public void RefreshLogs() => ReplaceCollection(_logsLock, RecentLogs, Logger.GetRecentLogs().Select(l => l.ToString()));
@@ -597,14 +625,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         RunOnUI(() =>
         {
             UpdateStatusDisplay();
-            Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted),
-                nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText));
+            Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(CleanerFreedSummary),
+                nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
         });
     }
 
-    private void NotifyLocalizedCardsAndLedgers() { lock (_optimizerCardsLock) { foreach (var card in OptimizerCards) card.NotifyLocalizedProperties(); } DebloatVM.RefreshHistory(); ReloadRecoveryLedgers(); }
-    private async Task QueryActivePowerPlanAsync() { try { if (_boostEngine?.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault() is { } opt) CurrentPowerPlan = await opt.QueryCurrentValueAsync(); } catch { } }
+    private void NotifyLocalizedCardsAndLedgers() { lock (_optimizerCardsLock) { foreach (var card in OptimizerCards) card.NotifyLocalizedProperties(); } DebloatVM.RefreshLocalizedText(); DebloatVM.RefreshHistory(); ReloadRecoveryLedgers(); }
+    private async Task QueryActivePowerPlanAsync() { try { if (_boostEngine?.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault() is { } opt) CurrentPowerPlan = await opt.QueryCurrentValueAsync().ConfigureAwait(false); } catch { } }
     private void AddLog(string msg) { Logger.Info(msg, "App"); RunOnUI(() => { lock (_logsLock) { RecentLogs.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {msg}"); if (RecentLogs.Count > 50) RecentLogs.RemoveAt(RecentLogs.Count - 1); } }); }
     private void ShowError(string title, string summary, string details) => RunOnUI(() => { ErrorTitle = title; ErrorSummary = summary; ErrorDetails = details; HasErrorMessage = true; });
     internal Action<string, string>? NotifyUserAction { get; set; }
@@ -615,14 +643,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         UpdateStatusDisplay();
         Notify(nameof(Loc), nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
-            nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText));
+            nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
     });
 
     public async Task ShutdownAsync()
     {
         if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return;
-        try { await ShutdownCoreAsync(TimeSpan.FromSeconds(3)); } catch (Exception ex) { Logger.Error($"Shutdown error: {ex.Message}", "MainViewModel"); }
+        try { await ShutdownCoreAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown error: {ex.Message}", "MainViewModel"); }
         finally { TryIgnore(() => Logger.Flush(TimeSpan.FromSeconds(2))); }
     }
 
@@ -635,13 +663,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task ShutdownCoreAsync(TimeSpan captureTimeout)
     {
-        try { await StopActiveCaptureForShutdownAsync(captureTimeout); } catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
+        try { await StopActiveCaptureForShutdownAsync(captureTimeout).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
         TryIgnore(() => _discoveryCts?.Cancel());
-        TryIgnore(() => Preload.BackgroundPreloadManager.Instance.Cancel());
+        TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Cancel(); });
         TryIgnore(() => PostToUI(() => _monitoringSchedule?.Stop()));
         TryIgnore(() => _gameDetectionEngine?.Stop());
         TryIgnore(() => _hardwareEngine?.SetSamplingEnabled(false));
-        try { await RestoreExperimentPowerPlansAsync(forceShutdown: true); } catch (Exception ex) { Logger.Error($"Shutdown experiment power plan restore error: {ex.Message}", "MainViewModel"); }
+        try { await RestoreExperimentPowerPlansAsync(forceShutdown: true).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown experiment power plan restore error: {ex.Message}", "MainViewModel"); }
     }
 
     private static void TryIgnore(Action action) { try { action(); } catch { } }
@@ -657,7 +685,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         TryIgnore(() => PostToUI(() => _monitoringSchedule?.Stop()));
         TryIgnore(() => { _discoveryCts?.Cancel(); _discoveryCts?.Dispose(); });
         TryIgnore(() => _optimizationGate.Dispose());
-        TryIgnore(() => Preload.BackgroundPreloadManager.Instance.Dispose());
+        TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Dispose(); });
         GC.SuppressFinalize(this);
     }
 }

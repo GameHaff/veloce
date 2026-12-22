@@ -11,6 +11,7 @@
 <converters:InverseBoolConverter x:Key="InverseBool"/>
 <converters:StatusBgConverter x:Key="StatusBgConverter"/>
 <converters:StatusTextConverter x:Key="StatusTextConverter"/>
+<converters:StringEqualsConverter x:Key="StringEquals"/>
 </ResourceDictionary>
 </Application.Resources>
 </Application>

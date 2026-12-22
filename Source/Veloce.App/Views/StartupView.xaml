@@ -18,9 +18,9 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBox Style="{StaticResource DarkTextBox}" Text="{Binding StartupSearchQuery, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="10,6" Tag="{Binding Loc[Startup_SearchPlaceholder], Mode=OneWay, FallbackValue='프로그램 이름 또는 경로 검색...'}" VerticalAlignment="Center"/>
 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay, FallbackValue='전체'}" Style="{StaticResource FilterChipButton}" IsChecked="True" Command="{Binding SetStartupFilterCommand}" CommandParameter="All" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Startup_Filter_Enabled], Mode=OneWay, FallbackValue='활성화'}" Style="{StaticResource FilterChipButton}" Command="{Binding SetStartupFilterCommand}" CommandParameter="Enabled" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Startup_Filter_Disabled], Mode=OneWay, FallbackValue='비활성화'}" Style="{StaticResource FilterChipButton}" Command="{Binding SetStartupFilterCommand}" CommandParameter="Disabled"/>
+<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay, FallbackValue='전체'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding StartupFilter, Converter={StaticResource StringEquals}, ConverterParameter=All, Mode=OneWay}" Command="{Binding SetStartupFilterCommand}" CommandParameter="All" Margin="0,0,6,0"/>
+<RadioButton Content="{Binding Loc[Startup_Filter_Enabled], Mode=OneWay, FallbackValue='활성화'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding StartupFilter, Converter={StaticResource StringEquals}, ConverterParameter=Enabled, Mode=OneWay}" Command="{Binding SetStartupFilterCommand}" CommandParameter="Enabled" Margin="0,0,6,0"/>
+<RadioButton Content="{Binding Loc[Startup_Filter_Disabled], Mode=OneWay, FallbackValue='비활성화'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding StartupFilter, Converter={StaticResource StringEquals}, ConverterParameter=Disabled, Mode=OneWay}" Command="{Binding SetStartupFilterCommand}" CommandParameter="Disabled"/>
 </StackPanel>
 </Grid>
 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">

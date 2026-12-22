@@ -17,9 +17,9 @@ public sealed class FrameCaptureStore(string directory)
 
     public async Task<FrameCapture?> ReadCaptureAsync(string sessionId, Guid captureId)
     {
-        if (captureId == Guid.Empty) return null;
+        if (captureId == Guid.Empty || !Guid.TryParseExact(sessionId, "N", out _)) return null;
         var capture = await ReadJsonAsync<FrameCapture>(PathFor(sessionId, $"{captureId:N}.frames"));
-        return capture?.CaptureId == captureId && capture.SessionId == sessionId ? capture : null;
+        return capture?.CaptureId == captureId && string.Equals(capture.SessionId, sessionId, StringComparison.OrdinalIgnoreCase) ? capture : null;
     }
 
     public SessionPerformanceSummary? ReadSummary(string id)

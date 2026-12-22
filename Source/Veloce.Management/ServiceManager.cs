@@ -107,16 +107,40 @@ internal sealed class WindowsServiceControlBackend : IServiceControlBackend
     {
         using var controller = new ServiceController(serviceName);
         var dependents = new List<string>();
-        foreach (var dep in controller.DependentServices)
-            using (dep)
+        var deps = controller.DependentServices;
+        try
+        {
+            foreach (var dep in deps)
                 if (dep.Status != ServiceControllerStatus.Stopped) dependents.Add(dep.DisplayName);
+        }
+        finally
+        {
+            foreach (var dep in deps)
+                try { dep.Dispose(); } catch { }
+        }
         return (controller.Status.ToString(), ElevatedActionExecutor.ReadServiceStartType(serviceName), controller.CanStop, dependents);
     }
 
     public void StartService(string serviceName)
     {
         using var controller = new ServiceController(serviceName);
-        if (controller.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending) return;
+        var status = controller.Status;
+        if (status == ServiceControllerStatus.Running) return;
+        if (status == ServiceControllerStatus.StartPending)
+        {
+            controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            return;
+        }
+        if (status is ServiceControllerStatus.Paused or ServiceControllerStatus.PausePending)
+        {
+            if (status == ServiceControllerStatus.PausePending)
+                controller.WaitForStatus(ServiceControllerStatus.Paused, TimeSpan.FromSeconds(10));
+            controller.Continue();
+            controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            return;
+        }
+        if (status == ServiceControllerStatus.StopPending)
+            controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
         controller.Start();
         controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
     }
@@ -150,7 +174,10 @@ public class ServiceManager
     public Task<List<WindowsServiceItem>> GetAllServicesAsync() => Task.Run(() =>
     {
         var list = new List<WindowsServiceItem>();
-        var backups = ReadBackups().ToDictionary(b => b.ServiceName, StringComparer.OrdinalIgnoreCase);
+        var backups = ReadBackups()
+            .Where(b => !string.IsNullOrWhiteSpace(b.ServiceName))
+            .GroupBy(b => b.ServiceName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.ChangedAtUtc).First(), StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var service in ServiceController.GetServices())
@@ -206,19 +233,22 @@ public class ServiceManager
                 bool canStop; IReadOnlyList<string> dependents;
                 (curStatus, curStart, canStop, dependents) = _backend.InspectService(item.ServiceName);
                 bool stopped = curStatus.Equals("Stopped", StringComparison.OrdinalIgnoreCase) || curStatus.Equals("StopPending", StringComparison.OrdinalIgnoreCase);
-                if (stopped && curStart.Equals("Manual", StringComparison.OrdinalIgnoreCase))
+                if (stopped && (curStart.Equals("Manual", StringComparison.OrdinalIgnoreCase) || curStart.Equals("Disabled", StringComparison.OrdinalIgnoreCase)))
                 {
-                    item.Status = "Stopped";
-                    item.StartType = "Manual";
-                    return (true, ManagementSupport.L($"서비스 {item.ServiceName}이(가) 이미 중지(수동) 상태입니다.", $"Service {item.ServiceName} is already stopped (Manual)"));
+                    item.Status = curStatus;
+                    item.StartType = curStart;
+                    return (true, curStart.Equals("Disabled", StringComparison.OrdinalIgnoreCase)
+                        ? ManagementSupport.L($"서비스 {item.ServiceName}이(가) 이미 중지(사용 안 함) 상태입니다.", $"Service {item.ServiceName} is already stopped (Disabled)")
+                        : ManagementSupport.L($"서비스 {item.ServiceName}이(가) 이미 중지(수동) 상태입니다.", $"Service {item.ServiceName} is already stopped (Manual)"));
                 }
+                if (curStatus.Equals("Paused", StringComparison.OrdinalIgnoreCase) || curStatus.Equals("PausePending", StringComparison.OrdinalIgnoreCase))
+                    return (false, ManagementSupport.L($"일시 중지된 서비스 {item.ServiceName}은(는) 안전을 위해 중지하지 않습니다.", $"Paused service {item.ServiceName} will not be stopped automatically."));
                 if (!stopped && !canStop)
                     return (false, ManagementSupport.L($"정책상 서비스 {item.ServiceName}을(를) 중지할 수 없습니다.", $"Service {item.ServiceName} cannot be stopped by policy"));
                 if (dependents.Count != 0)
                     return (false, ManagementSupport.L($"이 서비스에 의존하는 실행 중인 서비스가 있습니다. {string.Join(", ", dependents)}", $"These running services depend on the selected service. {string.Join(", ", dependents)}"));
 
                 // Persist backup atomically BEFORE changing service start type or stopping it.
-                bool hadBackup = ReadBackups().Any(b => b.ServiceName.Equals(item.ServiceName, StringComparison.OrdinalIgnoreCase));
                 var backupRecord = UpsertBackupBeforeChange(new ServiceBackupRecord
                 {
                     ServiceName = item.ServiceName,
@@ -226,8 +256,7 @@ public class ServiceManager
                     OriginalStartType = curStart, OriginalStatus = curStatus,
                     TargetStartType = "Manual", TargetStatus = "Stopped",
                     IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow
-                });
-                createdNewBackup = !hadBackup;
+                }, out createdNewBackup);
 
                 var action = new PowerBrokerActionItem
                 {
@@ -253,10 +282,11 @@ public class ServiceManager
                 item.BackupOriginalStartType = backupRecord.OriginalStartType;
                 item.BackupOriginalStatus = backupRecord.OriginalStatus;
 
-                bool isStopped = after.Status.Equals("Stopped", StringComparison.OrdinalIgnoreCase);
-                return (isStopped, isStopped
+                bool isStoppedAndManual = after.Status.Equals("Stopped", StringComparison.OrdinalIgnoreCase) &&
+                                          after.StartType.Equals("Manual", StringComparison.OrdinalIgnoreCase);
+                return (isStoppedAndManual, isStoppedAndManual
                     ? ManagementSupport.L($"서비스 {item.ServiceName}을(를) 중지하고 시작 유형을 '수동'으로 백업 전환했습니다.", $"Stopped service {item.ServiceName} and switched start type to Manual (backup saved).")
-                    : ManagementSupport.L($"서비스 상태: {after.Status}", $"Service {item.ServiceName} status is {after.Status}"));
+                    : ManagementSupport.L($"서비스 상태: {after.Status} ({after.StartType})", $"Service {item.ServiceName} status is {after.Status} ({after.StartType})"));
             }
             catch (OperationCanceledException) { RollbackNewBackup(verifyUnchanged: false); return (false, ManagementSupport.L("관리자 권한 승인이 취소되었습니다.", "Administrator approval was cancelled.")); }
             catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
@@ -328,17 +358,94 @@ public class ServiceManager
 
     public async Task<(bool Success, string Message)> StartServiceAsync(WindowsServiceItem item) => await Task.Run(() =>
     {
+        bool createdTempIntent = false;
+        (string TargetStartType, string TargetStatus, bool IsPendingOrApplied)? priorBackupFields = null;
+        bool hadExistingBackup = false;
+        void RestoreIntentRecord()
+        {
+            if (createdTempIntent) { RemoveBackup(item.ServiceName); return; }
+            if (hadExistingBackup && priorBackupFields is { } prev)
+            {
+                UpdateBackup(item.ServiceName, m =>
+                {
+                    m.TargetStartType = prev.TargetStartType;
+                    m.TargetStatus = prev.TargetStatus;
+                    m.IsPendingOrApplied = prev.IsPendingOrApplied;
+                });
+            }
+        }
         try
         {
-            _backend.StartService(item.ServiceName);
+            var (curStatus, curStart, _, _) = _backend.InspectService(item.ServiceName);
+            item.Status = curStatus;
+            item.StartType = curStart;
+            if (curStatus.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                return (true, ManagementSupport.L($"서비스 {item.ServiceName}이(가) 이미 실행 중입니다.", $"Service {item.ServiceName} is already running."));
+            if (curStart.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                return (false, ManagementSupport.L($"사용 안 함 상태의 서비스 {item.ServiceName}은(는) 바로 시작할 수 없습니다.", $"Disabled service {item.ServiceName} cannot be started directly."));
+
+            if (_brokerClient.IsElevatedInstance)
+            {
+                _backend.StartService(item.ServiceName);
+            }
+            else
+            {
+                if (item.IsProtected || IsProtectedService(item.ServiceName) || ExplanationMetadataRepository.GetServiceExplanation(item.ServiceName).IsProtected)
+                    return (false, ManagementSupport.L("보호된 서비스를 시작하려면 관리자 권한으로 실행하세요.", "Administrator permissions are required to start a protected service."));
+
+                lock (BackupLock)
+                {
+                    string path = _backupPathResolver();
+                    var records = AtomicFileStore.ReadJsonOrDefault<List<ServiceBackupRecord>>(path) ?? [];
+                    var existing = records.FirstOrDefault(r => r.ServiceName.Equals(item.ServiceName, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                    {
+                        hadExistingBackup = true;
+                        priorBackupFields = (existing.TargetStartType, existing.TargetStatus, existing.IsPendingOrApplied);
+                        existing.TargetStartType = curStart;
+                        existing.TargetStatus = "Running";
+                        existing.IsPendingOrApplied = true;
+                    }
+                    else
+                    {
+                        createdTempIntent = true;
+                        records.Add(new ServiceBackupRecord
+                        {
+                            ServiceName = item.ServiceName,
+                            DisplayName = string.IsNullOrWhiteSpace(item.DisplayName) ? item.ServiceName : item.DisplayName,
+                            OriginalStartType = curStart, OriginalStatus = curStatus,
+                            TargetStartType = curStart, TargetStatus = "Running",
+                            IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow
+                        });
+                    }
+                    AtomicFileStore.WriteJsonAtomic(path, records);
+                }
+
+                var action = new PowerBrokerActionItem
+                {
+                    ActionType = PowerBrokerActionType.SetServiceStateAndStartType,
+                    ServiceName = item.ServiceName, TargetStartType = curStart, TargetStatus = "Running",
+                    ExpectedCurrentStartType = curStart, ExpectedCurrentStatus = curStatus, IsRestore = false
+                };
+                PowerBrokerActionResult execResult;
+                try { execResult = _backend.ExecuteServiceAction(action, isElevated: false, _brokerClient); }
+                catch { RestoreIntentRecord(); throw; }
+                RestoreIntentRecord();
+                if (execResult.Outcome != PowerBrokerOutcome.Applied)
+                    return (false, execResult.Message);
+            }
+
             var after = _backend.InspectService(item.ServiceName);
             item.Status = after.Status;
             item.StartType = after.StartType;
+            if (hadExistingBackup)
+                UpdateBackup(item.ServiceName, m => { m.ObservedStartType = after.StartType; m.ObservedStatus = after.Status; });
             bool running = after.Status.Equals("Running", StringComparison.OrdinalIgnoreCase);
             return (running, running
                 ? ManagementSupport.L($"서비스 {item.ServiceName}이(가) 성공적으로 시작되었습니다.", $"Service {item.ServiceName} started successfully")
                 : ManagementSupport.L($"서비스 상태: {after.Status}", $"Service {item.ServiceName} status is {after.Status}"));
         }
+        catch (OperationCanceledException) { return (false, ManagementSupport.L("관리자 권한 승인이 취소되었습니다.", "Administrator approval was cancelled.")); }
         catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 5 })
         {
             Logger.Error($"Access denied starting {item.ServiceName}: Administrator elevation required.", "ServiceManager");
@@ -347,8 +454,9 @@ public class ServiceManager
         catch (Exception ex) { Logger.Error($"Failed to start service {item.ServiceName}: {ex.Message}", "ServiceManager"); return (false, ex.Message); }
     });
 
-    private ServiceBackupRecord UpsertBackupBeforeChange(ServiceBackupRecord candidate)
+    private ServiceBackupRecord UpsertBackupBeforeChange(ServiceBackupRecord candidate, out bool createdNew)
     {
+        bool isNew = false;
         ManagementSupport.MutateList<ServiceBackupRecord>(BackupLock, _backupPathResolver, records =>
         {
             var existing = records.FirstOrDefault(r => r.ServiceName.Equals(candidate.ServiceName, StringComparison.OrdinalIgnoreCase));
@@ -360,8 +468,13 @@ public class ServiceManager
                 existing.ChangedAtUtc = DateTime.UtcNow;
                 candidate = existing;
             }
-            else records.Add(candidate);
+            else
+            {
+                records.Add(candidate);
+                isNew = true;
+            }
         });
+        createdNew = isNew;
         return candidate;
     }
 
@@ -378,9 +491,14 @@ public class ServiceManager
         {
             string path = _backupPathResolver();
             if (!File.Exists(path)) return;
-            var records = AtomicFileStore.ReadJsonOrDefault<List<ServiceBackupRecord>>(path) ?? [];
-            records.RemoveAll(r => r.ServiceName.Equals(serviceName, StringComparison.OrdinalIgnoreCase));
-            AtomicFileStore.WriteJsonAtomic(path, records);
+            try
+            {
+                var records = AtomicFileStore.ReadJsonOrDefault<List<ServiceBackupRecord>>(path);
+                if (records == null) return;
+                records.RemoveAll(r => r.ServiceName.Equals(serviceName, StringComparison.OrdinalIgnoreCase));
+                AtomicFileStore.WriteJsonAtomic(path, records);
+            }
+            catch (Exception ex) { Logger.Warning($"Preserving services.json after read/write error: {ex.Message}", "ServiceManager"); }
         }
     }
 

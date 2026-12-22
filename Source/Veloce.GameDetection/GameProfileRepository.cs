@@ -105,7 +105,8 @@ public class GameProfileRepository
                 else
                 {
                     existing.Launcher = game.Launcher;
-                    existing.DiscoverySource = "AutoDiscovered";
+                    if (!existing.IsCustom)
+                        existing.DiscoverySource = "AutoDiscovered";
                     existing.LastDiscoveredAt = DateTime.Now;
                     if (string.IsNullOrEmpty(existing.ExecutablePath)) existing.ExecutablePath = game.ExecutablePath;
                 }
@@ -174,13 +175,13 @@ public class GameProfileRepository
             {
                 try
                 {
-                    foreach (var p in JsonSerializer.Deserialize<List<GameProfile>>(File.ReadAllText(activePath)) ?? [])
+                    foreach (var p in (JsonSerializer.Deserialize<List<GameProfile>>(File.ReadAllText(activePath)) ?? []).Where(x => x != null))
                     {
                         NormalizePaths(p);
                         _profiles.Add(p);
                     }
                 }
-                catch (Exception ex)
+                catch (JsonException ex)
                 {
                     Logger.Error($"Corrupt games repository detected: {ex.Message}. Backing up and resetting.", "GameDetection");
                     try
@@ -190,6 +191,10 @@ public class GameProfileRepository
                         Logger.Info($"Backed up corrupt games file to: {backup}", "GameDetection");
                     }
                     catch { }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Logger.Warning($"Could not read games repository temporarily (preserving file): {ex.Message}", "GameDetection");
                 }
             }
 

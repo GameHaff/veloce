@@ -18,13 +18,18 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
             first.ProfileId != second.ProfileId || baseline.Metric != candidate.Metric ||
             !string.Equals(first.ExecutablePath, second.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return null;
 
+        bool powerPlanMatched = string.Equals(first.PowerPlan, second.PowerPlan, StringComparison.OrdinalIgnoreCase) ||
+            (first.PowerPlan != null && string.Equals(first.PowerPlan, second.OriginalPowerPlan, StringComparison.OrdinalIgnoreCase)) ||
+            (second.PowerPlan != null && string.Equals(first.OriginalPowerPlan, second.PowerPlan, StringComparison.OrdinalIgnoreCase));
         var matched = first.ExecutableSize == second.ExecutableSize && first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
             first.CollectorIdentity == second.CollectorIdentity && first.EnvironmentIdentity == second.EnvironmentIdentity &&
-            (first.PowerPlan == second.PowerPlan || first.PowerPlan == second.OriginalPowerPlan || first.OriginalPowerPlan == second.PowerPlan) &&
+            powerPlanMatched &&
             baseline.RejectedRows == 0 && candidate.RejectedRows == 0 && !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
-            !string.IsNullOrWhiteSpace(first.Scenario) && string.Equals(first.Scenario, second.Scenario, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(first.Scenario) && string.Equals(first.Scenario.Trim(), second.Scenario?.Trim(), StringComparison.OrdinalIgnoreCase) &&
             HasSampleDuration(baseline) && HasSampleDuration(candidate);
-        return new(matched, !first.OptimizationValues.SequenceEqual(second.OptimizationValues, StringComparer.Ordinal),
+        var firstOpts = (first.OptimizationValues ?? []).Order(StringComparer.Ordinal).ToArray();
+        var secondOpts = (second.OptimizationValues ?? []).Order(StringComparer.Ordinal).ToArray();
+        return new(matched, !firstOpts.SequenceEqual(secondOpts, StringComparer.Ordinal),
             after.AverageFps - before.AverageFps, after.OnePercentLow - before.OnePercentLow,
             after.PointOnePercentLow - before.PointOnePercentLow, after.P95Ms - before.P95Ms, after.P99Ms - before.P99Ms,
             Mean(candidate, s => s.CpuPercent) - Mean(baseline, s => s.CpuPercent),
@@ -36,7 +41,7 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
     {
         if (capture.Frames is not { Length: > 1 } frames) return false;
         double min = double.PositiveInfinity, max = double.NegativeInfinity;
-        foreach (var f in frames) { if (f.TimeSeconds < min) min = f.TimeSeconds; if (f.TimeSeconds > max) max = f.TimeSeconds; }
+        foreach (var f in frames) { if (double.IsFinite(f.TimeSeconds)) { if (f.TimeSeconds < min) min = f.TimeSeconds; if (f.TimeSeconds > max) max = f.TimeSeconds; } }
         return double.IsFinite(min) && double.IsFinite(max) && (max - min) >= 20;
     }
 
@@ -45,8 +50,16 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
     internal static IEnumerable<CaptureHardwareSample> SamplesInWindow(FrameCapture capture)
     {
         if (capture.Frames is not { Length: > 0 } frames || capture.Hardware is not { Length: > 0 } hardware) return [];
-        var start = capture.StartedAt.AddSeconds(frames.Min(f => f.TimeSeconds));
-        var end = capture.StartedAt.AddSeconds(frames.Max(f => f.TimeSeconds));
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+        foreach (var f in frames)
+        {
+            if (!double.IsFinite(f.TimeSeconds)) continue;
+            if (f.TimeSeconds < min) min = f.TimeSeconds;
+            if (f.TimeSeconds > max) max = f.TimeSeconds;
+        }
+        if (!double.IsFinite(min) || !double.IsFinite(max)) return [];
+        var start = capture.StartedAt.AddSeconds(min);
+        var end = capture.StartedAt.AddSeconds(max);
         return hardware.Where(s => s.Time >= start && s.Time <= end);
     }
 }

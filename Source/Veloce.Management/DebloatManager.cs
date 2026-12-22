@@ -55,7 +55,7 @@ public class DebloatManager
 {
     private static readonly Regex PackageFamilyNamePattern = new(@"^[A-Za-z0-9.\-_]+_[a-z0-9]{13}$", RegexOptions.Compiled);
     private static readonly object HistoryLock = new();
-    private sealed record RawAppxDto(string? Name, string? PackageFullName, string? PackageFamilyName, string? Publisher, bool IsFramework, bool NonRemovable, string? InstallLocation);
+    private sealed record RawAppxDto(string? Name, string? PackageFullName, string? PackageFamilyName, string? Publisher, bool? IsFramework, bool? NonRemovable, string? InstallLocation);
 
     private static string HistoryPath() => VeloceDataPaths.GetManagementBackupPath("debloat-history.json");
 
@@ -66,13 +66,19 @@ public class DebloatManager
         {
             FileName = File.Exists(full) ? full : "powershell.exe",
             RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
             UseShellExecute = false, CreateNoWindow = true
         };
         if (env is var (k, v)) psi.Environment[k] = v;
-        foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", script })
+        string utf8Script = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script;
+        foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", utf8Script })
             psi.ArgumentList.Add(arg);
         return psi;
     }
+
+    private static void ObserveTaskFault(Task task) =>
+        _ = task.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     public static string? BuildStoreRecoveryUri(string? packageFamilyName) =>
         !string.IsNullOrWhiteSpace(packageFamilyName) && PackageFamilyNamePattern.IsMatch(packageFamilyName.Trim())
@@ -105,8 +111,23 @@ public class DebloatManager
 
             var outTask = proc.StandardOutput.ReadToEndAsync();
             var errTask = proc.StandardError.ReadToEndAsync();
-            if (!proc.WaitForExit(12000)) { try { proc.Kill(entireProcessTree: true); } catch { } result.State = DebloatScanState.ScanFailed; result.ErrorMessage = "PowerShell package scan timed out."; return result; }
-            string output = outTask.GetAwaiter().GetResult().Trim(); _ = errTask.GetAwaiter().GetResult();
+            if (!proc.WaitForExit(12000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                ObserveTaskFault(outTask);
+                ObserveTaskFault(errTask);
+                result.State = DebloatScanState.ScanFailed;
+                result.ErrorMessage = "PowerShell package scan timed out.";
+                return result;
+            }
+            string output = outTask.GetAwaiter().GetResult().Trim();
+            string errors = errTask.GetAwaiter().GetResult().Trim();
+            if (proc.ExitCode != 0 || (string.IsNullOrWhiteSpace(output) && !string.IsNullOrWhiteSpace(errors)))
+            {
+                result.State = DebloatScanState.ScanFailed;
+                result.ErrorMessage = string.IsNullOrWhiteSpace(errors) ? $"PowerShell exited with code {proc.ExitCode}." : errors;
+                return result;
+            }
             if (!string.IsNullOrWhiteSpace(output))
             {
                 var rawItems = output.StartsWith("[", StringComparison.Ordinal)
@@ -114,9 +135,11 @@ public class DebloatManager
                     : (JsonSerializer.Deserialize<RawAppxDto>(output) is { } single ? [single] : []);
                 foreach (var raw in rawItems ?? [])
                 {
-                    if (string.IsNullOrWhiteSpace(raw.Name)) continue;
+                    if (string.IsNullOrWhiteSpace(raw?.Name)) continue;
+                    bool isFramework = raw.IsFramework ?? false;
+                    bool nonRemovable = raw.NonRemovable ?? false;
                     var exp = ExplanationMetadataRepository.GetDebloatExplanation(raw.Name);
-                    bool hardProtected = exp.IsProtected || raw.IsFramework || raw.NonRemovable || exp.RecommendationCode == "Protected";
+                    bool hardProtected = exp.IsProtected || isFramework || nonRemovable || exp.RecommendationCode == "Protected";
                     var rec = hardProtected || exp.RecommendationCode == "Keep" ? PackageRecommendation.Keep :
                         exp.RecommendationCode == "Optional" ? PackageRecommendation.Optional :
                         exp.RecommendationCode is "Remove" or "RemoveConsidered" ? PackageRecommendation.Remove : PackageRecommendation.Unknown;
@@ -133,7 +156,7 @@ public class DebloatManager
                         RiskText = exp.RiskText,
                         RiskLevel = hardProtected ? "Protected" : exp.RiskLevel,
                         RecommendationCode = hardProtected ? "Protected" : exp.RecommendationCode,
-                        IsProtected = hardProtected, IsFramework = raw.IsFramework, NonRemovable = raw.NonRemovable,
+                        IsProtected = hardProtected, IsFramework = isFramework, NonRemovable = nonRemovable,
                         State = DebloatRemovalState.Present
                     });
                 }
@@ -150,10 +173,16 @@ public class DebloatManager
 
     public async Task<DebloatRemovalState> RemovePackageAsync(AppxPackageItem package, bool allowUnclassifiedConfirmed)
     {
-        if (!(package.IsRemovable || (allowUnclassifiedConfirmed && package.CanRemoveWithConsent)) || string.IsNullOrWhiteSpace(package.PackageFullName))
+        var exp = ExplanationMetadataRepository.GetDebloatExplanation(package.Name ?? string.Empty);
+        if (exp.IsProtected || exp.RecommendationCode == "Protected" ||
+            !(package.IsRemovable || (allowUnclassifiedConfirmed && package.CanRemoveWithConsent)) ||
+            string.IsNullOrWhiteSpace(package.PackageFullName))
             return package.State = DebloatRemovalState.RemoveFailed;
 
-        var historyRecord = RecordHistoryBeforeRemoval(package);
+        DebloatHistoryRecord? historyRecord = null;
+        try { historyRecord = RecordHistoryBeforeRemoval(package); }
+        catch (Exception ex) { Logger.Warning($"Could not record debloat history before removal: {ex.Message}", "DebloatManager"); }
+
         try
         {
             package.State = DebloatRemovalState.RemoveRequested;
@@ -174,22 +203,28 @@ public class DebloatManager
             {
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 string output = await outTask.ConfigureAwait(false), errors = await errTask.ConfigureAwait(false);
-                if (process.ExitCode == 0 && string.IsNullOrWhiteSpace(errors) && output.Split('\n').Any(l => l.Trim() == "VELOCE_APPX_REMOVAL_VERIFIED"))
+                if (process.ExitCode == 0 && output.Split('\n').Any(l => l.Trim() == "VELOCE_APPX_REMOVAL_VERIFIED"))
                 {
-                    MutateHistory(historyRecord.Id, m => m.VerificationState = "RemoveVerified");
+                    if (historyRecord != null)
+                        try { MutateHistory(historyRecord.Id, m => m.VerificationState = "RemoveVerified"); }
+                        catch (Exception ex) { Logger.Warning($"Could not update debloat history state: {ex.Message}", "DebloatManager"); }
                     return package.State = DebloatRemovalState.RemoveVerified;
                 }
                 Logger.Warning($"AppX removal not verified (PowerShell exit {process.ExitCode}): {errors.Trim()}", "DebloatManager");
             }
             catch (OperationCanceledException)
             {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                ObserveTaskFault(outTask);
+                ObserveTaskFault(errTask);
                 Logger.Warning("AppX removal verification timed out.", "DebloatManager");
             }
         }
         catch (Exception ex) { Logger.Error($"AppX removal could not be verified: {ex.Message}", "DebloatManager"); }
 
-        MutateHistory(historyRecord.Id, m => m.VerificationState = "RemoveFailed");
+        if (historyRecord != null)
+            try { MutateHistory(historyRecord.Id, m => m.VerificationState = "RemoveFailed"); }
+            catch (Exception ex) { Logger.Warning($"Could not update debloat history failure state: {ex.Message}", "DebloatManager"); }
         return package.State = DebloatRemovalState.RemoveFailed;
     }
 
@@ -217,12 +252,15 @@ public class DebloatManager
             catch (OperationCanceledException)
             {
                 try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                ObserveTaskFault(outTask);
+                ObserveTaskFault(errTask);
                 return (false, ManagementSupport.L("패키지 재등록 시간이 초과되었습니다.", "Package re-registration timed out."));
             }
             string output = await outTask.ConfigureAwait(false), errors = await errTask.ConfigureAwait(false);
             if (process.ExitCode == 0 && output.Split('\n').Any(l => l.Trim() == "VELOCE_APPX_REREGISTERED"))
             {
-                MutateHistory(record.Id, m => { m.VerificationState = "ReRegistered"; m.RecoveredAtUtc = DateTime.UtcNow; });
+                try { MutateHistory(record.Id, m => { m.VerificationState = "ReRegistered"; m.RecoveredAtUtc = DateTime.UtcNow; }); }
+                catch (Exception ex) { Logger.Warning($"Could not update debloat recovery history: {ex.Message}", "DebloatManager"); }
                 return (true, ManagementSupport.L($"패키지 '{record.Name}'이(가) 시스템 프로비저닝에서 재등록되었습니다.", $"Re-registered package '{record.Name}' from system provisioning."));
             }
             return (false, ManagementSupport.L(

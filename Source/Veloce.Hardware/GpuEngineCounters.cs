@@ -32,10 +32,12 @@ internal sealed class GpuEngineCounters : IDisposable
         {
             if (_disposed || PdhCollectQueryData(_query) != 0) return [];
             uint bytes = _capacity;
-            uint status = PdhGetFormattedCounterArray(_counter, FormatDouble, ref bytes, out uint count, _buffer);
-            if (status == MoreData && bytes > _capacity)
+            uint count = 0;
+            uint status = PdhGetFormattedCounterArray(_counter, FormatDouble, ref bytes, out count, _buffer);
+            for (int attempt = 0; attempt < 3 && status == MoreData && bytes > _capacity; attempt++)
             {
-                _buffer = _buffer == IntPtr.Zero ? Marshal.AllocHGlobal(checked((int)bytes)) : Marshal.ReAllocHGlobal(_buffer, checked((int)bytes));
+                int allocSize = checked((int)bytes);
+                _buffer = _buffer == IntPtr.Zero ? Marshal.AllocHGlobal(allocSize) : Marshal.ReAllocHGlobal(_buffer, allocSize);
                 _capacity = bytes;
                 status = PdhGetFormattedCounterArray(_counter, FormatDouble, ref bytes, out count, _buffer);
             }
@@ -51,14 +53,27 @@ internal sealed class GpuEngineCounters : IDisposable
         }
     }
 
+    ~GpuEngineCounters() => Dispose(disposing: false);
+
     public void Dispose()
+    {
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private void Dispose(bool disposing)
     {
         lock (_query)
         {
             if (_disposed) return;
             _disposed = true;
-            Marshal.FreeHGlobal(_buffer);
-            _query.Dispose();
+            if (_buffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(_buffer);
+                _buffer = IntPtr.Zero;
+            }
+            _capacity = 0;
+            if (disposing) _query.Dispose();
         }
     }
 

@@ -65,19 +65,18 @@ public static class ScheduledTasks
         : RestoreViaBrokerAsync(path);
 
     private static TaskBackupRecord ReadBackup(string backupPath) =>
-        JsonSerializer.Deserialize<TaskBackupRecord>(File.ReadAllText(backupPath))
+        AtomicFileStore.ReadJsonOrDefault<TaskBackupRecord>(backupPath)
         ?? throw new InvalidDataException("The task backup is missing its original definition.");
 
     private static async Task SetEnabledViaBrokerAsync(string path, bool enabled)
     {
         ValidateTaskPath(path);
         string backupPath = BackupPath(path);
-        if (File.Exists(backupPath)) throw new InvalidOperationException("Restore the existing task backup before making another change.");
-
         TaskBackupRecord? createdBackup = null;
         await ChangeAsync(path, (task, bp) =>
         {
             if ((bool)task.Enabled == enabled) return;
+            if (File.Exists(bp)) throw new InvalidOperationException("Restore the existing task backup before making another change.");
             createdBackup = new TaskBackupRecord(path, (bool)task.Enabled, (string)task.Xml);
             AtomicFileStore.WriteJsonAtomic(bp, createdBackup);
         }).ConfigureAwait(false);
@@ -87,23 +86,39 @@ public static class ScheduledTasks
         static List<TaskIntentRecord> ReadIntents(string p) { try { return AtomicFileStore.ReadJsonOrDefault<List<TaskIntentRecord>>(p) ?? []; } catch { return []; } }
         try
         {
-            var intents = ReadIntents(intentPath);
-            intents.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-            intents.Add(new TaskIntentRecord { Path = path, TargetEnabled = enabled, IsRestore = false, RequestedAtUtc = DateTime.UtcNow });
-            AtomicFileStore.WriteJsonAtomic(intentPath, intents);
+            lock (MutationLock)
+            {
+                var intents = ReadIntents(intentPath);
+                intents.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+                intents.Add(new TaskIntentRecord { Path = path, TargetEnabled = enabled, IsRestore = false, RequestedAtUtc = DateTime.UtcNow });
+                AtomicFileStore.WriteJsonAtomic(intentPath, intents);
+            }
             await ManagementSupport.ExecuteSingleBrokerAsync(new PowerBrokerActionItem
             {
                 ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = path, TargetEnabled = enabled, IsRestore = false
             }).ConfigureAwait(false);
         }
-        catch { try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { } throw; }
+        catch
+        {
+            try
+            {
+                bool unchanged = true;
+                await ChangeAsync(path, (task, _) => unchanged = (bool)task.Enabled == createdBackup.Enabled).ConfigureAwait(false);
+                if (unchanged && File.Exists(backupPath)) File.Delete(backupPath);
+            }
+            catch { }
+            throw;
+        }
         finally
         {
             try
             {
-                var remaining = ReadIntents(intentPath);
-                remaining.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-                AtomicFileStore.WriteJsonAtomic(intentPath, remaining);
+                lock (MutationLock)
+                {
+                    var remaining = ReadIntents(intentPath);
+                    remaining.RemoveAll(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+                    AtomicFileStore.WriteJsonAtomic(intentPath, remaining);
+                }
             }
             catch { }
         }
@@ -126,7 +141,12 @@ public static class ScheduledTasks
     {
         var def = XDocument.Parse(xml);
         var root = def.Root!;
-        root.Element(root.Name.Namespace + "Settings")?.Element(root.Name.Namespace + "Enabled")?.Remove();
+        var settings = root.Element(root.Name.Namespace + "Settings");
+        if (settings != null)
+        {
+            settings.Element(root.Name.Namespace + "Enabled")?.Remove();
+            if (!settings.HasElements && !settings.HasAttributes) settings.Remove();
+        }
         return def;
     }
 
@@ -190,33 +210,54 @@ public static class ScheduledTasks
     {
         try
         {
-            dynamic tasks = folder.GetTasks(0);
             try
             {
-                for (int i = 1; i <= (int)tasks.Count; i++)
+                dynamic tasks = folder.GetTasks(0);
+                try
                 {
-                    dynamic task = tasks.Item(i);
-                    try
+                    int count = (int)tasks.Count;
+                    for (int i = 1; i <= count; i++)
                     {
-                        string? state = (int)task.State switch { 1 => "Task_Disabled", 2 => "Task_Queued", 3 => "Task_Ready", 4 => "Task_Running", _ => null };
-                        string path = task.Path;
-                        var metadata = new ScheduledTaskInfo(path, (bool)task.Enabled, state, File.Exists(BackupPath(path)));
                         try
                         {
-                            DateTime last = task.LastRunTime, next = task.NextRunTime;
-                            metadata = metadata with { LastRun = last.Year > 1900 ? last : null, NextRun = next.Year > 1900 ? next : null, LastResult = last.Year > 1900 ? (int)task.LastTaskResult : null };
+                            dynamic task = tasks.Item(i);
+                            try
+                            {
+                                string? state = (int)task.State switch { 1 => "Task_Disabled", 2 => "Task_Queued", 3 => "Task_Ready", 4 => "Task_Running", _ => null };
+                                string path = task.Path;
+                                var metadata = new ScheduledTaskInfo(path, (bool)task.Enabled, state, File.Exists(BackupPath(path)));
+                                try
+                                {
+                                    DateTime last = task.LastRunTime, next = task.NextRunTime;
+                                    metadata = metadata with { LastRun = last.Year > 1900 ? last : null, NextRun = next.Year > 1900 ? next : null, LastResult = last.Year > 1900 ? (int)task.LastTaskResult : null };
+                                }
+                                catch (COMException) { }
+                                result.Add(metadata);
+                            }
+                            finally { Marshal.ReleaseComObject(task); }
                         }
-                        catch (COMException) { }
-                        result.Add(metadata);
+                        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
                     }
-                    finally { Marshal.ReleaseComObject(task); }
                 }
+                finally { Marshal.ReleaseComObject(tasks); }
             }
-            finally { Marshal.ReleaseComObject(tasks); }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
 
-            dynamic folders = folder.GetFolders(0);
-            try { for (int i = 1; i <= (int)folders.Count; i++) ReadFolder(folders.Item(i), result); }
-            finally { Marshal.ReleaseComObject(folders); }
+            try
+            {
+                dynamic folders = folder.GetFolders(0);
+                try
+                {
+                    int folderCount = (int)folders.Count;
+                    for (int i = 1; i <= folderCount; i++)
+                    {
+                        try { ReadFolder(folders.Item(i), result); }
+                        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
+                    }
+                }
+                finally { Marshal.ReleaseComObject(folders); }
+            }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { }
         }
         finally { Marshal.ReleaseComObject(folder); }
     }

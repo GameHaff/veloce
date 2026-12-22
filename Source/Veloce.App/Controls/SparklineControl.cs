@@ -7,12 +7,22 @@ namespace Veloce.App.Controls;
 
 public class SparklineControl : FrameworkElement
 {
+    private static readonly SolidColorBrush DefaultStrokeBrush = CreateFrozenBrush(Color.FromRgb(0, 210, 255));
+    private static readonly SolidColorBrush DefaultFillBrush = CreateFrozenBrush(Color.FromArgb(40, 0, 210, 255));
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     public static readonly DependencyProperty ValuesProperty = DependencyProperty.Register(nameof(Values), typeof(List<double>), typeof(SparklineControl),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty StrokeBrushProperty = DependencyProperty.Register(nameof(StrokeBrush), typeof(Brush), typeof(SparklineControl),
-        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(0, 210, 255)), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(DefaultStrokeBrush, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty FillBrushProperty = DependencyProperty.Register(nameof(FillBrush), typeof(Brush), typeof(SparklineControl),
-        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromArgb(40, 0, 210, 255)), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(DefaultFillBrush, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public List<double>? Values { get => (List<double>?)GetValue(ValuesProperty); set => SetValue(ValuesProperty, value); }
     public Brush StrokeBrush { get => (Brush)GetValue(StrokeBrushProperty); set => SetValue(StrokeBrushProperty, value); }

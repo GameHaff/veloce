@@ -54,8 +54,15 @@ public class GameDetectionEngine : IDisposable
         lock (_monitoringGate)
         {
             if (_disposed) return;
-            _intervalMs = Math.Max(1000, intervalMs);
-            if (_discoveryEnabled) return;
+            int clamped = Math.Max(1000, intervalMs);
+            bool intervalChanged = _intervalMs != clamped;
+            _intervalMs = clamped;
+            if (_discoveryEnabled)
+            {
+                if (intervalChanged && _isRunning)
+                    _scanTimer.Change(_intervalMs, _intervalMs);
+                return;
+            }
             _discoveryEnabled = true;
             changed = UpdateTimerLocked();
         }
@@ -117,18 +124,31 @@ public class GameDetectionEngine : IDisposable
             _launchedGames.Clear();
         }
 
+        var consumedLaunches = new HashSet<TrackedGame>();
+        KeyValuePair<int, TrackedGame>[] exited = [];
         try
         {
-            var exited = _trackedGames.Where(e => HasExited(e.Value.Process)).ToArray();
+            exited = _trackedGames.Where(e => HasExited(e.Value.Process)).ToArray();
             foreach (var entry in exited) _trackedGames.Remove(entry.Key);
 
             // Register arrivals before reporting departures so a process swap keeps shared settings active.
             foreach (var launch in launches)
             {
                 if (_trackedGames.TryGetValue(launch.Process.Id, out var existing))
-                { if (!ReferenceEquals(launch.Process, existing.Process)) launch.Process.Dispose(); }
-                else if (HasExited(launch.Process)) launch.Process.Dispose();
-                else Register(launch);
+                {
+                    if (!ReferenceEquals(launch.Process, existing.Process)) launch.Process.Dispose();
+                    consumedLaunches.Add(launch);
+                }
+                else if (HasExited(launch.Process))
+                {
+                    launch.Process.Dispose();
+                    consumedLaunches.Add(launch);
+                }
+                else
+                {
+                    consumedLaunches.Add(launch);
+                    Register(launch);
+                }
             }
 
             if (_discoveryEnabled)
@@ -143,14 +163,24 @@ public class GameDetectionEngine : IDisposable
             foreach (var entry in exited)
             {
                 var game = entry.Value;
-                game.Process.Dispose();
+                try { game.Process.Dispose(); } catch { }
                 Logger.Info($"Game process '{game.Profile.Name}' exited (PID: {entry.Key})", "GameDetection");
-                GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = DateTime.UtcNow });
+                try { GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = DateTime.UtcNow }); }
+                catch (Exception ex) { Logger.Error($"GameExited handler error for '{game.Profile.Name}': {ex.Message}", "GameDetection"); }
             }
         }
         catch (Exception ex) { Logger.Error($"Game scan error: {ex.Message}", "GameDetection"); }
         finally
         {
+            foreach (var launch in launches)
+            {
+                if (!consumedLaunches.Contains(launch))
+                    try { launch.Process.Dispose(); } catch { }
+            }
+            foreach (var entry in exited)
+                try { entry.Value.Process.Dispose(); } catch { }
+
+            _activeGames = [.. _trackedGames.Values];
             bool changed = false;
             lock (_monitoringGate)
             {
@@ -184,7 +214,8 @@ public class GameDetectionEngine : IDisposable
         try { _profileRepo.RecordPlayed(tracked.Profile.Id, tracked.Profile.LastPlayed); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.Warning($"Could not update game history: {ex.Message}", "GameDetection"); }
         Logger.Info($"Game detected: '{tracked.Profile.Name}' (PID: {tracked.Process.Id})", "GameDetection");
-        GameStarted?.Invoke(tracked.Profile, tracked.Process, tracked.Session);
+        try { GameStarted?.Invoke(tracked.Profile, tracked.Process, tracked.Session); }
+        catch (Exception ex) { Logger.Error($"GameStarted handler error for '{tracked.Profile.Name}': {ex.Message}", "GameDetection"); }
     }
 
     private static GameSessionRecord NewSession(GameProfile profile) => new() { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow };

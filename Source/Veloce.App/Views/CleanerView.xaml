@@ -52,6 +52,7 @@
 <Border Grid.Row="3" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,14" Margin="0,12,0,0">
 <Grid>
 <StackPanel VerticalAlignment="Center">
+<TextBlock Text="{Binding CleanerFreedSummary}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,3" Visibility="{Binding CleanerStage, Converter={StaticResource StringToVis}, ConverterParameter=CleanCompleted}"/>
 <TextBlock Text="{Binding Loc[Cleaner_SafeGuarantee_Banner], Mode=OneWay, FallbackValue='안전 보장: 개인 파일, 게임 저장 데이터 및 레지스트리는 절대 삭제되지 않습니다.'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"/>
 </StackPanel>
 <controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmClean], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Cleaner_Btn_Clean], Mode=OneWay, FallbackValue='선택한 항목 정리 실행'}" Command="{Binding ExecuteCleanCommand}" Height="36" Padding="20,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>

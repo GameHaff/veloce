@@ -68,18 +68,20 @@ public class HardwareMonitorEngine : IDisposable
 
     private void InitializeCounters()
     {
+        DisposeCounters();
         try { _cpuPerformanceCounter = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total"); _cpuPerformanceCounter.NextValue(); }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or PlatformNotSupportedException)
         { _cpuPerformanceCounter?.Dispose(); _cpuPerformanceCounter = null; }
 
         _useNativeCpu = NativeMethods.GetActiveProcessorGroupCount() == 1;
         if (!_useNativeCpu)
         {
-            try { _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total"); _cpuCounter.NextValue(); }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+            try { _cpuCounter = new PerformanceCounter("Processor Information", "% Processor Time", "_Total"); _cpuCounter.NextValue(); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or PlatformNotSupportedException)
             { _cpuCounter?.Dispose(); _cpuCounter = null; }
         }
-        _gpuCounters = GpuEngineCounters.Open();
+        try { _gpuCounters = GpuEngineCounters.Open(); }
+        catch (Exception ex) { Logger.Warning($"GPU engine counters unavailable: {ex.Message}", "HardwareMonitor"); _gpuCounters = null; }
     }
 
     public static IReadOnlyDictionary<string, double> AggregateGpuEngines(IEnumerable<(string Instance, double Usage)> samples)
@@ -127,12 +129,14 @@ public class HardwareMonitorEngine : IDisposable
         if (_disposed || !_isRunning || Interlocked.Exchange(ref _sampling, 1) != 0) return;
         try
         {
+            bool priming = false;
             lock (_timerGate)
             {
                 if (_disposed || !_isRunning) return;
                 if (_primeSampling)
                 {
                     _primeSampling = false;
+                    priming = true;
                     _timer.Change(1000, _intervalMs);
                     _hasCpuBaseline = false; _gpuLastRead = 0; _gpuReads = 0;
                 }
@@ -140,10 +144,22 @@ public class HardwareMonitorEngine : IDisposable
             if (!_isInitialized) { InitializeStaticInfo(); InitializeCounters(); _isInitialized = true; }
             if (_disposed) return;
 
+            if (priming)
+            {
+                _ = ReadCpuUsage();
+                if (!_disposed && _gpuCounters != null)
+                {
+                    _gpuLastRead = Stopwatch.GetTimestamp();
+                    _gpuReads++;
+                    _gpuUsageByAdapter = AggregateGpuEngines(_gpuCounters.Read());
+                }
+                return;
+            }
+
             const double Gb = 1024d * 1024 * 1024;
             var data = new HardwareTelemetryData
             {
-                Timestamp = DateTime.Now, CpuSpeedGhz = ReadEffectiveCpuClock(), GpuVramTotalGb = _cachedVramTotalGb,
+                Timestamp = DateTime.UtcNow, CpuSpeedGhz = ReadEffectiveCpuClock(), GpuVramTotalGb = _cachedVramTotalGb,
                 CpuName = string.IsNullOrEmpty(_cachedCpuName) ? "Processor" : _cachedCpuName,
                 GpuName = string.IsNullOrEmpty(_cachedGpuName) ? "GPU Adapter" : _cachedGpuName
             };
@@ -154,7 +170,8 @@ public class HardwareMonitorEngine : IDisposable
             {
                 data.RamTotalGb = Math.Round(mem.ullTotalPhys / Gb, 1);
                 data.RamAvailGb = Math.Round(mem.ullAvailPhys / Gb, 1);
-                data.RamUsedGb = Math.Round(data.RamTotalGb - data.RamAvailGb, 1);
+                double usedBytes = mem.ullTotalPhys >= mem.ullAvailPhys ? mem.ullTotalPhys - mem.ullAvailPhys : 0;
+                data.RamUsedGb = Math.Round(usedBytes / Gb, 1);
                 data.RamUsagePercent = Math.Clamp(mem.dwMemoryLoad, 0, 100);
                 data.RamPageFileTotalGb = Math.Round(mem.ullTotalPageFile / Gb, 1);
                 data.RamPageFileAvailGb = Math.Round(mem.ullAvailPageFile / Gb, 1);

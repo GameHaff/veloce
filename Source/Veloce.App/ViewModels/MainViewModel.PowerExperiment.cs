@@ -14,7 +14,15 @@ public partial class MainViewModel
 {
     public sealed record ExperimentPowerPlan(Guid Id, string Label);
     public ExperimentPowerPlan[] ExperimentPowerPlans { get; private set; } = [];
-    public Guid? SelectedExperimentPowerPlan { get; set; }
+    public Guid? SelectedExperimentPowerPlan
+    {
+        get => field;
+        set
+        {
+            if (SetProperty(ref field, value))
+                CommandManager.InvalidateRequerySuggested();
+        }
+    }
     private string? _experimentPowerStatus;
     private (string SessionId, PowerPlanApproval Approval)? _experimentPreview;
     public bool CanConfirmExperiment => _experimentPreview.HasValue && !IsCapturingFrames && !IsBusy;
@@ -33,12 +41,12 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ExperimentPowerPlans));
         if (SelectedCaptureSessionId is { } sid && _gameDetectionEngine?.GetActiveTarget(sid) is { } target &&
             Guid.TryParse(target.Profile.PowerPlanGuid, out var pref) && ExperimentPowerPlans.Any(p => p.Id == pref))
-        { SelectedExperimentPowerPlan = pref; OnPropertyChanged(nameof(SelectedExperimentPowerPlan)); }
+        { SelectedExperimentPowerPlan = pref; }
         CommandManager.InvalidateRequerySuggested();
     });
 
     public ICommand ApplyExperimentPowerPlanCommand => field ??= new RelayCommand(_ => PreviewExperimentPowerPlan(),
-        _ => !App.IsSafeMode && !IsCapturingFrames && !IsBusy && SelectedCaptureSessionId != null && ExperimentPowerPlans.Length > 0);
+        _ => !App.IsSafeMode && !IsCapturingFrames && !IsBusy && SelectedCaptureSessionId != null && SelectedExperimentPowerPlan.HasValue && ExperimentPowerPlans.Length > 0);
 
     public ICommand ConfirmExperimentPowerPlanCommand => field ??= new RelayCommand(async _ => await ConfirmExperimentPowerPlanAsync(), _ => CanConfirmExperiment);
 
@@ -47,24 +55,36 @@ public partial class MainViewModel
         SetExperimentPreview(null);
         TryIgnore(() => _captureCancellation?.Cancel());
         await RestoreExperimentPowerPlansAsync();
-        UpdateExperimentStatus(Loc[_deferredRestores.Count > 0 ? "Conflict_Blocked" : HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
+        bool hasDeferred;
+        lock (_sessionStateLock) hasDeferred = _deferredRestores.Count > 0;
+        UpdateExperimentStatus(Loc[hasDeferred ? "Conflict_Blocked" : HasUnfinishedSessions ? "Experiment_Review" : "Experiment_Stopped"]);
     });
 
     internal async Task RestoreExperimentPowerPlansAsync(bool forceShutdown = false)
     {
         if (_snapshotEngine == null) return;
-        var owned = _gameSessions.Values.Select(g => g.Snapshot?.Id).Concat(_deferredRestores).ToHashSet();
+        HashSet<string?> owned;
+        lock (_sessionStateLock)
+            owned = _gameSessions.Values.Select(g => g.Snapshot?.Id).Concat(_deferredRestores).ToHashSet();
         foreach (var id in ReadSnapshots().Where(s => s.IsPowerPlanExperiment && s.CanRetry && owned.Contains(s.Id)).Select(s => s.Id).ToArray())
-            await RestoreSnapshotsAsync(id, forceShutdown: forceShutdown);
+            await RestoreSnapshotsAsync(id, forceShutdown: forceShutdown).ConfigureAwait(false);
     }
 
     private void UpdateExperimentStatus(string status) { _experimentPowerStatus = status; OnPropertyChanged(nameof(ExperimentPowerStatus)); }
 
     internal async Task<SnapshotRecord?> ApplyApprovedPowerPlanToSessionAsync(GameProfile profile, Process? target, GameSessionRecord session, PowerPlanApproval approval)
     {
-        if (_gameSessions.Count != 1 || _gameSessions.GetValueOrDefault(session.Id) is not { Ended: false } active) return null;
-        var applied = await ApplyBoostAsync(profile, target, session, approvedPowerPlan: approval);
-        AssignSessionSnapshotIfApplicable(active, applied);
+        ActiveGameSession? active;
+        lock (_sessionStateLock)
+        {
+            if (_gameSessions.Count != 1 || !_gameSessions.TryGetValue(session.Id, out active) || active.Ended) return null;
+        }
+        var applied = await ApplyBoostAsync(profile, target, session, approvedPowerPlan: approval).ConfigureAwait(false);
+        lock (_sessionStateLock)
+        {
+            if (_gameSessions.TryGetValue(session.Id, out var current) && !current.Ended)
+                AssignSessionSnapshotIfApplicable(current, applied);
+        }
         return applied;
     }
 
@@ -90,13 +110,17 @@ public partial class MainViewModel
         var (sessionId, approval) = preview;
         await RunOptimizationAsync(async () =>
         {
+            ActiveGameSession? active = null;
+            bool sessionValid;
+            lock (_sessionStateLock)
+                sessionValid = _gameSessions.Count == 1 && _gameSessions.TryGetValue(sessionId, out active) && !active.Ended;
             if (App.IsSafeMode || IsCapturingFrames || SelectedCaptureSessionId != sessionId || SelectedExperimentPowerPlan != approval.Target ||
-                _snapshotEngine == null || _boostEngine == null || _gameSessions.Count != 1 || !_gameSessions.TryGetValue(sessionId, out var active) ||
-                active.Ended || _gameDetectionEngine?.GetActiveTarget(sessionId) is not { } game || PowerPlanOptimizer.GetActiveSchemeGuid() != approval.Before)
+                _snapshotEngine == null || _boostEngine == null || !sessionValid || active == null ||
+                _gameDetectionEngine?.GetActiveTarget(sessionId) is not { } game || PowerPlanOptimizer.GetActiveSchemeGuid() != approval.Before)
             { UpdateExperimentStatus(Loc["Experiment_Review"]); return; }
             using var target = OpenDetectedProcess(game.Process);
             if (target is not { HasExited: false }) { UpdateExperimentStatus(Loc["Experiment_Review"]); return; }
-            var applied = await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, approval);
+            var applied = await ApplyApprovedPowerPlanToSessionAsync(game.Profile, target, active.Session, approval).ConfigureAwait(false);
             UpdateExperimentStatus(Loc[applied is { IsPersisted: true, ApplyFailed: false, IsActive: true } ? "Experiment_Applied" : "Experiment_Review"]);
         });
     }

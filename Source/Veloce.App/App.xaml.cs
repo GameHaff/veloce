@@ -31,7 +31,7 @@ public partial class App : Application
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWaitHandle;
     private TrayIcon? _trayIcon;
-    private bool _windowStylesLoaded, _hidingMainWindow, _exiting, _windowWasMaximized;
+    private bool _windowStylesLoaded, _hidingMainWindow, _exiting, _shutdownComplete, _windowWasMaximized;
     private Rect? _windowBounds;
     public static bool IsSafeMode { get; set; }
 
@@ -175,7 +175,7 @@ public partial class App : Application
                 var created = MainWindow = new MainWindow(model);
                 if (_windowBounds is { IsEmpty: false } b) { var c = ClampBoundsToVirtualScreen(b); (created.Width, created.Height, created.Left, created.Top, created.WindowStartupLocation) = (c.Width, c.Height, c.Left, c.Top, WindowStartupLocation.Manual); }
                 if (_windowWasMaximized) created.WindowState = WindowState.Maximized;
-                created.Closing += async (_, args) => { if (_exiting || _hidingMainWindow) return; args.Cancel = true; if (_trayIcon != null) { QueueHideMainWindow(created); return; } await ShutdownFromUserAsync("WindowClosing"); };
+                created.Closing += async (_, args) => { if (_hidingMainWindow || _shutdownComplete) return; args.Cancel = true; if (_exiting) return; if (_trayIcon != null) { QueueHideMainWindow(created); return; } await ShutdownFromUserAsync("WindowClosing"); };
                 created.StateChanged += (_, _) => { if (created.WindowState != WindowState.Minimized) _windowWasMaximized = created.WindowState == WindowState.Maximized; else QueueHideMainWindow(created); };
                 created.Closed += (_, _) => { if (!_hidingMainWindow && _trayIcon != null) ExitFromTray(); };
             }
@@ -210,7 +210,7 @@ public partial class App : Application
         if (_exiting) return;
         _exiting = true;
         try { if (_mainViewModel != null) await _mainViewModel.ShutdownAsync(); } catch (Exception ex) { LogCrash(origin, ex); }
-        finally { Logger.Flush(TimeSpan.FromSeconds(2)); Shutdown(); }
+        finally { _shutdownComplete = true; Logger.Flush(TimeSpan.FromSeconds(2)); Shutdown(); }
     }
 
     private async void ExitFromTray() => await ShutdownFromUserAsync("ExitFromTray");
@@ -239,7 +239,9 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, args) => { LogCrash("TaskScheduler.UnobservedTaskException", args.Exception); args.SetObserved(); };
     }
 
-    private static void AppendRotatedLog(string fileName, string content, object syncLock)
+    internal static void AppendStartupLog(string content) => AppendRotatedLog("startup.log", content, BootLogLock);
+
+    internal static void AppendRotatedLog(string fileName, string content, object syncLock)
     {
         try
         {
@@ -255,7 +257,7 @@ public partial class App : Application
         catch { }
     }
 
-    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Info(msg, "App"); AppendRotatedLog("startup.log", $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n", BootLogLock); }
+    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Info(msg, "App"); AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n"); }
 
     private static void LogCrash(string source, Exception ex)
     {

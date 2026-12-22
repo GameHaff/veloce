@@ -47,8 +47,20 @@ public sealed class UbisoftScanner : IGameScanner
     internal static GameProfile? ReadInstalledGame(string? title, string? directory, string? icon)
     {
         if (string.IsNullOrWhiteSpace(icon)) return null;
-        int sep = icon.LastIndexOf(',');
-        string exe = (sep >= 0 && int.TryParse(icon.AsSpan(sep + 1), out _) ? icon[..sep] : icon).Trim().Trim('"');
+        string trimmed = icon.Trim();
+        string exe;
+        if (trimmed.StartsWith('"') && trimmed.IndexOf('"', 1) is > 1 and int closingQuote)
+        {
+            exe = trimmed[1..closingQuote].Trim();
+            int innerSep = exe.LastIndexOf(',');
+            if (innerSep >= 0 && int.TryParse(exe.AsSpan(innerSep + 1), out _) && !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                exe = exe[..innerSep].Trim();
+        }
+        else
+        {
+            int sep = trimmed.LastIndexOf(',');
+            exe = (sep >= 0 && int.TryParse(trimmed.AsSpan(sep + 1), out _) ? trimmed[..sep] : trimmed).Trim().Trim('"').Trim();
+        }
         if (!Path.IsPathFullyQualified(exe)) return null;
         string name = Path.GetFileNameWithoutExtension(exe);
         if (ExecutableCandidate.IsAuxiliary(exe) || name.Equals("UbisoftConnect", StringComparison.OrdinalIgnoreCase) || name.Equals("upc", StringComparison.OrdinalIgnoreCase))

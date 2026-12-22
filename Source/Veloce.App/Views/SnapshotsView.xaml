@@ -22,6 +22,15 @@
 </StackPanel>
 </Grid>
 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}">
+<StackPanel>
+<Border Style="{StaticResource SurfaceCard}" BorderBrush="{DynamicResource AccentOrangeBrush}" BorderThickness="1" Margin="0,0,0,10" Visibility="{Binding HasUnreadableSnapshots, Converter={StaticResource BoolToVis}}">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBlock Text="{Binding Loc[Snapshots_CorruptBanner], Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+<Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_QuarantineBtn], Mode=OneWay}" Command="{Binding QuarantineCorruptSnapshotsCommand}" Height="30" Padding="12,0" VerticalAlignment="Center"/>
+</Grid>
+</Border>
+<TextBlock Text="{Binding CorruptSnapshotStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding HasCorruptSnapshotStatusMessage, Converter={StaticResource BoolToVis}}"/>
 <ItemsControl ItemsSource="{Binding Snapshots}">
 <ItemsControl.ItemTemplate><DataTemplate>
 <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,10">
@@ -48,6 +57,7 @@
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>
+</StackPanel>
 </ScrollViewer>
 <Grid Grid.Row="1" Visibility="{Binding IsShowingSessionHistory, Converter={StaticResource BoolToVis}}">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>

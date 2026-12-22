@@ -24,12 +24,14 @@ public class DebloatViewModel : ViewModelBase
     public string DebloatLastUpdated { get; set => SetProperty(ref field, value); } = "-";
     public string DebloatSearchQuery { get; set { if (SetProperty(ref field, value)) { DebloatItemsView.Refresh(); UpdateDebloatSearchResultText(); } } } = string.Empty;
     public string DebloatSearchResultText { get; set => SetProperty(ref field, value); } = string.Empty;
+    public string CurrentDebloatFilter => _currentDebloatFilter;
     public bool IsShowingDebloatHistory => _currentDebloatFilter.Equals("History", StringComparison.OrdinalIgnoreCase);
     public bool IsShowingDebloatPackages => !IsShowingDebloatHistory;
     public bool IsDebloatHistoryEmpty => DebloatHistory.Count == 0;
     public ICommand RefreshDebloatCommand { get; }
     public ICommand SetDebloatFilterCommand { get; }
     public Action<bool, string> SetBusyAction { get; set; } = delegate { };
+    public Action<string, string, string> ShowErrorAction { get; set; } = delegate { };
 
     public DebloatViewModel()
     {
@@ -43,10 +45,12 @@ public class DebloatViewModel : ViewModelBase
             if (IsShowingDebloatHistory) RefreshHistory();
             DebloatItemsView.Refresh();
             UpdateDebloatSearchResultText();
-            Notify(nameof(IsShowingDebloatHistory), nameof(IsShowingDebloatPackages), nameof(IsDebloatHistoryEmpty));
+            Notify(nameof(CurrentDebloatFilter), nameof(IsShowingDebloatHistory), nameof(IsShowingDebloatPackages), nameof(IsDebloatHistoryEmpty));
         });
         RefreshHistory();
     }
+
+    public void RefreshLocalizedText() => UpdateDebloatSearchResultText();
 
     private bool FilterDebloatItem(object obj)
     {
@@ -72,7 +76,7 @@ public class DebloatViewModel : ViewModelBase
     private void UpdateDebloatSearchResultText()
     {
         int count = IsShowingDebloatHistory ? DebloatHistory.Count : DebloatItemsView.Cast<object>().Count();
-        DebloatSearchResultText = $"{count}개 항목";
+        DebloatSearchResultText = string.Format(Loc["Debloat_ItemCountFormat"], count);
     }
 
     public void RefreshHistory()
@@ -97,7 +101,11 @@ public class DebloatViewModel : ViewModelBase
             {
                 DebloatPackages.Clear();
                 if (result.State == DebloatScanState.ScanSucceeded) foreach (var p in result.Packages) DebloatPackages.Add(p);
-                else if (result.State == DebloatScanState.ScanFailed) Logger.Error($"Debloat scan failed: {result.ErrorMessage}", "DebloatVM");
+                else if (result.State == DebloatScanState.ScanFailed)
+                {
+                    Logger.Error($"Debloat scan failed: {result.ErrorMessage}", "DebloatVM");
+                    ShowErrorAction(Loc["Debloat_Title"], Loc["Common_Error"], result.ErrorMessage);
+                }
                 DebloatItemsView.Refresh(); RefreshHistory(); UpdateDebloatSearchResultText();
                 DebloatLastUpdated = DateTime.Now.ToString("HH:mm");
             });
@@ -105,21 +113,24 @@ public class DebloatViewModel : ViewModelBase
         finally { SetBusyAction(false, string.Empty); }
     }
 
-    public Task RemoveDebloatPackageAsync(AppxPackageItem package) => RemoveDebloatPackageCoreAsync(package, false);
-    public Task RemoveUnclassifiedPackageAsync(AppxPackageItem package) => RemoveDebloatPackageCoreAsync(package, true);
+    public Task<DebloatRemovalState> RemoveDebloatPackageAsync(AppxPackageItem package) => RemoveDebloatPackageCoreAsync(package, false);
+    public Task<DebloatRemovalState> RemoveUnclassifiedPackageAsync(AppxPackageItem package) => RemoveDebloatPackageCoreAsync(package, true);
 
-    private async Task RemoveDebloatPackageCoreAsync(AppxPackageItem package, bool allowUnclassifiedConfirmed)
+    private async Task<DebloatRemovalState> RemoveDebloatPackageCoreAsync(AppxPackageItem package, bool allowUnclassifiedConfirmed)
     {
-        if (package == null || (!package.IsRemovable && !(allowUnclassifiedConfirmed && package.CanRemoveWithConsent))) return;
-        SetBusyAction(true, $"제거 중: {package.Name}...");
+        if (package == null || (!package.IsRemovable && !(allowUnclassifiedConfirmed && package.CanRemoveWithConsent)))
+            return DebloatRemovalState.RemoveFailed;
+        SetBusyAction(true, $"{Loc["Debloat_RemoveBtn"]}: {package.Name}");
         try
         {
             var state = await _debloatManager.RemovePackageAsync(package, allowUnclassifiedConfirmed);
             RunOnUI(() =>
             {
                 if (state == DebloatRemovalState.RemoveVerified) DebloatPackages.Remove(package);
+                else ShowErrorAction(Loc["Debloat_Title"], Loc["Common_Error"], package.Name);
                 RefreshHistory(); DebloatItemsView.Refresh(); UpdateDebloatSearchResultText();
             });
+            return state;
         }
         finally { SetBusyAction(false, string.Empty); }
     }

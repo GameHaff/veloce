@@ -23,12 +23,26 @@ public class EpicGamesScanner : IGameScanner
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(file));
                 var r = doc.RootElement;
-                string Str(string p) => r.TryGetProperty(p, out var prop) ? prop.GetString() ?? "" : "";
+                if (IsExcludedManifest(r)) continue;
+                string Str(string p) => r.TryGetProperty(p, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? "" : "";
                 if (CreateProfile(Str("DisplayName"), Str("InstallLocation"), Str("LaunchExecutable")) is { } profile) list.Add(profile);
             }
             catch { }
         }
     });
+
+    internal static bool IsExcludedManifest(JsonElement root)
+    {
+        if (root.TryGetProperty("bIsIncompleteInstall", out var inc) && inc.ValueKind == JsonValueKind.True)
+            return true;
+        if (root.TryGetProperty("AppCategories", out var cats) && cats.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var c in cats.EnumerateArray())
+                if (c.ValueKind == JsonValueKind.String && string.Equals(c.GetString(), "engines", StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+        return false;
+    }
 
     internal static GameProfile? CreateProfile(string name, string installLocation, string launchExecutable)
     {

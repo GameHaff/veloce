@@ -62,6 +62,9 @@ namespace Veloce.Tests
             resources["CountToVis"] = new CountToVisibilityConverter();
             resources["InvertBool"] = new InverseBoolConverter();
             resources["InverseBool"] = new InverseBoolConverter();
+            resources["StatusBgConverter"] = new StatusBgConverter();
+            resources["StatusTextConverter"] = new StatusTextConverter();
+            resources["StringEquals"] = new StringEqualsConverter();
         }
     }
 }

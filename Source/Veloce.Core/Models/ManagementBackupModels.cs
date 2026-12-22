@@ -26,6 +26,7 @@ public sealed class DebloatHistoryRecord
     public string Publisher { get; set; } = string.Empty;
     public string InstallLocation { get; set; } = string.Empty;
     public DateTime RemovedAtUtc { get; set; } = DateTime.UtcNow;
+    public string RemovedAtLocal => RemovedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     public string VerificationState { get; set; } = "Requested";
     public DateTime? RecoveredAtUtc { get; set; }
 }

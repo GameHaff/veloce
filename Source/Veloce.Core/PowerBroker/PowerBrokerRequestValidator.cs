@@ -19,7 +19,7 @@ public static class PowerBrokerRequestValidator
 {
     private static readonly Regex SidPattern = new(@"^S-1-\d+(-\d+)+$", RegexOptions.Compiled);
     private static readonly Regex SafeServiceNamePattern = new(@"^[A-Za-z0-9_.\-\$ ]{1,256}$", RegexOptions.Compiled);
-    private static readonly HashSet<string> AllowedApplyStartTypes = new(StringComparer.OrdinalIgnoreCase) { "Manual", "Automatic" };
+    private static readonly HashSet<string> AllowedApplyStartTypes = new(StringComparer.OrdinalIgnoreCase) { "Manual", "Automatic", "AutomaticDelayedStart" };
     private static readonly HashSet<string> AllowedRestoreStartTypes = new(StringComparer.OrdinalIgnoreCase) { "Manual", "Automatic", "Disabled", "AutomaticDelayedStart" };
 
     public static PowerBrokerValidation Validate(PowerBrokerRequest? request, string requestFilePath, Func<string, string?> profilePathForSid, Func<string, string?> readSnapshotJson, IReadOnlyCollection<Guid> knownSchemes, Guid currentActiveScheme, DateTime utcNow) =>

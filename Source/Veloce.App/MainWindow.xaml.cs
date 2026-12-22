@@ -51,7 +51,7 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; }
         else if (e.Key == Key.Escape && SearchPopup.IsOpen) { SearchPopup.IsOpen = false; e.Handled = true; }
-        else if (e.Key == Key.Enter && Keyboard.FocusedElement is RadioButton { Command: { } cmd } btn && cmd.CanExecute(btn.CommandParameter)) { cmd.Execute(btn.CommandParameter); e.Handled = true; }
+        else if (e.Key == Key.Enter && Keyboard.FocusedElement is RadioButton { Command: { } cmd } btn && cmd.CanExecute(btn.CommandParameter)) { btn.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true); cmd.Execute(btn.CommandParameter); e.Handled = true; }
     }
 
     private void SearchChanged(object sender, TextChangedEventArgs e) => UpdateSearch();

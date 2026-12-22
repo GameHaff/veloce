@@ -80,12 +80,6 @@ public static class BackgroundInitializationManager
     {
         string msg = $"[INIT] {stage} (Success: {success})";
         Logger.Info(msg, "InitializationManager");
-        try
-        {
-            string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Logs");
-            Directory.CreateDirectory(logDir);
-            File.AppendAllText(Path.Combine(logDir, "startup.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");
-        }
-        catch { }
+        App.AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n");
     }
 }

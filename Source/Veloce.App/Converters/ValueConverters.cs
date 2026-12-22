@@ -70,15 +70,22 @@ public class InverseBoolConverter : IValueConverter
 
 public class InvertBoolConverter : InverseBoolConverter { }
 
+public class StringEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type t, object p, CultureInfo c) =>
+        string.Equals(value?.ToString(), p?.ToString(), StringComparison.OrdinalIgnoreCase);
+    public object ConvertBack(object value, Type t, object p, CultureInfo c) => Binding.DoNothing;
+}
+
 internal static class BadgeLookup
 {
     internal static object Resolve(object? value, string suffix, Color fallback)
     {
         string s = value?.ToString() ?? "";
-        string prefix = s.Contains("보호됨") || s.Contains("Protected") ? "BadgeProtected" :
-            s.Contains("유지") || s.Contains("Keep") ? "BadgeKeep" :
-            s.Contains("선택 사항") || s.Contains("Optional") ? "BadgeOptional" :
-            s.Contains("제거 고려") || s.Contains("Consider Removal") ? "BadgeRemoval" : "BadgeUnknown";
+        string prefix = s.Contains("보호") || s.Contains("Protected", StringComparison.OrdinalIgnoreCase) ? "BadgeProtected" :
+            s.Contains("유지") || s.Contains("Keep", StringComparison.OrdinalIgnoreCase) ? "BadgeKeep" :
+            s.Contains("선택 사항") || s.Contains("Optional", StringComparison.OrdinalIgnoreCase) ? "BadgeOptional" :
+            s.Contains("제거 고려") || s.Contains("Consider Removal", StringComparison.OrdinalIgnoreCase) ? "BadgeRemoval" : "BadgeUnknown";
         return Application.Current?.TryFindResource(prefix + suffix) ?? new SolidColorBrush(fallback);
     }
 }

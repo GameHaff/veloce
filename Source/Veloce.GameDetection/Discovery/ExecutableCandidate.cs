@@ -6,12 +6,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
 
 namespace Veloce.GameDetection.Discovery;
 
 internal static class ExecutableCandidate
 {
-    private static readonly string[] AuxTerms = ["crash", "unins", "redist", "setup", "install", "launcher", "anticheat", "anti-cheat"];
+    private static readonly string[] AuxTerms = ["crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install", "launcher", "anticheat", "anti-cheat"];
 
     // Directory scans cannot determine game identity from file size alone; filter well-known helpers.
     internal static bool IsAuxiliary(string path)
@@ -24,14 +25,14 @@ internal static class ExecutableCandidate
     internal static string? TryNormalizePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
-        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"'))); }
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"').Trim())); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return null; }
     }
 
     internal static string? TryResolveContainedPath(string? baseDirectory, string? childPath, bool requireExe = false)
     {
         if (string.IsNullOrWhiteSpace(baseDirectory) || string.IsNullOrWhiteSpace(childPath)) return null;
-        string trimmedChild = childPath.Trim().Trim('"');
+        string trimmedChild = childPath.Trim().Trim('"').Trim();
         if (Path.IsPathRooted(trimmedChild)) return null;
 
         string? normalizedBase = TryNormalizePath(baseDirectory);
@@ -42,6 +43,8 @@ internal static class ExecutableCandidate
             string relative = Path.GetRelativePath(normalizedBase, resolved);
             if (relative is "." or ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
                 relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
+                return null;
+            if ((File.Exists(resolved) || Directory.Exists(resolved)) && PowerBrokerProtocol.HasReparsePointInPath(resolved))
                 return null;
             return !requireExe || Path.GetExtension(resolved).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? resolved : null;
         }

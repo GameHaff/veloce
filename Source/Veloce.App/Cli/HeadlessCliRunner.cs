@@ -18,7 +18,8 @@ public static class HeadlessCliRunner
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly string[] SupportedCommands = ["--restore-all", "--status", "--export-preset", "--import-preset"];
-    private static readonly HashSet<string> AppSwitchArgs = new(StringComparer.OrdinalIgnoreCase) { "--console", "-c", "--safe-mode", "/safe", "-safe" };
+    private static readonly HashSet<string> AppSwitchArgs = new(StringComparer.OrdinalIgnoreCase)
+        { "--console", "-c", "--safe-mode", "/safe", "-safe", "-tray", "--minimized", "/minimized", "-silent" };
 
     public static bool IsHeadlessCommand(string[]? args) =>
         args is { Length: > 0 } && args.Any(a => SupportedCommands.Any(c => c.Equals(a, StringComparison.OrdinalIgnoreCase)));
@@ -39,12 +40,15 @@ public static class HeadlessCliRunner
                 if (cliArgs.Length != 1) return Fail(output, "--status takes no additional arguments.");
                 var snapshots = snapshotEngine.GetAllSnapshots();
                 var active = snapshots.Where(s => s.CanRetry).ToArray();
+                bool unreadable = snapshotEngine.HasUnreadableSnapshots;
                 return Ok(output, new
                 {
                     ok = true, command = "status", version = "2.0.0",
                     windows = WindowsVersionInfo.ReleaseLabel, build = WindowsVersionInfo.BuildNumber, isArm64 = WindowsVersionInfo.IsArm64,
                     isElevated = PowerBrokerClient.IsElevated(), brokerAvailable = PowerBrokerClient.IsBrokerAvailable(),
-                    totalSnapshots = snapshots.Count, restorableSnapshots = active.Length, recoveryRequired = snapshots.Any(s => s.RecoveryRequired),
+                    totalSnapshots = snapshots.Count, restorableSnapshots = active.Length,
+                    hasUnreadableSnapshots = unreadable,
+                    recoveryRequired = snapshots.Any(s => s.RecoveryRequired) || unreadable,
                     snapshots = active.Select(s => new { id = s.Id, game = s.GameName, createdAtUtc = s.CreatedAt, pendingItems = s.Items.Count(i => i.NeedsRestore), conflicts = s.Items.Count(i => i.HasRestoreConflict) }).ToArray()
                 });
             }
@@ -53,6 +57,7 @@ public static class HeadlessCliRunner
             {
                 if (cliArgs.Length != 1) return Fail(output, "--restore-all takes no additional arguments.");
                 var candidates = snapshotEngine.GetAllSnapshots().Where(s => s.CanRetry).OrderByDescending(s => s.CreatedAt).ToArray();
+                bool unreadable = snapshotEngine.HasUnreadableSnapshots;
                 List<string> restoredIds = [], failedIds = [];
                 foreach (var snap in candidates)
                 {
@@ -61,8 +66,8 @@ public static class HeadlessCliRunner
                         : new SnapshotRestoreResult(true, snapshotEngine.SaveSnapshot(snap));
                     (res.SettingsRestored && res.Saved ? restoredIds : failedIds).Add(snap.Id);
                 }
-                bool ok = failedIds.Count == 0;
-                WriteJson(output, new { ok, command = "restore-all", processed = candidates.Length, restored = restoredIds, failed = failedIds });
+                bool ok = failedIds.Count == 0 && !unreadable;
+                WriteJson(output, new { ok, command = "restore-all", processed = candidates.Length, restored = restoredIds, failed = failedIds, hasUnreadableSnapshots = unreadable });
                 return ok ? 0 : 1;
             }
 

@@ -11,22 +11,26 @@ namespace Veloce.App.ViewModels;
 public class CleanerViewModel : ViewModelBase
 {
     private readonly CleanerEngine _cleanerEngine = new();
+    private int _isOperating;
     public LocalizationManager Loc => LocalizationManager.Instance;
     public ObservableCollection<CleanerCategoryResult> CleanerResults { get; } = [];
-    public CleanerStage CleanerStage { get; set => SetProperty(ref field, value); } = CleanerStage.ReadyToScan;
+    public CleanerStage CleanerStage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = CleanerStage.ReadyToScan;
     public string CleanableBytesFormatted { get; set => SetProperty(ref field, value); } = "0 MB";
-    public string FreedBytesFormatted { get; set => SetProperty(ref field, value); } = "0 MB";
+    public string FreedBytesFormatted { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = "0 MB";
+    public string CleanerFreedSummary => string.Format(Loc["Cleaner_FreedSummary"], FreedBytesFormatted);
     public string CleanerLastUpdated { get; set => SetProperty(ref field, value); } = "-";
     public Action<bool, string> SetBusyAction { get; set; } = delegate { };
 
-    public ICommand ScanCleanerCommand => field ??= new RelayCommand(async _ => await ScanCleanerAsync());
-    public ICommand ExecuteCleanCommand => field ??= new RelayCommand(async _ => await CleanStorageAsync());
+    public ICommand ScanCleanerCommand => field ??= new RelayCommand(async _ => await ScanCleanerAsync(), _ => System.Threading.Volatile.Read(ref _isOperating) == 0);
+    public ICommand ExecuteCleanCommand => field ??= new RelayCommand(async _ => await CleanStorageAsync(), _ => System.Threading.Volatile.Read(ref _isOperating) == 0 && CleanerResults.Any(r => r.IsSelected));
     public ICommand SelectAllCleanerCommand => field ??= new RelayCommand(_ => SetAllCleanerSelected(true));
     public ICommand DeselectAllCleanerCommand => field ??= new RelayCommand(_ => SetAllCleanerSelected(false));
     public ICommand ToggleCleanerItemCommand => field ??= new RelayCommand(_ => UpdateCleanableTotal());
 
     public async Task ScanCleanerAsync()
     {
+        if (System.Threading.Interlocked.CompareExchange(ref _isOperating, 1, 0) != 0) return;
+        CommandManager.InvalidateRequerySuggested();
         SetBusyAction(true, Loc["Cleaner_Title"]);
         CleanerStage = CleanerStage.Scanning;
         try
@@ -41,13 +45,20 @@ public class CleanerViewModel : ViewModelBase
                 CleanerLastUpdated = DateTime.Now.ToString("HH:mm");
             });
         }
-        finally { SetBusyAction(false, string.Empty); }
+        finally
+        {
+            System.Threading.Interlocked.Exchange(ref _isOperating, 0);
+            SetBusyAction(false, string.Empty);
+            RunOnUI(CommandManager.InvalidateRequerySuggested);
+        }
     }
 
     public async Task CleanStorageAsync()
     {
         var targets = CleanerResults.Where(r => r.IsSelected).ToList();
         if (targets.Count == 0) return;
+        if (System.Threading.Interlocked.CompareExchange(ref _isOperating, 1, 0) != 0) return;
+        CommandManager.InvalidateRequerySuggested();
         SetBusyAction(true, Loc["Cleaner_Btn_Clean"]);
         try
         {
@@ -60,7 +71,12 @@ public class CleanerViewModel : ViewModelBase
                 CleanerStage = CleanerStage.CleanCompleted;
             });
         }
-        finally { SetBusyAction(false, string.Empty); }
+        finally
+        {
+            System.Threading.Interlocked.Exchange(ref _isOperating, 0);
+            SetBusyAction(false, string.Empty);
+            RunOnUI(CommandManager.InvalidateRequerySuggested);
+        }
     }
 
     private void SetAllCleanerSelected(bool isSelected)

@@ -40,12 +40,12 @@ public sealed class GogScanner : IGameScanner
 
     internal static GameProfile? CreateProfile(string? name, string? root, string? command, string launcher = "GOG")
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root) || string.IsNullOrWhiteSpace(command)) return null;
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(command)) return null;
         try
         {
             string? directory = ExecutableCandidate.TryNormalizePath(root);
             if (directory == null || !Path.IsPathFullyQualified(directory)) return null;
-            string token = ExtractExecutableToken(command);
+            string token = ExtractExecutableToken(command).Trim();
             if (string.IsNullOrWhiteSpace(token)) return null;
 
             string executable = ExecutableCandidate.TryNormalizePath(Path.GetFullPath(token, directory)) ?? string.Empty;
@@ -66,15 +66,15 @@ public sealed class GogScanner : IGameScanner
     private static string ExtractExecutableToken(string command)
     {
         string trimmed = command.Trim();
-        if (trimmed.StartsWith('"') && trimmed.IndexOf('"', 1) is > 1 and int endQuote) return trimmed[1..endQuote];
+        if (trimmed.StartsWith('"') && trimmed.IndexOf('"', 1) is > 1 and int endQuote) return trimmed[1..endQuote].Trim();
         for (int from = 0; from < trimmed.Length;)
         {
             int idx = trimmed.IndexOf(".exe", from, StringComparison.OrdinalIgnoreCase);
             if (idx < 0) break;
             int after = idx + 4;
-            if (after == trimmed.Length || char.IsWhiteSpace(trimmed[after])) return trimmed[..after].Trim('"');
+            if (after == trimmed.Length || char.IsWhiteSpace(trimmed[after])) return trimmed[..after].Trim('"').Trim();
             from = after;
         }
-        return trimmed.Trim('"');
+        return trimmed.Trim('"').Trim();
     }
 }

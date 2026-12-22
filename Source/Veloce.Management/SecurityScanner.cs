@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using Veloce.Core.Logging;
 using Veloce.Core.Metadata;
+using Veloce.Core.PowerBroker;
 
 namespace Veloce.Management;
 
@@ -62,20 +63,28 @@ public class SecurityScanner
 
         foreach (var mod in CatalogRepository.SecurityCatalog)
         {
-            var regMatch = uninstallEntries.FirstOrDefault(e => MatchesRegistryEntry(mod, e));
-            string? existingFolder = mod.DefaultFolderPaths.FirstOrDefault(Directory.Exists);
-            if (existingFolder == null && regMatch != null && !string.IsNullOrWhiteSpace(regMatch.InstallLocation) && Directory.Exists(regMatch.InstallLocation))
-                existingFolder = regMatch.InstallLocation;
+            var regMatches = uninstallEntries.Where(e => MatchesRegistryEntry(mod, e)).ToArray();
+            string? existingFolder = regMatches
+                .Select(m => m.InstallLocation?.Trim())
+                .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))
+                ?? mod.DefaultFolderPaths.FirstOrDefault(Directory.Exists);
 
             bool isProcessRunning = mod.ProcessNames.Any(runningProcesses.Contains);
-            if (existingFolder == null && !isProcessRunning && regMatch == null) continue;
+            if (existingFolder == null && !isProcessRunning && regMatches.Length == 0) continue;
 
             string detectedRoot = existingFolder ?? string.Empty;
             string? uninstallerPath = null;
-            if (regMatch != null && TryExtractSafeUninstallerExe(regMatch.UninstallString, existingFolder, out string regUninstaller, out string derivedRoot))
+            foreach (var regMatch in regMatches)
             {
-                uninstallerPath = regUninstaller;
-                if (string.IsNullOrEmpty(detectedRoot)) detectedRoot = derivedRoot;
+                string? candidateRoot = !string.IsNullOrWhiteSpace(regMatch.InstallLocation) && Directory.Exists(regMatch.InstallLocation.Trim())
+                    ? regMatch.InstallLocation.Trim()
+                    : existingFolder;
+                if (TryExtractSafeUninstallerExe(regMatch.UninstallString, candidateRoot, out string regUninstaller, out string derivedRoot))
+                {
+                    uninstallerPath = regUninstaller;
+                    if (string.IsNullOrEmpty(detectedRoot)) detectedRoot = derivedRoot;
+                    break;
+                }
             }
             if (uninstallerPath == null && !string.IsNullOrEmpty(detectedRoot))
                 uninstallerPath = mod.UninstallerFileNames
@@ -86,7 +95,7 @@ public class SecurityScanner
             detected.Add(new DetectedSecurityModule
             {
                 Name = mod.Id, Vendor = mod.Vendor, DetectedPath = detectedRoot, UninstallerPath = uninstallerPath,
-                DetectionSource = regMatch != null ? "Uninstall Registry" : (existingFolder != null ? "Filesystem" : "Running Process"),
+                DetectionSource = regMatches.Length > 0 ? "Uninstall Registry" : (existingFolder != null ? "Filesystem" : "Running Process"),
                 IsRunning = isProcessRunning, Description = exp.RoleDescription, RoleDescription = exp.RoleDescription,
                 ImpactDescription = exp.ImpactDescription, RecommendationText = exp.RecommendationText, RiskText = exp.RiskText,
                 RiskLevel = exp.RiskLevel, RecommendationCode = exp.RecommendationCode, State = SecurityModuleState.Detected
@@ -101,7 +110,12 @@ public class SecurityScanner
         {
             if (!TryValidateUninstallerPath(module.DetectedPath, module.UninstallerPath, out string validatedPath)) return false;
             Logger.Info($"Launching official vendor uninstaller for '{module.Name}': {validatedPath}", "SecurityScanner");
-            using var _ = Process.Start(new ProcessStartInfo { FileName = validatedPath, UseShellExecute = true });
+            using var _ = Process.Start(new ProcessStartInfo
+            {
+                FileName = validatedPath,
+                WorkingDirectory = Path.GetDirectoryName(validatedPath) ?? string.Empty,
+                UseShellExecute = true
+            });
             module.State = SecurityModuleState.UninstallerLaunched;
             return true;
         }
@@ -119,7 +133,8 @@ public class SecurityScanner
     {
         if (string.IsNullOrWhiteSpace(reg.DisplayName) || !entry.DisplayNamePatterns.Any(p => reg.DisplayName.Contains(p, StringComparison.OrdinalIgnoreCase)))
             return false;
-        return entry.PublisherPatterns.Count == 0 || string.IsNullOrWhiteSpace(reg.Publisher) ||
+        if (entry.PublisherPatterns.Count == 0) return true;
+        return !string.IsNullOrWhiteSpace(reg.Publisher) &&
                entry.PublisherPatterns.Any(pub => reg.Publisher.Contains(pub, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -127,18 +142,28 @@ public class SecurityScanner
     {
         validatedExePath = rootDirectory = string.Empty;
         if (string.IsNullOrWhiteSpace(rawUninstallString)) return false;
-        string trimmed = rawUninstallString.Trim(), candidate;
+        string trimmed = rawUninstallString.Trim(), candidate = string.Empty;
         if (trimmed.StartsWith("\"", StringComparison.Ordinal))
         {
             int closing = trimmed.IndexOf('"', 1);
             if (closing <= 1) return false;
-            candidate = trimmed[1..closing];
+            candidate = trimmed[1..closing].Trim();
         }
         else
         {
-            int exeIndex = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-            if (exeIndex < 0) return false;
-            candidate = trimmed[..(exeIndex + 4)];
+            for (int from = 0; from < trimmed.Length;)
+            {
+                int exeIndex = trimmed.IndexOf(".exe", from, StringComparison.OrdinalIgnoreCase);
+                if (exeIndex < 0) return false;
+                int after = exeIndex + 4;
+                if (after == trimmed.Length || char.IsWhiteSpace(trimmed[after]))
+                {
+                    candidate = trimmed[..after].Trim();
+                    break;
+                }
+                from = after;
+            }
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
         }
 
         string fileName = Path.GetFileName(candidate);
@@ -148,7 +173,7 @@ public class SecurityScanner
         try
         {
             string fullCandidate = Path.GetFullPath(candidate);
-            string root = !string.IsNullOrWhiteSpace(expectedInstallLocation) ? expectedInstallLocation : (Path.GetDirectoryName(fullCandidate) ?? string.Empty);
+            string root = !string.IsNullOrWhiteSpace(expectedInstallLocation) ? expectedInstallLocation.Trim() : (Path.GetDirectoryName(fullCandidate) ?? string.Empty);
             if (!TryValidateUninstallerPath(root, fullCandidate, out string valid)) return false;
             validatedExePath = valid;
             rootDirectory = Path.GetFullPath(root);
@@ -163,13 +188,18 @@ public class SecurityScanner
         if (string.IsNullOrWhiteSpace(detectedRoot) || string.IsNullOrWhiteSpace(uninstallerPath)) return false;
         try
         {
+            if (OperatingSystem.IsWindows() && !PowerBrokerProtocol.IsSafeLocalFilePath(uninstallerPath))
+                return false;
             if (uninstallerPath.IndexOf('\0') >= 0 || uninstallerPath.StartsWith(@"\\", StringComparison.Ordinal) || uninstallerPath.StartsWith("//", StringComparison.Ordinal))
                 return false;
             string fullExe = Path.GetFullPath(uninstallerPath);
+            string fileName = Path.GetFileName(fullExe);
+            if (string.IsNullOrWhiteSpace(fileName) || BlockedShellExecutables.Any(s => s.Equals(fileName, StringComparison.OrdinalIgnoreCase)))
+                return false;
             string fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(detectedRoot)) + Path.DirectorySeparatorChar;
             if (new Uri(fullExe).IsUnc || !fullExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
                 !fullExe.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullExe) ||
-                (File.GetAttributes(fullExe) & FileAttributes.ReparsePoint) != 0)
+                PowerBrokerProtocol.HasReparsePointInPath(fullExe))
                 return false;
             validatedPath = fullExe;
             return true;
@@ -190,13 +220,12 @@ public class SecurityScanner
         var list = new List<UninstallRegistryEntry>();
         if (!OperatingSystem.IsWindows()) return list;
         const string uninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        void ReadFrom(RegistryKey hiveKey)
         {
             try
             {
-                using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-                using var root = hklm.OpenSubKey(uninstallPath, false);
-                if (root == null) continue;
+                using var root = hiveKey.OpenSubKey(uninstallPath, false);
+                if (root == null) return;
                 foreach (string subName in root.GetSubKeyNames())
                 {
                     try
@@ -212,6 +241,12 @@ public class SecurityScanner
             }
             catch { }
         }
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try { using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view); ReadFrom(hklm); }
+            catch { }
+        }
+        ReadFrom(Registry.CurrentUser);
         return list;
     }
 }

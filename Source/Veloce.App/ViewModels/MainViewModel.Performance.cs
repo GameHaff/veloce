@@ -132,13 +132,21 @@ public partial class MainViewModel
     private string FormatLow(double? fps) => fps?.ToString("F1") ?? Loc["Session_Unknown"];
     private string FormatDelta(double? v) => v?.ToString("+0.0;-0.0;0.0") ?? Loc["Session_Unknown"];
 
-    private string[] ReadAppliedOptimization() => _gameSessions.Values.Select(a => a.Snapshot).OfType<SnapshotRecord>().Where(s => s.IsActive).SelectMany(s => s.ChangedItems)
-        .Where(i => i.AfterActualValue != null).Select(i => $"{i.Category} / {i.TargetName} = {i.AfterActualValue}").Order(StringComparer.Ordinal).ToArray();
+    private string[] ReadAppliedOptimization()
+    {
+        SnapshotRecord?[] snaps;
+        lock (_sessionStateLock) snaps = _gameSessions.Values.Select(a => a.Snapshot).ToArray();
+        return snaps.OfType<SnapshotRecord>().Where(s => s.IsActive).SelectMany(s => s.ChangedItems)
+            .Where(i => i.AfterActualValue != null).Select(i => $"{i.Category} / {i.TargetName} = {i.AfterActualValue}").Order(StringComparer.Ordinal).ToArray();
+    }
 
     private string[]? ReadBenchmarkOptimization(ActiveGameSession active, BoostBenchmarkPhase phase)
     {
-        if (_optimizationGate.CurrentCount == 0 || HasUnfinishedSessions || _gameSessions.Count != 1 || active.Ended ||
-            _stateMachine.CurrentState is OptimizationState.Error or OptimizationState.RecoveryRequired || !_gameSessions.ContainsKey(active.Session.Id) || _gameDetectionEngine?.ActiveSessionId != active.Session.Id)
+        bool sessionOk;
+        lock (_sessionStateLock)
+            sessionOk = _gameSessions.Count == 1 && !active.Ended && _gameSessions.ContainsKey(active.Session.Id);
+        if (_optimizationGate.CurrentCount == 0 || HasUnfinishedSessions || !sessionOk ||
+            _stateMachine.CurrentState is OptimizationState.Error or OptimizationState.RecoveryRequired || _gameDetectionEngine?.ActiveSessionId != active.Session.Id)
             return null;
         var snapshots = ReadSnapshots().ToArray();
         if (snapshots.Any(s => s.RecoveryRequired || (s.IsActive && !s.IsPersisted))) return null;
@@ -156,7 +164,12 @@ public partial class MainViewModel
     private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial)
     {
         if (!IsPresentMonArchitectureSupported) { ShowCaptureStatus("Perf_Arm64Unsupported"); return; }
-        if (App.IsSafeMode || SelectedCaptureSessionId is not { } selected || _gameDetectionEngine?.GetActiveTarget(selected) is not { } detected || !_gameSessions.TryGetValue(detected.SessionId, out var active)) { ShowCaptureStatus("Perf_NoGame"); return; }
+        ActiveGameSession? active = null;
+        var detectedTarget = App.IsSafeMode || SelectedCaptureSessionId is not { } selected ? null : _gameDetectionEngine?.GetActiveTarget(selected);
+        bool hasActiveSession = false;
+        if (detectedTarget is { } dtCheck)
+            lock (_sessionStateLock) hasActiveSession = _gameSessions.TryGetValue(dtCheck.SessionId, out active);
+        if (detectedTarget is not { } detected || !hasActiveSession || active == null) { ShowCaptureStatus("Perf_NoGame"); return; }
         var (profile, target, _) = detected;
         var trialPhase = _boostBenchmark.Phase;
         if (benchmarkTrial) { if (trialPhase == BoostBenchmarkPhase.Complete) return; if (string.IsNullOrWhiteSpace(CaptureScenario)) { UpdateBoostBenchmark("Bench_MissingScenario"); return; } UpdateBoostBenchmark(); }
@@ -174,7 +187,9 @@ public partial class MainViewModel
         try
         {
             using var live = OpenDetectedProcess(target);
-            if (live is not { HasExited: false } || !_gameSessions.ContainsKey(active.Session.Id)) { ShowCaptureStatus("Perf_NoGame"); return; }
+            bool stillActive;
+            lock (_sessionStateLock) stillActive = _gameSessions.ContainsKey(active.Session.Id);
+            if (live is not { HasExited: false } || !stillActive) { ShowCaptureStatus("Perf_NoGame"); return; }
             string? exePath = !string.IsNullOrWhiteSpace(profile.ExecutablePath) && File.Exists(profile.ExecutablePath) ? profile.ExecutablePath : TryGetProcessExecutablePath(live);
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) { ShowCaptureStatus("Perf_NoGame"); return; }
             var binary = new FileInfo(exePath);
@@ -257,5 +272,5 @@ public partial class MainViewModel
 
     private void ShowErrorOrCaptureStatus(string message) => ShowCaptureStatus("Perf_Error", message);
     private static string? TryGetProcessExecutablePath(Process process) { try { return process.MainModule?.FileName; } catch { return null; } }
-    internal async Task StopActiveCaptureForShutdownAsync(TimeSpan timeout) { try { _captureCancellation?.Cancel(); } catch { } if (_captureTask is { IsCompleted: false } task) try { await Task.WhenAny(task, Task.Delay(timeout)); } catch { } }
+    internal async Task StopActiveCaptureForShutdownAsync(TimeSpan timeout) { try { _captureCancellation?.Cancel(); } catch { } if (_captureTask is { IsCompleted: false } task) try { await Task.WhenAny(task, Task.Delay(timeout)).ConfigureAwait(false); } catch { } }
 }

@@ -22,24 +22,31 @@ public class SteamScanner : IGameScanner
         foreach (var lib in GetSteamLibraries(steamPath))
         {
             if (ct.IsCancellationRequested) break;
-            string steamApps = Path.Combine(lib, "steamapps"), commonDir = Path.Combine(steamApps, "common");
-            if (!Directory.Exists(steamApps)) continue;
-
-            foreach (var manifest in Directory.GetFiles(steamApps, "appmanifest_*.acf"))
+            try
             {
-                if (ct.IsCancellationRequested) break;
-                try
+                string steamApps = Path.Combine(lib, "steamapps"), commonDir = Path.Combine(steamApps, "common");
+                if (!Directory.Exists(steamApps)) continue;
+
+                foreach (var manifest in Directory.GetFiles(steamApps, "appmanifest_*.acf"))
                 {
-                    var (name, installDir, isInstalled) = ParseManifest(File.ReadAllText(manifest));
-                    if (!isInstalled || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(installDir)) continue;
-                    string? gameFolder = ExecutableCandidate.TryResolveContainedPath(commonDir, installDir, requireExe: false);
-                    if (gameFolder == null || !Directory.Exists(gameFolder)) continue;
-                    string? primaryExe = ExecutableCandidate.TryNormalizePath(FindPrimaryExecutable(gameFolder));
-                    if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
-                        list.Add(ExecutableCandidate.CreateProfile(name, primaryExe, gameFolder, "Steam"));
+                    if (ct.IsCancellationRequested) break;
+                    try
+                    {
+                        string content = File.ReadAllText(manifest);
+                        var (appId, name, installDir, isInstalled) = ParseManifestWithAppId(content);
+                        if (!isInstalled || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(installDir)) continue;
+                        if (string.Equals(appId, "228980", StringComparison.Ordinal) ||
+                            string.Equals(installDir, "Steamworks Shared", StringComparison.OrdinalIgnoreCase)) continue;
+                        string? gameFolder = ExecutableCandidate.TryResolveContainedPath(commonDir, installDir, requireExe: false);
+                        if (gameFolder == null || !Directory.Exists(gameFolder)) continue;
+                        string? primaryExe = ExecutableCandidate.TryNormalizePath(FindPrimaryExecutable(gameFolder));
+                        if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
+                            list.Add(ExecutableCandidate.CreateProfile(name, primaryExe, gameFolder, "Steam"));
+                    }
+                    catch { }
                 }
-                catch { }
             }
+            catch { }
         }
     });
 
@@ -48,9 +55,9 @@ public class SteamScanner : IGameScanner
         try
         {
             using var hkcu = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-            if (hkcu?.GetValue("SteamPath") is string p && ExecutableCandidate.TryNormalizePath(p) is { } norm) return norm;
+            if (hkcu?.GetValue("SteamPath") is string p && ExecutableCandidate.TryNormalizePath(p) is { } norm && Directory.Exists(norm)) return norm;
             using var hklm = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam");
-            if (hklm?.GetValue("InstallPath") is string p64 && ExecutableCandidate.TryNormalizePath(p64) is { } norm64) return norm64;
+            if (hklm?.GetValue("InstallPath") is string p64 && ExecutableCandidate.TryNormalizePath(p64) is { } norm64 && Directory.Exists(norm64)) return norm64;
         }
         catch { }
         const string def = @"C:\Program Files (x86)\Steam";
@@ -61,15 +68,26 @@ public class SteamScanner : IGameScanner
     {
         var libs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (ExecutableCandidate.TryNormalizePath(steamPath) is { } rootLib) libs.Add(rootLib);
-        foreach (Match m in Regex.Matches(vdfContent, "\"path\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase))
+        foreach (Match m in Regex.Matches(vdfContent, "\"path\"\\s+\"((?:\\\\.|[^\"])+)\"", RegexOptions.IgnoreCase))
             if (m.Groups.Count > 1 && ExecutableCandidate.TryNormalizePath(UnescapeVdfString(m.Groups[1].Value)) is { } norm)
                 libs.Add(norm);
         return libs.ToList();
     }
 
-    private static string UnescapeVdfString(string v) => v.StartsWith(@"\\\\", StringComparison.Ordinal)
-        ? @"\\" + v[4..].Replace(@"\\", @"\", StringComparison.Ordinal)
-        : v.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\" + v[2..].Replace(@"\\", @"\", StringComparison.Ordinal) : v.Replace(@"\\", @"\", StringComparison.Ordinal);
+    private static string UnescapeVdfString(string v)
+    {
+        var sb = new System.Text.StringBuilder(v.Length);
+        for (int i = 0; i < v.Length; i++)
+        {
+            if (v[i] == '\\' && i + 1 < v.Length)
+            {
+                char next = v[++i];
+                sb.Append(next switch { 'n' => '\n', 'r' => '\r', 't' => '\t', _ => next });
+            }
+            else sb.Append(v[i]);
+        }
+        return sb.ToString();
+    }
 
     private static List<string> GetSteamLibraries(string steamPath)
     {
@@ -82,11 +100,22 @@ public class SteamScanner : IGameScanner
 
     internal static (string Name, string InstallDir, bool IsInstalled) ParseManifest(string content)
     {
-        var mName = Regex.Match(content, "\"name\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
-        var mDir = Regex.Match(content, "\"installdir\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
+        var (_, name, dir, installed) = ParseManifestWithAppId(content);
+        return (name, dir, installed);
+    }
+
+    private static (string AppId, string Name, string InstallDir, bool IsInstalled) ParseManifestWithAppId(string content)
+    {
+        var mId = Regex.Match(content, "\"appid\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase);
+        var mName = Regex.Match(content, "\"name\"\\s+\"((?:\\\\.|[^\"])+)\"", RegexOptions.IgnoreCase);
+        var mDir = Regex.Match(content, "\"installdir\"\\s+\"((?:\\\\.|[^\"])+)\"", RegexOptions.IgnoreCase);
         var mFlags = Regex.Match(content, "\"StateFlags\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase);
         bool isInstalled = !mFlags.Success || (int.TryParse(mFlags.Groups[1].Value, out int flags) && (flags & 4) != 0);
-        return (mName.Success ? mName.Groups[1].Value : "", mDir.Success ? mDir.Groups[1].Value : "", isInstalled);
+        return (
+            mId.Success ? mId.Groups[1].Value : "",
+            mName.Success ? UnescapeVdfString(mName.Groups[1].Value) : "",
+            mDir.Success ? UnescapeVdfString(mDir.Groups[1].Value) : "",
+            isInstalled);
     }
 
     internal static string? FindPrimaryExecutable(string folder)
@@ -112,6 +141,7 @@ public class SteamScanner : IGameScanner
         {
             try
             {
+                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
                 output.AddRange(Directory.GetFiles(sub, "*.exe", SearchOption.TopDirectoryOnly).Where(e => !ExecutableCandidate.IsAuxiliary(e)));
                 CollectSubdirectoryExes(sub, remainingDepth - 1, output);
             }

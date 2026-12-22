@@ -29,6 +29,9 @@ public partial class MainViewModel
 
     public string? RestorePointBannerMessage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasRestorePointBanner)); } }
     public bool HasRestorePointBanner => !string.IsNullOrWhiteSpace(RestorePointBannerMessage);
+    public string? CorruptSnapshotStatusMessage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasCorruptSnapshotStatusMessage)); } }
+    public bool HasCorruptSnapshotStatusMessage => !string.IsNullOrWhiteSpace(CorruptSnapshotStatusMessage);
+    public bool HasUnreadableSnapshots => _snapshotEngine?.HasUnreadableSnapshots == true;
     public string? PresetStatusMessage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasPresetStatusMessage)); } }
     public bool HasPresetStatusMessage => !string.IsNullOrWhiteSpace(PresetStatusMessage);
 
@@ -40,6 +43,7 @@ public partial class MainViewModel
     public ICommand ShowChangeLedgerCommand => field ??= new RelayCommand(_ => SwitchRecoverySubTab("Ledger"));
     public ICommand ShowLegacyBackupsCommand => field ??= new RelayCommand(_ => SwitchRecoverySubTab("Legacy"));
     public ICommand CreateManualRestorePointCommand => field ??= new RelayCommand(async _ => await CreateManualRestorePointAsync());
+    public ICommand QuarantineCorruptSnapshotsCommand => field ??= new RelayCommand(_ => QuarantineCorruptSnapshots());
     public ICommand RestoreLegacyBackupCommand => field ??= new RelayCommand<LegacyBackupEntry>(async e => await RestoreLegacyBackupAsync(e));
     public ICommand DeleteLegacyBackupCommand => field ??= new RelayCommand<LegacyBackupEntry>(DeleteLegacyBackup);
     public ICommand RestoreServiceCommand => field ??= new RelayCommand<WindowsServiceItem>(async s => await RestoreServiceWithConflictCheckAsync(s));
@@ -53,6 +57,20 @@ public partial class MainViewModel
     private void SwitchRecoverySubTab(string tab) { _snapshotActiveSubTab = tab; _sessionHistorySelected = false; ReloadRecoveryLedgers(); RefreshSessionHistory(); }
     private LegacyBackupService CreateLegacyBackupService() => new(_snapshotEngine!, VeloceDataPaths.SnapshotsDirectory, VeloceDataPaths.QuarantineDirectory);
 
+    public void QuarantineCorruptSnapshots()
+    {
+        if (_snapshotEngine == null) return;
+        int moved = _snapshotEngine.QuarantineUnreadableSnapshots();
+        CorruptSnapshotStatusMessage = string.Format(Loc["Snapshots_QuarantinedMsg"], moved);
+        ReloadSnapshots();
+        ReloadRecoveryLedgers();
+        HasUnfinishedSessions = ReadSnapshots().Any(s => s.RecoveryRequired || (!s.IsPersistent && s.IsActive)) || _snapshotEngine.HasUnreadableSnapshots;
+        if (!HasUnfinishedSessions && _stateMachine.CurrentState == OptimizationState.RecoveryRequired)
+            _stateMachine.TransitionTo(OptimizationState.Idle);
+        OnPropertyChanged(nameof(HasUnreadableSnapshots));
+        AddLog($"[Snapshot Quarantine] {CorruptSnapshotStatusMessage}");
+    }
+
     internal void ReloadRecoveryLedgers()
     {
         var history = _snapshotEngine != null ? new ChangeHistoryService(_snapshotEngine).GetUnifiedHistory() : [];
@@ -60,7 +78,7 @@ public partial class MainViewModel
         RunOnUI(() =>
         {
             lock (_recoveryLock) { ChangeHistoryEntries.Clear(); foreach (var item in history) ChangeHistoryEntries.Add(item); LegacyBackupEntries.Clear(); foreach (var item in legacy) LegacyBackupEntries.Add(item); }
-            Notify(nameof(IsChangeLedgerEmpty), nameof(IsLegacyBackupsEmpty));
+            Notify(nameof(IsChangeLedgerEmpty), nameof(IsLegacyBackupsEmpty), nameof(HasUnreadableSnapshots));
         });
     }
 
@@ -112,8 +130,9 @@ public partial class MainViewModel
     private async Task RemoveUnclassifiedFromDrawerAsync()
     {
         if (SelectedDrawerItem is not { CanUnclassifiedAppRemove: true, UnclassifiedRemoveConsent: true, SourceModel: AppxPackageItem pkg }) return;
-        await DebloatVM.RemoveUnclassifiedPackageAsync(pkg);
-        RunOnUI(() => IsDrawerOpen = false); ReloadRecoveryLedgers();
+        var state = await DebloatVM.RemoveUnclassifiedPackageAsync(pkg);
+        if (state == DebloatRemovalState.RemoveVerified) RunOnUI(() => IsDrawerOpen = false);
+        ReloadRecoveryLedgers();
     }
 
     public void ExportSettingsPreset()
