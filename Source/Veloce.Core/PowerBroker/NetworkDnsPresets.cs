@@ -30,11 +30,25 @@ public static class NetworkDnsPresets
 
     public static bool IsSafeDnsAddress(string? candidate, AddressFamily expectedFamily)
     {
-        if (string.IsNullOrWhiteSpace(candidate) || !IPAddress.TryParse(candidate.Trim(), out var ip) || ip.AddressFamily != expectedFamily) return false;
+        if (string.IsNullOrWhiteSpace(candidate) || !string.Equals(candidate, candidate.Trim(), StringComparison.Ordinal) ||
+            candidate.Any(char.IsControl) || candidate.Contains('%', StringComparison.Ordinal) ||
+            !IPAddress.TryParse(candidate, out var ip) || ip.AddressFamily != expectedFamily) return false;
+        if (ip.IsIPv4MappedToIPv6) return IsSafeDnsAddress(ip.MapToIPv4().ToString(), AddressFamily.InterNetwork);
         if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) ||
             ip.Equals(IPAddress.Broadcast) || ip.Equals(IPAddress.None) || ip.Equals(IPAddress.IPv6None)) return false;
-        return expectedFamily != AddressFamily.InterNetworkV6 || (!ip.IsIPv6LinkLocal && !ip.IsIPv6Multicast && !ip.IsIPv6SiteLocal);
+        if (expectedFamily == AddressFamily.InterNetwork)
+        {
+            byte[] b = ip.GetAddressBytes();
+            if (b[0] == 0 || (b[0] & 0xF0) == 0xE0) return false;
+            return true;
+        }
+        return !ip.IsIPv6LinkLocal && !ip.IsIPv6Multicast && !ip.IsIPv6SiteLocal;
     }
+
+    public static bool IsValidRestoreDnsAddress(string? candidate, AddressFamily expectedFamily) =>
+        !string.IsNullOrWhiteSpace(candidate) && string.Equals(candidate, candidate.Trim(), StringComparison.Ordinal) &&
+        !candidate.Any(char.IsControl) && !candidate.Contains('%', StringComparison.Ordinal) &&
+        IPAddress.TryParse(candidate, out var ip) && ip.AddressFamily == expectedFamily;
 
     public static bool IsAllowedPresetPayload(string? presetId, IReadOnlyList<string> ipv4, IReadOnlyList<string> ipv6, string? dohTemplate) =>
         FindPreset(presetId) is { } p && p.Ipv4Servers.SequenceEqual(ipv4 ?? [], StringComparer.OrdinalIgnoreCase) &&

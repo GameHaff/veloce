@@ -4,12 +4,14 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 
+using Veloce.Core.Storage;
+
 namespace Veloce.Core.Localization;
 
 public class LocalizationManager : INotifyPropertyChanged
 {
-    private static LocalizationManager? _instance;
-    public static LocalizationManager Instance => _instance ??= new LocalizationManager();
+    private static readonly Lazy<LocalizationManager> LazyInstance = new(() => new LocalizationManager());
+    public static LocalizationManager Instance => LazyInstance.Value;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? LanguageChanged;
@@ -20,9 +22,11 @@ public class LocalizationManager : INotifyPropertyChanged
         get => _currentLanguage;
         set
         {
-            if (_currentLanguage != value)
+            if (string.IsNullOrWhiteSpace(value)) return;
+            string normalized = value.Trim().StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? "ko-KR" : "en-US";
+            if (_currentLanguage != normalized)
             {
-                _currentLanguage = value;
+                _currentLanguage = normalized;
                 OnPropertyChanged(nameof(CurrentLanguage));
                 OnPropertyChanged("Item[]");
                 LanguageChanged?.Invoke();
@@ -678,6 +682,17 @@ public class LocalizationManager : INotifyPropertyChanged
         ("Settings_Preset_ConfirmImport", "프리셋 파일을 검증했습니다. 아래 변경 사항을 적용할까요?\n\n{0}", "Preset validated. Apply the following changes?\n\n{0}"),
         ("Settings_Preset_NoChanges", "선택한 프리셋은 현재 설정과 동일합니다.", "The selected preset matches your current configuration."),
         ("Perf_Arm64Unsupported", "Windows on ARM64 환경에서는 x64 전용 PresentMon 2.6.0 프레임 캡처를 지원하지 않습니다. 게임 성능 요약 및 GPU 설정 확인만 사용할 수 있습니다.", "x64-only PresentMon 2.6.0 frame capture is not supported on Windows on ARM64. Session FPS summaries and GPU adapter info remain available."),
+        ("RestorePoint_Created", "Windows 시스템 복원 지점을 생성했습니다: {0}", "Created Windows system restore point: {0}"),
+        ("RestorePoint_Disabled", "시스템 드라이브의 Windows 시스템 보호가 비활성화되어 있어 복원 지점을 만들 수 없습니다. 제어판(시스템 보호)에서 보호를 켜세요.", "System Protection is disabled on the system drive. Enable System Protection in Windows System Properties to create restore points."),
+        ("RestorePoint_FrequencyLimit", "Windows 24시간 복원 지점 생성 빈도 제한에 도달하여 새 복원 지점을 건너뛰었습니다.", "Windows 24-hour restore point frequency limit was reached; creation was skipped safely."),
+        ("RestorePoint_Cancelled", "관리자 권한 승인이 취소되어 시스템 복원 지점을 생성하지 않았습니다.", "Administrator approval was cancelled; restore point was not created."),
+        ("RestorePoint_Unsupported", "현재 OS 환경에서는 Windows 시스템 복원 지점을 지원하지 않습니다.", "Windows system restore points are not supported on this platform."),
+        ("RestorePoint_Failed", "시스템 복원 지점을 생성하지 못했습니다: {0}", "Could not create system restore point: {0}"),
+        ("Snapshots_CorruptBanner", "읽을 수 없거나 손상된 스냅샷 파일이 감지되어 새 부스트가 안전하게 차단되었습니다. 아래 버튼으로 격리 폴더로 이동하면 정상 복구됩니다.", "Corrupt or unreadable snapshot file(s) were detected and new boosts are safely blocked. Move them to quarantine to recover safely."),
+        ("Snapshots_QuarantineBtn", "손상 스냅샷 격리", "Quarantine Corrupt"),
+        ("Snapshots_QuarantinedMsg", "손상된 스냅샷 {0}개를 격리 폴더로 이동했습니다.", "Moved {0} corrupt snapshot(s) to quarantine."),
+        ("Cleaner_FreedSummary", "정리 완료 · 확보된 공간: {0}", "Cleanup complete · Space freed: {0}"),
+        ("Debloat_ItemCountFormat", "{0}개 항목", "{0} item(s)"),
     ];
 
     private readonly Dictionary<string, Dictionary<string, string>> _strings = new(StringComparer.OrdinalIgnoreCase)
@@ -705,7 +720,7 @@ public class LocalizationManager : INotifyPropertyChanged
         if (_strings["en-US"].TryGetValue(key, out var enFallback)) return enFallback;
         try
         {
-            var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Veloce", "Logs");
+            var logDir = VeloceDataPaths.LogsDirectory;
             Directory.CreateDirectory(logDir);
             File.AppendAllText(Path.Combine(logDir, "localization.log"),
                 $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss UTC}] MissingKey: '{key}', Culture: '{_currentLanguage}'{Environment.NewLine}");

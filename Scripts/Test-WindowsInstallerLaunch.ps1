@@ -45,6 +45,10 @@ public static class VeloceTokenCheck {
     }
 }
 '@
+$issContent = Get-Content -LiteralPath 'Installer/Veloce.iss' -Raw
+if ($issContent -match 'runascurrentuser' -or $issContent -notmatch 'runasoriginaluser') {
+    throw 'Installer/Veloce.iss must launch Veloce with runasoriginaluser and not runascurrentuser.'
+}
 $setupPath = (Resolve-Path $Setup).Path
 $destination = Join-Path $env:RUNNER_TEMP ('Veloce Launch ' + [guid]::NewGuid().ToString('N'))
 $installer = $null
@@ -80,9 +84,15 @@ try {
     if ($brokerRunning) { throw 'The elevated power broker started unexpectedly at launch.' }
     Write-Host 'The installer finish page launched Veloce without elevating or starting the power broker.'
 } finally {
-    if ($app -and !$app.HasExited) { Stop-Process -Id $app.Id -Force }
-    if ($installer -and !$installer.HasExited) { Stop-Process -Id $installer.Id -Force -ErrorAction SilentlyContinue }
+    if ($app) {
+        $app.Refresh()
+        if (!$app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue; $null = $app.WaitForExit(5000) }
+    }
+    if ($installer) {
+        $installer.Refresh()
+        if (!$installer.HasExited) { Stop-Process -Id $installer.Id -Force -ErrorAction SilentlyContinue; $null = $installer.WaitForExit(5000) }
+    }
     $uninstaller = Join-Path $destination 'unins000.exe'
-    if (Test-Path $uninstaller) { Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait }
-    if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $uninstaller) { Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait }
+    if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue }
 }

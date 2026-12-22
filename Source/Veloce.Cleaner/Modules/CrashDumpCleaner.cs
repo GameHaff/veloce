@@ -17,7 +17,7 @@ public class CrashDumpCleaner : ICleanerModule
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } local ? Path.Combine(local, "CrashDumps") : string.Empty;
 
     public Task<CleanerCategoryResult> ScanAsync() =>
-        SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot, explicitSelection: true, selected: false);
+        SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot, explicitSelection: true, selected: false, searchPattern: "*.dmp");
 
-    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);
+    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot, searchPattern: "*.dmp");
 }

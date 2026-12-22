@@ -51,11 +51,16 @@ Name: "{group}\Uninstall Veloce"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Veloce"; Filename: "{app}\Veloce.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Veloce.exe"; Description: "{cm:LaunchProgram,Veloce}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\Veloce.exe"; Description: "{cm:LaunchProgram,Veloce}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 var
   RemoveData: Boolean;
+
+function IsVeloceRunning: Boolean;
+begin
+  Result := CheckForMutexes('Local\Veloce_Gaming_System_Optimizer_Mutex,Global\Veloce_Gaming_System_Optimizer_Mutex,Veloce_Gaming_System_Optimizer_Mutex');
+end;
 
 function HasPurgeOption: Boolean;
 var I: Integer;
@@ -74,9 +79,13 @@ var
 begin
   Result := True;
   RemoveData := False;
-  if CheckForMutexes('Veloce_Gaming_System_Optimizer_Mutex') then begin
-    if not UninstallSilent then
-      MsgBox('Close Veloce from its system tray menu before uninstalling.', mbError, MB_OK);
+  if IsVeloceRunning then begin
+    if not UninstallSilent then begin
+      if ActiveLanguage = 'korean' then
+        MsgBox('제거하기 전에 시스템 트레이 메뉴에서 Veloce를 종료해 주세요.', mbError, MB_OK)
+      else
+        MsgBox('Close Veloce from its system tray menu before uninstalling.', mbError, MB_OK);
+    end;
     Result := False;
     exit;
   end;
@@ -137,6 +146,17 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var DataDir, ErrorText: String;
 begin
+  if CurUninstallStep = usUninstall then begin
+    if IsVeloceRunning then begin
+      if not UninstallSilent then begin
+        if ActiveLanguage = 'korean' then
+          MsgBox('Veloce가 실행 중이어서 제거를 중단합니다. 트레이 메뉴에서 종료한 뒤 다시 시도하세요.', mbError, MB_OK)
+        else
+          MsgBox('Veloce is running and uninstall cannot continue. Close Veloce from the system tray and retry.', mbError, MB_OK);
+      end;
+      Abort;
+    end;
+  end;
   if CurUninstallStep = usPostUninstall then begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Veloce');
     if RemoveData then begin

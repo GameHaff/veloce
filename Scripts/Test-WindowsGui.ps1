@@ -294,12 +294,14 @@ try {
         $snapshotDir = Join-Path $env:LOCALAPPDATA 'Veloce/Snapshots'
         do {
             Start-Sleep -Milliseconds 250
-            foreach ($file in (Get-ChildItem -LiteralPath $snapshotDir -Filter '*.json' -File)) {
-                $snapshot = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-                if ($snapshot.GameSession.ProfileId -eq $probeId -and $snapshot.GameSession.EndedAt) {
-                    if ($snapshot.IsActive -or $snapshot.Items.Count -ne 0) { throw 'The background probe unexpectedly applied optimizations.' }
-                    $probeSnapshot = $file.FullName
-                    break
+            if (Test-Path -LiteralPath $snapshotDir) {
+                foreach ($file in (Get-ChildItem -LiteralPath $snapshotDir -Filter '*.json' -File)) {
+                    $snapshot = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+                    if ($snapshot.GameSession.ProfileId -eq $probeId -and $snapshot.GameSession.EndedAt) {
+                        if ($snapshot.IsActive -or $snapshot.Items.Count -ne 0) { throw 'The background probe unexpectedly applied optimizations.' }
+                        $probeSnapshot = $file.FullName
+                        break
+                    }
                 }
             }
         } while (!$probeSnapshot -and !$app.HasExited -and (Get-Date) -lt $deadline)

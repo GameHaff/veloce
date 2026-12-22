@@ -39,17 +39,18 @@ jobs:
             .headSha == $sha and .workflowName == "Windows build and tests"
           ' <<< "$run"
           gh run download "$BUILD_RUN" --name veloce-portable-win-x64 --dir portable
+          gh run download "$BUILD_RUN" --name veloce-portable-win-arm64 --dir portable-arm64
           gh run download "$BUILD_RUN" --name veloce-installer-win-x64 --dir installer
 
       - name: Upload verified bundle, installer and checksums to the draft
         run: |
-          sha256sum -c portable/Veloce-portable-win-x64.zip.sha256 --ignore-missing || true
-          test -f portable/Veloce-portable-win-x64.zip
-          test -f portable/Veloce-portable-win-x64.zip.sha256
-          test -f installer/Veloce-Setup-win-x64.exe
-          test -f installer/Veloce-Setup-win-x64.exe.sha256
+          (cd portable && sha256sum -c Veloce-portable-win-x64.zip.sha256 && sha256sum -c Veloce.exe.sha256 && sha256sum -c Veloce.PowerBroker.exe.sha256)
+          (cd portable-arm64 && sha256sum -c Veloce-portable-win-arm64.zip.sha256 && sha256sum -c Veloce.exe.sha256 && sha256sum -c Veloce.PowerBroker.exe.sha256)
+          (cd installer && sha256sum -c Veloce-Setup-win-x64.exe.sha256)
           gh release upload "$RELEASE_TAG" \
             portable/Veloce-portable-win-x64.zip \
             portable/Veloce-portable-win-x64.zip.sha256 \
+            portable-arm64/Veloce-portable-win-arm64.zip \
+            portable-arm64/Veloce-portable-win-arm64.zip.sha256 \
             installer/Veloce-Setup-win-x64.exe \
             installer/Veloce-Setup-win-x64.exe.sha256

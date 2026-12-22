@@ -51,7 +51,7 @@ public class PowerPlanOptimizer : IOptimizer
     public async Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
         var sw = Stopwatch.StartNew();
-        if (snapshot.ApprovedPowerPlan == null && snapshot.RequestedProfile?.PowerPlanGuid == GameProfile.KeepCurrentPowerPlan)
+        if (snapshot.ApprovedPowerPlan == null && string.Equals(snapshot.RequestedProfile?.PowerPlanGuid, GameProfile.KeepCurrentPowerPlan, StringComparison.OrdinalIgnoreCase))
             return RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Games_ProfileKeepCurrent"]);
         try
         {
@@ -129,7 +129,7 @@ public class PowerPlanOptimizer : IOptimizer
 
     private static Guid SelectHighPerformanceScheme(IReadOnlyList<(Guid Guid, string Name)> schemes)
     {
-        var high = schemes.FirstOrDefault(s => s.Guid == NativeMethods.GUID_MIN_POWER_SAVINGS || s.Guid == GUID_OEM_HIGH_PERFORMANCE_1 || s.Guid == GUID_OEM_HIGH_PERFORMANCE_2).Guid;
+        var high = schemes.FirstOrDefault(s => s.Guid == NativeMethods.GUID_ULTIMATE_PERFORMANCE || s.Guid == NativeMethods.GUID_MIN_POWER_SAVINGS || s.Guid == GUID_OEM_HIGH_PERFORMANCE_1 || s.Guid == GUID_OEM_HIGH_PERFORMANCE_2).Guid;
         return high != Guid.Empty ? high : schemes.FirstOrDefault(s => s.Guid != NativeMethods.GUID_TYPICAL_POWER_SAVINGS && s.Guid != NativeMethods.GUID_MAX_POWER_SAVINGS).Guid;
     }
 

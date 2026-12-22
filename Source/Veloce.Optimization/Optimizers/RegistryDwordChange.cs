@@ -85,14 +85,22 @@ internal static class RegistryDwordChange
         for (int i = 0; i < entries.Count; i++)
         {
             var (path, name, change) = entries[i];
+            var brokerRes = actionResults.ElementAtOrDefault(i);
+            bool brokerOk = actionResults.Count == 0 || brokerRes is { Outcome: PowerBrokerOutcome.Applied };
             string actual = change.SnapshotItem.BeforeValue;
             try { actual = Read(Registry.LocalMachine, path, name); } catch { }
-            bool ok = actual == change.SnapshotItem.TargetValue;
+            bool ok = brokerOk && actual == change.SnapshotItem.TargetValue;
             change.SnapshotItem.RecordObservedValue(actual, ok);
             lastActual = actual;
-            if (!ok) { allOk = false; firstErr ??= actionResults.ElementAtOrDefault(i)?.Message; }
+            if (!ok)
+            {
+                allOk = false;
+                if (string.IsNullOrWhiteSpace(firstErr) && !string.IsNullOrWhiteSpace(brokerRes?.Message))
+                    firstErr = brokerRes.Message;
+            }
         }
-        return Result(optimizer, allOk ? OptimizerStatus.Success : OptimizerStatus.Failed, allOk ? "Verified registry change." : (firstErr ?? "Could not verify registry change."),
+        return Result(optimizer, allOk ? OptimizerStatus.Success : OptimizerStatus.Failed,
+            allOk ? "Verified registry change." : (string.IsNullOrWhiteSpace(firstErr) ? "Could not verify registry change." : firstErr),
             before: entries[0].Change.SnapshotItem.BeforeValue, target: entries[0].Change.SnapshotItem.TargetValue, actual: lastActual);
     }
 
@@ -164,15 +172,18 @@ internal static class RegistryDwordChange
     {
         var items = snapshot.Items.Where(i => i.Category == opt.Id && i.NeedsRestore).ToArray();
         if (items.Length == 0) return Result(opt, OptimizerStatus.Skipped, emptyMsg);
-        bool anySuccess = false, allSatisfied = true;
+        bool anySuccess = false, allSatisfied = true, anyKept = false;
         foreach (var item in items)
         {
             var res = await restoreItem(item).ConfigureAwait(false);
             if (res.Status == OptimizerStatus.Failed) return res;
             if (res.Status == OptimizerStatus.Success) anySuccess = true;
+            if (res.RestoreExternalValueKept) anyKept = true;
             if (!res.RestoreAlreadySatisfied) allSatisfied = false;
         }
-        return Result(opt, anySuccess ? OptimizerStatus.Success : OptimizerStatus.Skipped, anySuccess ? restoredMsg : alreadyMsg, alreadySatisfied: !anySuccess && allSatisfied);
+        var summary = Result(opt, anySuccess ? OptimizerStatus.Success : OptimizerStatus.Skipped, anySuccess ? restoredMsg : alreadyMsg, alreadySatisfied: !anySuccess && !anyKept && allSatisfied);
+        summary.RestoreExternalValueKept = anyKept;
+        return summary;
     }
 
     internal static OptimizationResult Result(IOptimizer opt, OptimizerStatus status, string message, bool alreadySatisfied = false, string? before = null, string? target = null, string? actual = null, TimeSpan duration = default) => new()

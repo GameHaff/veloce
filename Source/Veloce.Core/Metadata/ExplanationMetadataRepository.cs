@@ -56,13 +56,25 @@ public static class ExplanationMetadataRepository
     public static ItemExplanation GetServiceExplanation(string serviceName, string? culture = null)
     {
         bool kr = IsKr(culture);
-        return CatalogRepository.FindServiceEntry(serviceName) is { } e
+        bool forceProtected = Management.ProtectedServicesCatalog.IsProtected(serviceName);
+        var exp = CatalogRepository.FindServiceEntry(serviceName) is { } e
             ? FromEntry(serviceName, serviceName, e, kr, "Microsoft Windows", kr ? "시스템 서비스" : "System Service", kr ? "Veloce 내장 서비스 카탈로그" : "Veloce Embedded Service Catalog")
             : Build(serviceName, serviceName, kr ? "Windows 서비스" : "Windows Service", kr ? "백그라운드 서비스" : "Background Service",
                 kr ? "Windows 백그라운드 프로세스입니다." : "Windows background service process.",
                 kr ? "서비스 중지 시 해당 기능 및 연관 프로그램이 동작하지 않을 수 있습니다." : "Stopping may disable dependent programs and features.",
-                kr ? "확인 필요 (기본 상태 유지 권장)" : "Needs Review (Keep default state)",
-                kr ? "확인 필요" : "Needs Review", "Unknown", "NeedsReview", kr ? "Windows 서비스 컨트롤러" : "Windows Service Controller");
+                forceProtected ? (kr ? "보호됨 (핵심/안티치트 보호 서비스)" : "Protected (Core/Anti-cheat service)") : (kr ? "확인 필요 (기본 상태 유지 권장)" : "Needs Review (Keep default state)"),
+                forceProtected ? (kr ? "높음" : "High") : (kr ? "확인 필요" : "Needs Review"),
+                forceProtected ? "Protected" : "Unknown",
+                forceProtected ? "Protected" : "NeedsReview",
+                kr ? "Windows 서비스 컨트롤러" : "Windows Service Controller",
+                isProtected: forceProtected);
+        if (forceProtected)
+        {
+            exp.IsProtected = true;
+            exp.RecommendationCode = "Protected";
+            exp.RiskLevel = "Protected";
+        }
+        return exp;
     }
 
     public static ItemExplanation GetStartupExplanation(string name, string? culture = null)

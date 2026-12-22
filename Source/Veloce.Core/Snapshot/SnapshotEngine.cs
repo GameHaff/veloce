@@ -37,13 +37,19 @@ public class SnapshotEngine
     {
         try
         {
-            string filePath = Path.Combine(_snapshotDirectory, $"{snapshot.Id}.json"), json = JsonSerializer.Serialize(snapshot, WriteIndentedOpts);
-            lock (FileLock) AtomicFileStore.WriteTextAtomic(filePath, json);
+            if (snapshot == null || !Guid.TryParseExact(snapshot.Id, "N", out _))
+                throw new ArgumentException("Invalid snapshot ID.");
+            string filePath = Path.Combine(_snapshotDirectory, $"{snapshot.Id}.json");
+            lock (FileLock)
+            {
+                string json = JsonSerializer.Serialize(snapshot, WriteIndentedOpts);
+                AtomicFileStore.WriteTextAtomic(filePath, json);
+            }
             snapshot.IsPersisted = true;
             Logger.Info($"Snapshot [{snapshot.Id}] persisted to disk ({snapshot.Items.Count} items)", "SnapshotEngine");
             return true;
         }
-        catch (Exception ex) { snapshot.IsPersisted = false; Logger.Error($"Failed to save snapshot [{snapshot.Id}]: {ex.Message}", "SnapshotEngine"); return false; }
+        catch (Exception ex) { if (snapshot != null) snapshot.IsPersisted = false; Logger.Error($"Failed to save snapshot [{snapshot?.Id}]: {ex.Message}", "SnapshotEngine"); return false; }
     }
 
     private static SnapshotRecord? MigrateLegacySnapshot(SnapshotRecord? snap)
@@ -61,7 +67,17 @@ public class SnapshotEngine
 
     public SnapshotRecord? GetSnapshot(string id)
     {
-        try { string p = Path.Combine(_snapshotDirectory, $"{id}.json"); lock (FileLock) if (File.Exists(p)) return MigrateLegacySnapshot(JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(p))); }
+        if (!Guid.TryParseExact(id, "N", out _)) return null;
+        try
+        {
+            string p = Path.Combine(_snapshotDirectory, $"{id}.json");
+            lock (FileLock)
+            {
+                if (!File.Exists(p)) return null;
+                var snap = JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(p));
+                return IsValidSnapshot(snap, p) ? MigrateLegacySnapshot(snap) : null;
+            }
+        }
         catch (Exception ex) { Logger.Error($"Failed to read snapshot [{id}]: {ex.Message}", "SnapshotEngine"); }
         return null;
     }
@@ -119,6 +135,7 @@ public class SnapshotEngine
 
     public void DeleteSnapshot(string id)
     {
+        if (!Guid.TryParseExact(id, "N", out _)) return;
         try { string p = Path.Combine(_snapshotDirectory, $"{id}.json"); lock (FileLock) { if (File.Exists(p)) { File.Delete(p); Logger.Info($"Snapshot [{id}] deleted", "SnapshotEngine"); } } }
         catch (Exception ex) { Logger.Error($"Failed to delete snapshot [{id}]: {ex.Message}", "SnapshotEngine"); }
     }

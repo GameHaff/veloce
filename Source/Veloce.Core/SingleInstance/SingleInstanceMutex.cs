@@ -23,12 +23,25 @@ namespace Veloce.Core.SingleInstance
             try
             {
                 _mutex = new Mutex(true, _mutexName, out bool createdNew);
-                _hasHandle = createdNew;
-                return createdNew;
+                if (createdNew)
+                {
+                    _hasHandle = true;
+                    return true;
+                }
+                try
+                {
+                    _hasHandle = _mutex.WaitOne(0, false);
+                    return _hasHandle;
+                }
+                catch (AbandonedMutexException)
+                {
+                    // Prior instance abandoned mutex on crash; this instance now owns it
+                    _hasHandle = true;
+                    return true;
+                }
             }
             catch (AbandonedMutexException)
             {
-                // Prior instance abandoned mutex on crash; this instance now owns it
                 _hasHandle = true;
                 return true;
             }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
 using Veloce.Core.Storage;
 
 namespace Veloce.Core.Configuration;
@@ -63,18 +64,39 @@ public static class ConfigurationManager
         lock (_sync)
         {
             string path = VeloceDataPaths.ConfigPath;
+            bool exists = false;
             try
             {
-                if (File.Exists(path) && ReadFile(path) is { } cfg)
-                { cfg.HardwareMonitoringIntervalMs = Math.Clamp(cfg.HardwareMonitoringIntervalMs, 500, 60000); _current = cfg; _loadedPath = path; return cfg; }
+                if (File.Exists(path))
+                {
+                    exists = true;
+                    if (PowerBrokerProtocol.HasReparsePointInPath(path))
+                    {
+                        Logger.Warning($"Refusing to load configuration through a reparse point: {path}", "Configuration");
+                        var fallback = new AppConfig();
+                        _current = fallback; _loadedPath = path;
+                        return fallback;
+                    }
+                    if (ReadFile(path) is { } cfg)
+                    { Normalize(cfg); _current = cfg; _loadedPath = path; return cfg; }
+                }
             }
-            catch (Exception ex)
+            catch (JsonException ex)
             {
-                Logger.Error($"Failed to load configuration (corrupt): {ex.Message}. Backing up and resetting.", "Configuration");
+                Logger.Error($"Failed to load configuration (corrupt JSON): {ex.Message}. Backing up and resetting.", "Configuration");
                 try { if (File.Exists(path)) Logger.Info($"Corrupted configuration backed up to: {AtomicFileStore.BackupCorruptFile(path)}", "Configuration"); } catch { }
+                exists = false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Logger.Warning($"Transient I/O error loading configuration (preserving existing file): {ex.Message}", "Configuration");
+                var fallback = new AppConfig();
+                _current = fallback; _loadedPath = path;
+                return fallback;
             }
             var fresh = new AppConfig();
-            Save(fresh);
+            Normalize(fresh);
+            if (!exists) Save(fresh);
             _current = fresh; _loadedPath = path;
             return fresh;
         }
@@ -85,9 +107,18 @@ public static class ConfigurationManager
         lock (_sync)
         {
             string path = VeloceDataPaths.ConfigPath;
-            try { config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000); WriteFile(path, config); _current = config; _loadedPath = path; Logger.Info("Configuration saved successfully", "Configuration"); }
+            try { Normalize(config); WriteFile(path, config); _current = config; _loadedPath = path; Logger.Info("Configuration saved successfully", "Configuration"); }
             catch (Exception ex) { Logger.Error($"Failed to save configuration: {ex.Message}", "Configuration"); }
         }
+    }
+
+    private static void Normalize(AppConfig config)
+    {
+        config.HardwareMonitoringIntervalMs = Math.Clamp(config.HardwareMonitoringIntervalMs, 500, 60000);
+        if (string.IsNullOrWhiteSpace(config.Language)) config.Language = "ko-KR";
+        if (string.IsNullOrWhiteSpace(config.Theme)) config.Theme = "Dark";
+        if (string.IsNullOrWhiteSpace(config.PreferredDnsPreset)) config.PreferredDnsPreset = "Cloudflare";
+        if (string.IsNullOrWhiteSpace(config.DefaultPowerPlanGuid)) config.DefaultPowerPlanGuid = GameProfile.KeepCurrentPowerPlan;
     }
 
     internal static AppConfig? ReadFile(string path) => JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path));

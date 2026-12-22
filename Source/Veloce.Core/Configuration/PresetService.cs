@@ -31,7 +31,7 @@ public sealed class VelocePresetPackage
     public string AppVersion { get; set; } = "2.0.0";
     public AppConfig Config { get; set; } = new();
     public List<string> EnabledPersistentOptimizers { get; set; } = [];
-    public string PreferredDnsPreset { get; set; } = "Cloudflare";
+    public string PreferredDnsPreset { get; set; } = string.Empty;
     public List<GameProfileTemplate> GameTemplates { get; set; } = [];
 }
 
@@ -118,9 +118,10 @@ public static class PresetService
         if (package.Config.Theme is "Dark" or "Light" or "System" && !string.Equals(currentConfig.Theme, package.Config.Theme, StringComparison.OrdinalIgnoreCase)) diffs.Add(new("Theme", currentConfig.Theme, package.Config.Theme));
 
         int matchedGames = 0;
+        var seenGameIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var template in package.GameTemplates)
         {
-            if (FindMatchingGame(currentGames, template) is not { } local) continue;
+            if (FindMatchingGame(currentGames, template) is not { } local || !seenGameIds.Add(local.Id)) continue;
             matchedGames++;
             string localPlan = string.IsNullOrWhiteSpace(local.PowerPlanGuid) ? GameProfile.KeepCurrentPowerPlan : local.PowerPlanGuid.Trim();
             if (local.AutoBoost != template.AutoBoost || local.AutoRestore != template.AutoRestore || local.Priority != template.Priority ||
@@ -141,9 +142,10 @@ public static class PresetService
         if (src.Theme is "Dark" or "Light" or "System") targetConfig.Theme = src.Theme;
         ConfigurationManager.Save(targetConfig);
         var updated = new List<GameProfile>();
+        var seenGameIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var template in preview.Package.GameTemplates)
         {
-            if (FindMatchingGame(currentGames, template) is not { } local) continue;
+            if (FindMatchingGame(currentGames, template) is not { } local || !seenGameIds.Add(local.Id)) continue;
             (local.AutoBoost, local.AutoRestore, local.Priority, local.PowerPlanGuid, local.ProfileType, local.DisableMouseAcceleration) =
                 (template.AutoBoost, template.AutoRestore, template.Priority, template.PowerPlanGuid, template.ProfileType, template.DisableMouseAcceleration);
             persistUpdatedGame?.Invoke(local);
@@ -179,7 +181,11 @@ public static class PresetService
         foreach (var t in package.GameTemplates)
         {
             t.ExecutableFileName = string.IsNullOrWhiteSpace(t.ExecutableFileName) ? string.Empty : Path.GetFileName(t.ExecutableFileName.Trim());
-            t.PowerPlanGuid = string.IsNullOrWhiteSpace(t.PowerPlanGuid) ? GameProfile.KeepCurrentPowerPlan : t.PowerPlanGuid.Trim();
+            if (!Enum.IsDefined(t.Priority)) t.Priority = ProcessPriorityLevel.Unchanged;
+            if (!Enum.IsDefined(t.ProfileType)) t.ProfileType = PerformanceProfileType.Gaming;
+            string plan = string.IsNullOrWhiteSpace(t.PowerPlanGuid) ? GameProfile.KeepCurrentPowerPlan : t.PowerPlanGuid.Trim();
+            t.PowerPlanGuid = string.Equals(plan, GameProfile.KeepCurrentPowerPlan, StringComparison.OrdinalIgnoreCase) || Guid.TryParse(plan, out _)
+                ? plan : GameProfile.KeepCurrentPowerPlan;
         }
     }
 }

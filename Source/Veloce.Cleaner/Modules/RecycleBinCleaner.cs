@@ -12,25 +12,33 @@ public class RecycleBinCleaner : ICleanerModule
 
     public Task<CleanerCategoryResult> ScanAsync() => Task.Run(() =>
     {
-        var info = Query();
+        long bytes = 0, items = 0;
+        if (OperatingSystem.IsWindows())
+        {
+            try { var info = Query(); bytes = info.Bytes; items = info.Items; }
+            catch { }
+        }
         return new CleanerCategoryResult
         {
-            CategoryName = Name, Description = Description, BytesTotal = info.Bytes, FileCount = info.Items,
+            CategoryName = Name, Description = Description, BytesTotal = bytes, FileCount = items,
             RequiresExplicitSelection = true, IsSelected = false
         };
     });
 
     public Task<CleanerCleanSummary> CleanAsync() => Task.Run(() =>
     {
+        if (!OperatingSystem.IsWindows()) return new CleanerCleanSummary();
         var before = Query();
         if (before.Items == 0) return new CleanerCleanSummary();
-        int result = NativeMethods.SHEmptyRecycleBin(IntPtr.Zero, null, NativeMethods.SHERB_NOSOUND);
+        int result = NativeMethods.SHEmptyRecycleBin(IntPtr.Zero, null,
+            NativeMethods.SHERB_NOCONFIRMATION | NativeMethods.SHERB_NOPROGRESSUI | NativeMethods.SHERB_NOSOUND);
         var after = Query();
+        bool ok = result == 0 || result == unchecked((int)0x8000FFFF) || after.Items == 0;
         return new CleanerCleanSummary
         {
             DeletedBytes = Math.Max(0, before.Bytes - after.Bytes),
             DeletedFiles = Math.Max(0, before.Items - after.Items),
-            FailedFiles = result == 0 ? 0 : Math.Max(1, after.Items)
+            FailedFiles = ok ? 0 : Math.Max(1, after.Items)
         };
     });
 

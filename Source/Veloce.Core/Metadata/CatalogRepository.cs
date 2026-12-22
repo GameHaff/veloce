@@ -59,15 +59,16 @@ public static class CatalogRepository
     public static IReadOnlyList<SecurityCatalogEntry> SecurityCatalog => SecurityLazy.Value;
 
     public static CatalogMetadataEntry? FindAppxEntry(string packageName) => string.IsNullOrWhiteSpace(packageName) ? null
-        : AppxCatalog.FirstOrDefault(e => Matches(packageName, e))
+        : AppxCatalog.FirstOrDefault(e => !string.Equals(e.MatchMode, "Prefix", StringComparison.OrdinalIgnoreCase) && string.Equals(packageName, e.Id, StringComparison.OrdinalIgnoreCase))
         ?? AppxCatalog.FirstOrDefault(e => string.Equals(e.MatchMode, "Prefix", StringComparison.OrdinalIgnoreCase) && packageName.StartsWith(e.Id, StringComparison.OrdinalIgnoreCase));
 
     public static CatalogMetadataEntry? FindServiceEntry(string serviceName) => string.IsNullOrWhiteSpace(serviceName) ? null
         : ServicesCatalog.FirstOrDefault(e => string.Equals(e.Id, serviceName, StringComparison.OrdinalIgnoreCase));
 
     public static CatalogMetadataEntry? FindStartupEntry(string name) => string.IsNullOrWhiteSpace(name) ? null
-        : StartupCatalog.FirstOrDefault(e => Matches(name, e))
-        ?? StartupCatalog.FirstOrDefault(e => name.Contains(e.Id, StringComparison.OrdinalIgnoreCase));
+        : StartupCatalog.FirstOrDefault(e => !string.Equals(e.MatchMode, "Prefix", StringComparison.OrdinalIgnoreCase) && string.Equals(name, e.Id, StringComparison.OrdinalIgnoreCase))
+        ?? StartupCatalog.FirstOrDefault(e => string.Equals(e.MatchMode, "Prefix", StringComparison.OrdinalIgnoreCase) && name.StartsWith(e.Id, StringComparison.OrdinalIgnoreCase))
+        ?? StartupCatalog.FirstOrDefault(e => string.Equals(e.MatchMode, "Prefix", StringComparison.OrdinalIgnoreCase) && name.Contains(e.Id, StringComparison.OrdinalIgnoreCase));
 
     public static SecurityCatalogEntry? FindSecurityEntry(string name) => string.IsNullOrWhiteSpace(name) ? null
         : SecurityCatalog.FirstOrDefault(e => string.Equals(e.Id, name, StringComparison.OrdinalIgnoreCase) ||

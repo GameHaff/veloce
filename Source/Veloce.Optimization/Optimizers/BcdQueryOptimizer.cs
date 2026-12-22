@@ -35,8 +35,9 @@ public class BcdQueryOptimizer : ISystemAudit
                     await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
                     string output = await outTask.ConfigureAwait(false);
                     _ = await errTask.ConfigureAwait(false);
-                    if (output.Contains("useplatformclock", StringComparison.OrdinalIgnoreCase)) return "BCD: useplatformclock present";
-                    if (output.Contains("disabledynamictick", StringComparison.OrdinalIgnoreCase)) return "BCD: disabledynamictick present";
+                    if (proc.ExitCode != 0) return "BCD: Elevation required (Read-Only)";
+                    if (HasEnabledBcdFlag(output, "useplatformclock")) return "BCD: useplatformclock enabled (Yes)";
+                    if (HasEnabledBcdFlag(output, "disabledynamictick")) return "BCD: disabledynamictick enabled (Yes)";
                 }
                 catch (OperationCanceledException) { try { proc.Kill(entireProcessTree: true); } catch { } }
             }
@@ -44,6 +45,15 @@ public class BcdQueryOptimizer : ISystemAudit
         catch { }
         return "BCD: Windows Standard Clock Configuration";
     });
+
+    private static bool HasEnabledBcdFlag(string output, string key) =>
+        output.Split('\n').Any(line =>
+        {
+            var trimmed = line.Trim();
+            if (!trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase)) return false;
+            var parts = trimmed.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 && (parts[^1].Equals("Yes", StringComparison.OrdinalIgnoreCase) || parts[^1].Equals("True", StringComparison.OrdinalIgnoreCase));
+        });
 
     public async Task<OptimizationResult> AuditAsync()
     {

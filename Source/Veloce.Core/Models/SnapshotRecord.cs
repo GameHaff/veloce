@@ -75,6 +75,7 @@ public class SnapshotRecord
     public bool IsPersisted { get; set; }
     public GameSessionRecord? GameSession { get; set; }
     public bool IsPowerPlanExperiment { get; set; }
+    public bool IsPersistent { get; set; }
     [JsonIgnore] public PowerPlanApproval? ApprovedPowerPlan { get; set; }
     internal Func<SnapshotRecord, bool>? PersistBeforeChange { get; init; }
     [JsonIgnore] public GameProfile? RequestedProfile { get; set; }

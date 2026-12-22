@@ -111,11 +111,14 @@ public class CoreParkingOptimizer : IOptimizer, IBatchBrokerCapableOptimizer
         if (prepared.Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Core parking is already at target value");
         var item = prepared[0].SnapshotItem;
         if (prepared[0].Action.TargetSchemeGuid == Guid.Empty) return RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Invalid scheme GUID.");
+        var brokerRes = actionResults.FirstOrDefault();
+        bool brokerOk = brokerRes is { Outcome: PowerBrokerOutcome.Applied };
         uint actualVal = ReadCoreParkingAcValue(prepared[0].Action.TargetSchemeGuid);
-        bool success = actualVal == 100;
+        bool success = brokerOk && actualVal == 100;
         item.RecordObservedValue(actualVal.ToString(), success);
+        string fallback = string.IsNullOrWhiteSpace(brokerRes?.Message) ? "Failed to unpark cores" : brokerRes.Message;
         return RegistryDwordChange.Result(this, success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-            success ? "All CPU cores unparked (100% active)" : (actionResults.FirstOrDefault()?.Message ?? "Failed to unpark cores"), before: $"{item.BeforeValue}%", target: "100%", actual: $"{actualVal}%");
+            success ? "All CPU cores unparked (100% active)" : fallback, before: $"{item.BeforeValue}%", target: "100%", actual: $"{actualVal}%");
     }
 
     private static PowerBrokerActionItem BuildBrokerAction(string snapshotId, Guid schemeGuid, int targetPct, int expectedPct, bool isRestore) => new()

@@ -12,8 +12,8 @@ public class WindowsTempCleaner : ICleanerModule
 
     public string Name => "Windows System Temp";
     public string Description => "Cleans temporary system logs and installer caches in C:\\Windows\\Temp.";
-    private string ResolveRoot() => string.IsNullOrWhiteSpace(_rootDirectory)
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") : _rootDirectory;
+    private string ResolveRoot() => !string.IsNullOrWhiteSpace(_rootDirectory) ? _rootDirectory :
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows) is { Length: > 0 } win ? Path.Combine(win, "Temp") : string.Empty;
 
     public Task<CleanerCategoryResult> ScanAsync() => SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot);
     public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);

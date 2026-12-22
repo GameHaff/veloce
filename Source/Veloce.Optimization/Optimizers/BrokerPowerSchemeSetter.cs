@@ -15,16 +15,20 @@ public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
 {
     internal const string BrokerFileName = "Veloce.PowerBroker.exe";
     private static readonly TimeSpan BrokerTimeout = TimeSpan.FromMinutes(5);
-    private readonly string _dataDirectory, _brokerPath;
+    private readonly Func<string> _dataDirectoryResolver;
+    private readonly string _brokerPath;
     private readonly Func<bool> _isElevated;
     private readonly Func<string> _requesterSid;
     private readonly Func<string, string, int>? _runBrokerOverride;
 
-    public BrokerPowerSchemeSetter() : this(VeloceDataPaths.GetBaseDirectory(), Path.Combine(AppContext.BaseDirectory, BrokerFileName), null, null, null) { }
+    public BrokerPowerSchemeSetter() : this(VeloceDataPaths.GetBaseDirectory, Path.Combine(AppContext.BaseDirectory, BrokerFileName), null, null, null) { }
 
     internal BrokerPowerSchemeSetter(string dataDirectory, string brokerPath, Func<bool>? isElevated, Func<string>? requesterSid, Func<string, string, int>? runBroker)
+        : this(() => dataDirectory, brokerPath, isElevated, requesterSid, runBroker) { }
+
+    private BrokerPowerSchemeSetter(Func<string> dataDirectoryResolver, string brokerPath, Func<bool>? isElevated, Func<string>? requesterSid, Func<string, string, int>? runBroker)
     {
-        _dataDirectory = dataDirectory;
+        _dataDirectoryResolver = dataDirectoryResolver;
         _brokerPath = brokerPath;
         _isElevated = isElevated ?? DefaultIsElevated;
         _requesterSid = requesterSid ?? DefaultRequesterSid;
@@ -36,15 +40,18 @@ public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
 
     public async Task<uint> SetActiveSchemeAsync(Guid schemeGuid, PowerSchemeSetContext context, CancellationToken cancellationToken = default)
     {
+        if (!OperatingSystem.IsWindows() && _runBrokerOverride == null)
+            throw new PlatformNotSupportedException("Power scheme switching is only supported on Windows.");
         if (_isElevated()) return NativeMethods.PowerSetActiveScheme(IntPtr.Zero, ref schemeGuid);
         if (!File.Exists(_brokerPath)) throw new InvalidOperationException("The Veloce power broker is missing, so the power plan was not changed.");
+        string dataDirectory = _dataDirectoryResolver();
         var request = new PowerBrokerRequest
         {
             RequestId = Guid.NewGuid().ToString("N"), Operation = PowerBrokerProtocol.SetActiveSchemeOperation, TargetSchemeGuid = schemeGuid,
             ExpectedActiveSchemeGuid = context.ExpectedActiveSchemeGuid, SnapshotId = context.SnapshotId, RequesterSid = _requesterSid(), CreatedUtc = DateTime.UtcNow
         };
-        string requestPath = PowerBrokerProtocol.GetRequestPath(_dataDirectory, request.RequestId);
-        string resultPath = PowerBrokerProtocol.GetResultPath(_dataDirectory, request.RequestId);
+        string requestPath = PowerBrokerProtocol.GetRequestPath(dataDirectory, request.RequestId);
+        string resultPath = PowerBrokerProtocol.GetResultPath(dataDirectory, request.RequestId);
         PowerBrokerProtocol.WriteFileAtomic(requestPath, PowerBrokerProtocol.Serialize(request));
         try
         {
@@ -60,15 +67,26 @@ public sealed class BrokerPowerSchemeSetter : IPowerSchemeSetter
         finally { TryDelete(requestPath); TryDelete(resultPath); }
     }
 
-    private static bool DefaultIsElevated() { using var id = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator); }
-    private static string DefaultRequesterSid() { using var id = WindowsIdentity.GetCurrent(); return id.User?.Value ?? throw new InvalidOperationException("The current user SID is unavailable."); }
+    private static bool DefaultIsElevated()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        using var id = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    private static string DefaultRequesterSid()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows SID is unavailable on this platform.");
+        using var id = WindowsIdentity.GetCurrent();
+        return id.User?.Value ?? throw new InvalidOperationException("The current user SID is unavailable.");
+    }
 
     private static async Task<int> RunBrokerProcessAsync(string brokerPath, string requestPath, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo { FileName = brokerPath, Arguments = $"--request \"{requestPath}\"", Verb = "runas", UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(brokerPath)! };
         Process? process;
         try { process = await Task.Run(() => Process.Start(start), cancellationToken).ConfigureAwait(false); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new InvalidOperationException("The administrator approval was cancelled. The power plan was not changed.", ex); }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new OperationCanceledException("The administrator approval was cancelled. The power plan was not changed.", ex); }
         if (process == null) throw new InvalidOperationException("The power broker did not start.");
         using (process)
         using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))

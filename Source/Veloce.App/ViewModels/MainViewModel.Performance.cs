@@ -142,7 +142,7 @@ public partial class MainViewModel
             return null;
         var snapshots = ReadSnapshots().ToArray();
         if (snapshots.Any(s => s.RecoveryRequired || (s.IsActive && !s.IsPersisted))) return null;
-        var activeSnaps = snapshots.Where(s => s.IsActive && s.Items.Any(i => i.NeedsRestore)).ToArray();
+        var activeSnaps = snapshots.Where(s => !s.IsPersistent && s.IsActive && s.Items.Any(i => i.NeedsRestore)).ToArray();
         if (phase == BoostBenchmarkPhase.Baseline) return !_snapshotEngine!.HasUnreadableSnapshots && activeSnaps.Length == 0 ? [] : null;
         if (activeSnaps.Length != 1 || activeSnaps[0] is not { ApplyFailed: false, RecoveryRequired: false, IsPersisted: true, IsPowerPlanExperiment: true } snap || snap.GameSession?.Id != active.Session.Id) return null;
         var changes = snap.Items.Where(i => i.NeedsRestore).ToArray();

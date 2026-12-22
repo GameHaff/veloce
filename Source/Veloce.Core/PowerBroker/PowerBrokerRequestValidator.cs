@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Veloce.Core.Management;
+using Veloce.Core.Metadata;
 using Veloce.Core.Models;
 
 namespace Veloce.Core.PowerBroker;
@@ -34,7 +35,7 @@ public static class PowerBrokerRequestValidator
         if (request == null) return PowerBrokerValidation.Fail("The request is empty.");
         if (!Guid.TryParseExact(request.RequestId, "N", out _) || !string.Equals(Path.GetFileName(requestFilePath), request.RequestId + ".request.json", StringComparison.OrdinalIgnoreCase))
             return PowerBrokerValidation.Fail("The request id does not match the request file.");
-        if (!SidPattern.IsMatch(request.RequesterSid)) return PowerBrokerValidation.Fail("The requester SID is malformed.");
+        if (string.IsNullOrWhiteSpace(request.RequesterSid) || !SidPattern.IsMatch(request.RequesterSid)) return PowerBrokerValidation.Fail("The requester SID is malformed.");
         string? profile = profilePathForSid(request.RequesterSid);
         if (string.IsNullOrWhiteSpace(profile)) return PowerBrokerValidation.Fail("The requester profile could not be resolved.");
         string dataDir = Path.Combine(profile, "AppData", "Local", "Veloce"), brokerDir = PowerBrokerProtocol.GetBrokerDirectory(dataDir);
@@ -64,7 +65,13 @@ public static class PowerBrokerRequestValidator
             if (!Guid.TryParseExact(snapshotId, "N", out _)) return null;
             if (snapshotCache.TryGetValue(snapshotId, out var cached)) return cached;
             if (readSnapshotJson(snapshotId) is not { } raw) return snapshotCache[snapshotId] = null;
-            try { var parsed = JsonSerializer.Deserialize<SnapshotRecord>(raw); if (parsed != null && !string.Equals(parsed.Id, snapshotId, StringComparison.OrdinalIgnoreCase)) parsed = null; return snapshotCache[snapshotId] = parsed; }
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<SnapshotRecord>(raw);
+                if (parsed == null || !string.Equals(parsed.Id, snapshotId, StringComparison.OrdinalIgnoreCase) || parsed.Items == null || parsed.Items.Any(i => i == null))
+                    parsed = null;
+                return snapshotCache[snapshotId] = parsed;
+            }
             catch { return snapshotCache[snapshotId] = null; }
         }
 
@@ -78,7 +85,7 @@ public static class PowerBrokerRequestValidator
                 PowerBrokerActionType.SetPowerScheme => ValidatePowerSchemeOrCoreParking(action, LoadSnapshot, knownSchemes, currentActiveScheme, utcNow),
                 PowerBrokerActionType.SetWhitelistedRegistryValue => ValidateRegistry(action, LoadSnapshot, utcNow),
                 PowerBrokerActionType.SetServiceStateAndStartType => ValidateService(action, readRelativeDataJson, utcNow),
-                PowerBrokerActionType.SetScheduledTaskState => ValidateScheduledTask(action, readRelativeDataJson),
+                PowerBrokerActionType.SetScheduledTaskState => ValidateScheduledTask(action, readRelativeDataJson, utcNow),
                 PowerBrokerActionType.ToggleHklmStartup => ValidateHklmStartup(action, readRelativeDataJson),
                 PowerBrokerActionType.CreateSystemRestorePoint => ValidateRestorePoint(action, ++restorePointCount),
                 PowerBrokerActionType.SetNetworkAdapterDns => ValidateDns(action, LoadSnapshot, utcNow),
@@ -118,7 +125,8 @@ public static class PowerBrokerRequestValidator
         if (raw == null) return "The recovery record for this change is missing.";
         SnapshotRecord? snap;
         try { snap = JsonSerializer.Deserialize<SnapshotRecord>(raw); } catch { return "The recovery record for this change is unreadable."; }
-        if (snap == null || !string.Equals(snap.Id, snapshotId, StringComparison.OrdinalIgnoreCase)) return "The recovery record does not match the request.";
+        if (snap == null || !string.Equals(snap.Id, snapshotId, StringComparison.OrdinalIgnoreCase) || snap.Items == null || snap.Items.Any(i => i == null))
+            return "The recovery record does not match the request.";
         var item = snap.Items.Find(i => i.Category == "PowerPlan");
         if (item == null) return "The recovery record has no power plan entry.";
         string target = targetGuid.ToString(), expected = expectedGuid.ToString();
@@ -127,7 +135,10 @@ public static class PowerBrokerRequestValidator
 
     private static string? ValidateRegistry(PowerBrokerActionItem action, Func<string, SnapshotRecord?> loadSnapshot, DateTime utcNow)
     {
-        if (!PowerBrokerRegistryWhitelist.IsAllowed(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out var rule) || rule == null)
+        bool allowed = action.IsRestore
+            ? PowerBrokerRegistryWhitelist.IsAllowedForRestore(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out var rule)
+            : PowerBrokerRegistryWhitelist.IsAllowed(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out rule);
+        if (!allowed || rule == null)
             return "The requested HKLM registry target or value is not on the compile-time whitelist.";
         if (!string.IsNullOrWhiteSpace(action.OptimizerId) && !string.Equals(action.OptimizerId, rule.OptimizerId, StringComparison.OrdinalIgnoreCase))
             return "The optimizer identifier does not match the whitelisted registry rule.";
@@ -147,18 +158,25 @@ public static class PowerBrokerRequestValidator
         if (!string.Equals(action.TargetStatus, "Stopped", StringComparison.OrdinalIgnoreCase) && !string.Equals(action.TargetStatus, "Running", StringComparison.OrdinalIgnoreCase)) return "Unsupported target service status.";
         if (!(action.IsRestore ? AllowedRestoreStartTypes : AllowedApplyStartTypes).Contains(action.TargetStartType)) return "Unsupported target service start type.";
         if (TryReadJson<List<ServiceBackupRecord>>(readRel, "ManagementBackups/services.json", "service backup record", out var records) is { } err) return err;
-        var backup = records?.FirstOrDefault(r => string.Equals(r.ServiceName, action.ServiceName, StringComparison.OrdinalIgnoreCase));
+        var backup = records?.Where(r => r != null).FirstOrDefault(r => string.Equals(r.ServiceName, action.ServiceName, StringComparison.OrdinalIgnoreCase));
         if (backup == null) return "No persisted backup entry matches the requested service.";
         if (!action.IsRestore)
+        {
+            bool startMatches = string.Equals(backup.OriginalStartType, action.ExpectedCurrentStartType, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(backup.ObservedStartType ?? backup.TargetStartType, action.ExpectedCurrentStartType, StringComparison.OrdinalIgnoreCase);
+            bool statusMatches = string.IsNullOrWhiteSpace(action.ExpectedCurrentStatus) ||
+                                 string.Equals(backup.OriginalStatus, action.ExpectedCurrentStatus, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(backup.ObservedStatus ?? backup.TargetStatus, action.ExpectedCurrentStatus, StringComparison.OrdinalIgnoreCase);
             return backup.IsPendingOrApplied && string.Equals(backup.TargetStartType, action.TargetStartType, StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(backup.TargetStatus, action.TargetStatus, StringComparison.OrdinalIgnoreCase) && string.Equals(backup.OriginalStartType, action.ExpectedCurrentStartType, StringComparison.OrdinalIgnoreCase)
+                   string.Equals(backup.TargetStatus, action.TargetStatus, StringComparison.OrdinalIgnoreCase) && startMatches && statusMatches
                 ? null : "The service backup does not match the apply request.";
+        }
         bool expectedMatches = string.Equals(backup.ObservedStartType ?? backup.TargetStartType, action.ExpectedCurrentStartType, StringComparison.OrdinalIgnoreCase);
         return string.Equals(backup.OriginalStartType, action.TargetStartType, StringComparison.OrdinalIgnoreCase) && string.Equals(backup.OriginalStatus, action.TargetStatus, StringComparison.OrdinalIgnoreCase) &&
                (expectedMatches || IsFreshConflictDecision(backup.LastConflictDecision, action.ExpectedCurrentStartType, utcNow)) ? null : "The service backup does not match the restore request.";
     }
 
-    private static string? ValidateScheduledTask(PowerBrokerActionItem action, Func<string, string?> readRel)
+    private static string? ValidateScheduledTask(PowerBrokerActionItem action, Func<string, string?> readRel, DateTime utcNow)
     {
         string path = action.TaskPath ?? string.Empty;
         if (string.IsNullOrWhiteSpace(path) || !path.StartsWith(@"\", StringComparison.Ordinal) || path.Contains("..", StringComparison.Ordinal) || path.Any(char.IsControl) || path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase))
@@ -171,15 +189,21 @@ public static class PowerBrokerRequestValidator
         if (action.IsRestore) return action.TargetEnabled == backup.Enabled ? null : "The scheduled task restore state does not match the backup.";
         if (action.TargetEnabled == backup.Enabled) return "The scheduled task request does not change the backed-up state.";
         if (TryReadJson<List<TaskIntentRecord>>(readRel, "ManagementBackups/task-intents.json", "scheduled task intent record", out var intents) is { } iErr) return iErr;
-        return intents?.Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase) && !i.IsRestore && i.TargetEnabled == action.TargetEnabled) == true
-            ? null : "The scheduled task request has no matching persisted intent.";
+        return intents?.Any(i => i != null && string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase) && !i.IsRestore &&
+                                 i.TargetEnabled == action.TargetEnabled && i.RequestedAtUtc != default &&
+                                 utcNow - i.RequestedAtUtc <= PowerBrokerProtocol.MaxRequestAge) == true
+            ? null : "The scheduled task request has no matching fresh persisted intent.";
     }
 
     private static string? ValidateHklmStartup(PowerBrokerActionItem action, Func<string, string?> readRel)
     {
         if (string.IsNullOrWhiteSpace(action.EntryName) || action.EntryName.Contains('\\', StringComparison.Ordinal) || action.EntryName.Any(char.IsControl)) return "Invalid HKLM startup entry name.";
+        if (CatalogRepository.FindStartupEntry(action.EntryName)?.IsProtected == true) return "Protected startup entry cannot be modified.";
         if (TryReadJson<List<StartupBackupRecord>>(readRel, "ManagementBackups/startup.json", "startup backup record", out var records) is { } err) return err;
-        var match = records?.FirstOrDefault(r => string.Equals(r.Name, action.EntryName, StringComparison.OrdinalIgnoreCase) && r.Use32BitView == action.Use32BitView && r.IsPendingOrApplied);
+        var match = records?.Where(r => r != null).FirstOrDefault(r =>
+            string.Equals(r.Name, action.EntryName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(r.Location, "Registry (System)", StringComparison.OrdinalIgnoreCase) &&
+            r.Use32BitView == action.Use32BitView && r.IsPendingOrApplied);
         return match == null ? "No startup backup entry matches this HKLM request." : match.TargetEnabled == action.TargetEnabled ? null : "The startup target state does not match the persisted intent.";
     }
 
@@ -193,14 +217,20 @@ public static class PowerBrokerRequestValidator
         if (string.IsNullOrWhiteSpace(action.AdapterName) || action.AdapterName.Any(char.IsControl)) return "Invalid network adapter name.";
         var v4 = action.Ipv4Servers ?? [];
         var v6 = action.Ipv6Servers ?? [];
-        if (v4.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetwork)) || v6.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetworkV6)))
-            return "One or more DNS IP addresses failed safety validation.";
         if (!action.IsRestore)
         {
+            if (v4.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetwork)) || v6.Any(ip => !NetworkDnsPresets.IsSafeDnsAddress(ip, AddressFamily.InterNetworkV6)))
+                return "One or more DNS IP addresses failed safety validation.";
             if (action.UseDhcp) return "Apply DNS request must select a verified preset.";
             if (!NetworkDnsPresets.IsAllowedPresetPayload(action.DnsPresetId, v4, v6, action.DohTemplate)) return "The DNS servers or DoH template do not match an approved preset.";
         }
-        else if (!string.IsNullOrEmpty(action.DohTemplate) && !Uri.TryCreate(action.DohTemplate, UriKind.Absolute, out _)) return "Invalid DoH template URI.";
+        else
+        {
+            if (v4.Any(ip => !NetworkDnsPresets.IsValidRestoreDnsAddress(ip, AddressFamily.InterNetwork)) || v6.Any(ip => !NetworkDnsPresets.IsValidRestoreDnsAddress(ip, AddressFamily.InterNetworkV6)))
+                return "One or more restore DNS IP addresses are invalid.";
+            if (!string.IsNullOrEmpty(action.DohTemplate) && (!Uri.TryCreate(action.DohTemplate, UriKind.Absolute, out var dohUri) || !string.Equals(dohUri.Scheme, "https", StringComparison.OrdinalIgnoreCase)))
+                return "Invalid DoH template URI.";
+        }
 
         var snap = loadSnapshot(action.SnapshotId);
         if (snap == null) return "The recovery record for DNS change is missing or unreadable.";
@@ -211,7 +241,9 @@ public static class PowerBrokerRequestValidator
         AdapterDnsStateSnapshot? before;
         try { before = JsonSerializer.Deserialize<AdapterDnsStateSnapshot>(item.BeforeValue); } catch { return "The original DNS snapshot state is unreadable."; }
         if (before == null) return "The original DNS snapshot state is empty.";
-        if (before.UseDhcp != action.UseDhcp || !before.Ipv4Servers.SequenceEqual(v4, StringComparer.OrdinalIgnoreCase) || !before.Ipv6Servers.SequenceEqual(v6, StringComparer.OrdinalIgnoreCase) ||
+        var beforeV4 = before.Ipv4Servers ?? [];
+        var beforeV6 = before.Ipv6Servers ?? [];
+        if (before.UseDhcp != action.UseDhcp || !beforeV4.SequenceEqual(v4, StringComparer.OrdinalIgnoreCase) || !beforeV6.SequenceEqual(v6, StringComparer.OrdinalIgnoreCase) ||
             !string.Equals(before.DohTemplate ?? string.Empty, action.DohTemplate ?? string.Empty, StringComparison.OrdinalIgnoreCase))
             return "The restore DNS payload does not match the original snapshot state.";
         return MatchesRestoreApproval(item, item.BeforeValue, action.ExpectedCurrentValue ?? string.Empty, utcNow) ? null : "The DNS restore change was not corroborated by the recovery record.";

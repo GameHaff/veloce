@@ -99,8 +99,21 @@ public static class PowerBrokerProtocol
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, SerializerOptions);
     public static T? Deserialize<T>(string json) where T : class => JsonSerializer.Deserialize<T>(json, SerializerOptions);
 
-    public static bool IsSafeLocalFilePath(string? path) =>
-        !string.IsNullOrWhiteSpace(path) && path.IndexOf('\0') < 0 && !path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith("//", StringComparison.Ordinal) && Path.IsPathFullyQualified(path);
+    public static bool IsSafeLocalFilePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0) return false;
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) ||
+            path.StartsWith(@"\/", StringComparison.Ordinal) || path.StartsWith(@"/\", StringComparison.Ordinal) ||
+            path.StartsWith(@"\?\", StringComparison.Ordinal) || path.StartsWith(@"\??\", StringComparison.Ordinal))
+            return false;
+        try
+        {
+            if (!Path.IsPathFullyQualified(path)) return false;
+            string full = Path.GetFullPath(path);
+            return full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] == '\\';
+        }
+        catch { return false; }
+    }
 
     public static bool HasReparsePointInPath(string path)
     {
@@ -132,6 +145,7 @@ public static class PowerBrokerProtocol
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { fs.Write(bytes, 0, bytes.Length); fs.Flush(true); }
             for (int attempt = 0; ; attempt++)
             {
+                if (HasReparsePointInPath(dir) || HasReparsePointInPath(path)) throw new InvalidOperationException("Refusing to write to a reparse point.");
                 try { File.Move(temp, path, overwrite: true); return; }
                 catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(20 << attempt); }
             }

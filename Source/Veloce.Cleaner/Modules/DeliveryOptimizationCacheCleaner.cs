@@ -17,8 +17,9 @@ public class DeliveryOptimizationCacheCleaner : ICleanerModule
     {
         if (!string.IsNullOrWhiteSpace(_rootDirectory)) return _rootDirectory;
         string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (string.IsNullOrWhiteSpace(windir)) windir = Environment.GetEnvironmentVariable("WINDIR") ?? @"C:\Windows";
-        return Path.Combine(windir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache");
+        if (string.IsNullOrWhiteSpace(windir)) windir = Environment.GetEnvironmentVariable("WINDIR") ?? string.Empty;
+        return string.IsNullOrWhiteSpace(windir) ? string.Empty
+            : Path.Combine(windir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache");
     }
 
     public Task<CleanerCategoryResult> ScanAsync() =>

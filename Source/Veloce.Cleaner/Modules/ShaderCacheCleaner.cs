@@ -13,6 +13,7 @@ public class ShaderCacheCleaner : ICleanerModule
     private static IEnumerable<string> GetShaderCacheDirectories()
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(local)) yield break;
         yield return Path.Combine(local, "D3DSCache");
         yield return Path.Combine(local, "NVIDIA", "DXCache");
         yield return Path.Combine(local, "AMD", "DxCache");

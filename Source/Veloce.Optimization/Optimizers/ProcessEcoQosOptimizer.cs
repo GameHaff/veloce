@@ -82,8 +82,12 @@ public class ProcessEcoQosOptimizer : IOptimizer
 
     public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
-        if (gameProcess == null || gameProcess.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found."));
-        try { return ApplyCoreAsync(snapshot, gameProcess.Id, gameProcess.ProcessName, gameProcess.StartTime.ToUniversalTime(), gameProcess.MainModule?.FileName); }
+        try
+        {
+            if (gameProcess == null || gameProcess.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found."));
+            string? exePath = ProcessPriorityOptimizer.GetExecutablePathSafe(IntPtr.Zero, gameProcess);
+            return ApplyCoreAsync(snapshot, gameProcess.Id, gameProcess.ProcessName, gameProcess.StartTime.ToUniversalTime(), exePath);
+        }
         catch (Exception ex) when (ex is Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException)
         { return Task.FromResult(new OptimizationResult { OptimizerName = Name, RiskLevel = RiskLevel, Status = OptimizerStatus.Skipped, MessageKey = "Opt_PriorityAccessDenied", Message = LocalizationManager.Instance["Opt_PriorityAccessDenied"] }); }
         catch (Exception ex) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message)); }

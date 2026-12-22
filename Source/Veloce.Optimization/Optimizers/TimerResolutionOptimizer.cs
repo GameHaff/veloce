@@ -11,6 +11,7 @@ namespace Veloce.Optimization.Optimizers;
 
 public class TimerResolutionOptimizer : IOptimizer
 {
+    private static readonly object TimerLock = new();
     private static int _activeRequestCount;
     public string Id => "TimerResolution";
     public string Name => LocalizationManager.Instance["Opt_TimerResolution"];
@@ -45,10 +46,23 @@ public class TimerResolutionOptimizer : IOptimizer
         {
             if (NativeMethods.NtQueryTimerResolution(out _, out _, out uint beforeCur) != 0) throw new InvalidOperationException("Could not read the original timer resolution.");
             using var owner = Process.GetCurrentProcess();
-            var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = "NtSetTimerResolution", TargetProcessId = owner.Id, TargetStartTime = owner.StartTime, BeforeValue = beforeCur.ToString(), TargetValue = "5000" });
-            int status = NativeMethods.NtSetTimerResolution(5000, true, out uint afterCur);
+            var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = "NtSetTimerResolution", TargetProcessId = owner.Id, TargetStartTime = owner.StartTime.ToUniversalTime(), BeforeValue = beforeCur.ToString(), TargetValue = "5000" });
+            int status = 0;
+            uint afterCur = beforeCur;
+            lock (TimerLock)
+            {
+                if (_activeRequestCount == 0)
+                {
+                    status = NativeMethods.NtSetTimerResolution(5000, true, out afterCur);
+                    if (status == 0) _activeRequestCount = 1;
+                }
+                else
+                {
+                    if (NativeMethods.NtQueryTimerResolution(out _, out _, out uint cur) == 0) afterCur = cur;
+                    _activeRequestCount++;
+                }
+            }
             bool success = status == 0;
-            if (success) Interlocked.Increment(ref _activeRequestCount);
             item.Status = success ? OptimizerStatus.Success : OptimizerStatus.Failed;
             item.IsMutated = success;
             item.AfterActualValue = success ? afterCur.ToString() : beforeCur.ToString();
@@ -67,27 +81,33 @@ public class TimerResolutionOptimizer : IOptimizer
             var item = snapshot.Items.FirstOrDefault(i => i.Category == "TimerResolution");
             if (item == null || !item.IsRestorable || !item.IsMutated) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No timer modification found in snapshot", duration: sw.Elapsed));
             using var owner = Process.GetCurrentProcess();
-            if (item.TargetProcessId is int pid && (pid != owner.Id || item.TargetStartTime != owner.StartTime))
+            var ownerStartUtc = owner.StartTime.ToUniversalTime();
+            var itemStartUtc = item.TargetStartTime?.Kind == DateTimeKind.Utc ? item.TargetStartTime.Value : item.TargetStartTime?.ToUniversalTime();
+            if (item.TargetProcessId is int pid && (pid != owner.Id || itemStartUtc != ownerStartUtc))
                 return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Windows released the timer request when the original Veloce process exited.", alreadySatisfied: true, duration: sw.Elapsed));
-            if (!TryConsumeActiveRequest())
-                return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active timer resolution request is held by this process.", alreadySatisfied: true, duration: sw.Elapsed));
-            uint req = uint.TryParse(item.TargetValue, out uint parsed) ? parsed : 5000;
-            int status = NativeMethods.NtSetTimerResolution(req, false, out uint cur);
-            if (status != 0) Interlocked.Increment(ref _activeRequestCount);
+            int status = 0;
+            uint cur = 0;
+            bool revoked = false;
+            lock (TimerLock)
+            {
+                if (_activeRequestCount <= 0)
+                    return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active timer resolution request is held by this process.", alreadySatisfied: true, duration: sw.Elapsed));
+                if (_activeRequestCount > 1)
+                {
+                    _activeRequestCount--;
+                }
+                else
+                {
+                    uint req = uint.TryParse(item.TargetValue, out uint parsed) ? parsed : 5000;
+                    status = NativeMethods.NtSetTimerResolution(req, false, out cur);
+                    if (status == 0) { _activeRequestCount = 0; revoked = true; }
+                }
+            }
             return Task.FromResult(status != 0
                 ? RegistryDwordChange.Result(this, OptimizerStatus.Failed, $"NtSetTimerResolution failed with NTSTATUS 0x{status:X8}", duration: sw.Elapsed)
-                : RegistryDwordChange.Result(this, OptimizerStatus.Success, $"Revoked timer resolution request. Current active resolution: {cur / 10000.0:0.00}ms", duration: sw.Elapsed));
+                : RegistryDwordChange.Result(this, OptimizerStatus.Success,
+                    revoked ? $"Revoked timer resolution request. Current active resolution: {cur / 10000.0:0.00}ms" : "Released shared timer resolution reference; another active session still holds it.", duration: sw.Elapsed));
         }
         catch (Exception ex) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed)); }
-    }
-
-    private static bool TryConsumeActiveRequest()
-    {
-        while (true)
-        {
-            int cur = Volatile.Read(ref _activeRequestCount);
-            if (cur <= 0) return false;
-            if (Interlocked.CompareExchange(ref _activeRequestCount, cur - 1, cur) == cur) return true;
-        }
     }
 }

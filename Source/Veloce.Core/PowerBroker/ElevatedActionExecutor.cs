@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Win32;
 using Veloce.Core.Management;
+using Veloce.Core.Metadata;
 using Veloce.Core.Models;
 using Veloce.Native;
 
@@ -91,7 +92,10 @@ internal static class ElevatedActionExecutor
 
     private static PowerBrokerActionResult ExecuteWhitelistedRegistry(int index, PowerBrokerActionItem action)
     {
-        if (!PowerBrokerRegistryWhitelist.IsAllowed(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out var rule) || rule == null)
+        bool allowed = action.IsRestore
+            ? PowerBrokerRegistryWhitelist.IsAllowedForRestore(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out var rule)
+            : PowerBrokerRegistryWhitelist.IsAllowed(action.SubKeyPath, action.ValueName, action.ValueKind, action.ValueData, action.DeleteValue, out rule);
+        if (!allowed || rule == null)
             return Fail(index, action, "Registry target is not whitelisted.");
         using var key = Registry.LocalMachine.CreateSubKey(rule.SubKeyPath, writable: true) ?? throw new InvalidOperationException($"Registry key '{rule.SubKeyPath}' is unavailable.");
         if (action.DeleteValue) key.DeleteValue(rule.ValueName, throwOnMissingValue: false);
@@ -114,7 +118,16 @@ internal static class ElevatedActionExecutor
             {
                 if (!controller.CanStop) return Fail(index, action, $"Service '{action.ServiceName}' cannot be stopped by policy.");
                 var deps = new List<string>();
-                foreach (var d in controller.DependentServices) using (d) if (d.Status != ServiceControllerStatus.Stopped) deps.Add(d.DisplayName);
+                ServiceController[] depControllers = controller.DependentServices;
+                try
+                {
+                    foreach (var d in depControllers)
+                        if (d.Status != ServiceControllerStatus.Stopped) deps.Add(d.DisplayName);
+                }
+                finally
+                {
+                    foreach (var d in depControllers) { try { d.Dispose(); } catch { } }
+                }
                 if (deps.Count > 0) return Fail(index, action, $"Active dependent services running: {string.Join(", ", deps)}");
                 controller.Stop(stopDependentServices: false);
                 controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
@@ -125,6 +138,7 @@ internal static class ElevatedActionExecutor
         {
             controller.Refresh();
             if (controller.Status == ServiceControllerStatus.StartPending) controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            else if (controller.Status == ServiceControllerStatus.Paused) { controller.Continue(); controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10)); }
             else if (controller.Status != ServiceControllerStatus.Running)
             { controller.Start(); controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10)); }
         }
@@ -155,7 +169,12 @@ internal static class ElevatedActionExecutor
             {
                 if (!NativeMethods.ChangeServiceConfig(svc, NativeMethods.SERVICE_NO_CHANGE, win32Type, NativeMethods.SERVICE_NO_CHANGE, null, null, IntPtr.Zero, null, null, null, null))
                     throw new Win32Exception(Marshal.GetLastWin32Error(), $"ChangeServiceConfig('{serviceName}') failed.");
-                if (delayed.HasValue) { var info = new NativeMethods.SERVICE_DELAYED_AUTO_START_INFO { fDelayedAutostart = delayed.Value }; NativeMethods.ChangeServiceConfig2(svc, NativeMethods.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, ref info); }
+                if (delayed.HasValue)
+                {
+                    var info = new NativeMethods.SERVICE_DELAYED_AUTO_START_INFO { fDelayedAutostart = delayed.Value };
+                    if (!NativeMethods.ChangeServiceConfig2(svc, NativeMethods.SERVICE_CONFIG_DELAYED_AUTO_START_INFO, ref info))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), $"ChangeServiceConfig2('{serviceName}') failed.");
+                }
             }
             finally { NativeMethods.CloseServiceHandle(svc); }
         }
@@ -218,12 +237,20 @@ internal static class ElevatedActionExecutor
     private static XDocument WithoutEnabled(string xml)
     {
         var def = XDocument.Parse(xml);
-        def.Root!.Element(def.Root.Name.Namespace + "Settings")?.Element(def.Root.Name.Namespace + "Enabled")?.Remove();
+        var root = def.Root!;
+        var settings = root.Element(root.Name.Namespace + "Settings");
+        if (settings != null)
+        {
+            settings.Element(root.Name.Namespace + "Enabled")?.Remove();
+            if (!settings.HasElements && !settings.HasAttributes) settings.Remove();
+        }
         return def;
     }
 
     private static PowerBrokerActionResult ExecuteToggleHklmStartup(int index, PowerBrokerActionItem action)
     {
+        if (CatalogRepository.FindStartupEntry(action.EntryName)?.IsProtected == true)
+            return Fail(index, action, "Protected startup entry cannot be modified.");
         const string runPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", disabledPath = @"SOFTWARE\Veloce\DisabledStartup";
         using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, action.Use32BitView ? RegistryView.Registry32 : RegistryView.Registry64);
         string srcPath = action.TargetEnabled ? disabledPath : runPath, dstPath = action.TargetEnabled ? runPath : disabledPath;
@@ -330,6 +357,8 @@ internal static class ElevatedActionExecutor
         if (!proc.WaitForExit(15000))
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
+            _ = stdoutTask.ContinueWith(t => _ = t.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+            _ = stderrTask.ContinueWith(t => _ = t.Exception, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
             throw new System.TimeoutException("netsh.exe timed out after 15 seconds.");
         }
         string stdout = stdoutTask.GetAwaiter().GetResult(), stderr = stderrTask.GetAwaiter().GetResult();

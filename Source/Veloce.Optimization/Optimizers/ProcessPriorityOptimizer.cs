@@ -32,12 +32,11 @@ public class ProcessPriorityOptimizer : IOptimizer
         var sw = Stopwatch.StartNew();
         if (snapshot.RequestedProfile?.Priority == ProcessPriorityLevel.Unchanged)
             return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Games_ProfileKeepCurrent"]));
-        if (gameProcess == null || gameProcess.HasExited)
-            return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found", duration: sw.Elapsed));
-
         int originalCount = snapshot.Items.Count;
         try
         {
+            if (gameProcess == null || gameProcess.HasExited)
+                return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found", duration: sw.Elapsed));
             IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
             if (hProc == IntPtr.Zero) return Task.FromResult(AccessResult(Marshal.GetLastWin32Error() == 5, "Could not open process with required permissions", sw.Elapsed));
             try
@@ -62,8 +61,8 @@ public class ProcessPriorityOptimizer : IOptimizer
                 string beforeStr = PriorityToString(beforeClass), targetStr = PriorityToString(targetClass);
                 if (beforeClass == targetClass) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process priority is already at the selected value."));
 
-                string? execPath = gameProcess.MainModule?.FileName;
-                var start = GetStartTimeSafe(gameProcess);
+                string? execPath = GetExecutablePathSafe(hProc, gameProcess);
+                var start = GetStartTimeUtcSafe(gameProcess);
                 if (execPath == null || start == null || !IsSameProcess(hProc, start.Value)) throw new InvalidOperationException("Could not verify the target process identity.");
 
                 var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = gameProcess.ProcessName, TargetProcessId = gameProcess.Id, TargetStartTime = start, TargetExecutablePath = execPath, BeforeValue = beforeStr, TargetValue = targetStr });
@@ -103,10 +102,10 @@ public class ProcessPriorityOptimizer : IOptimizer
             {
                 using var targetProc = Process.GetProcessById(item.TargetProcessId.Value);
                 if (targetProc.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process has already exited naturally.", alreadySatisfied: true, duration: sw.Elapsed));
-                var startTime = GetStartTimeSafe(targetProc);
-                if (startTime == null || item.TargetStartTime.Value != startTime.Value) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Process start time mismatch.", duration: sw.Elapsed));
-                string? mainModule = null;
-                try { mainModule = targetProc.MainModule?.FileName; } catch { }
+                var startTimeUtc = GetStartTimeUtcSafe(targetProc);
+                var expectedStartUtc = item.TargetStartTime.Value.Kind == DateTimeKind.Utc ? item.TargetStartTime.Value : item.TargetStartTime.Value.ToUniversalTime();
+                if (startTimeUtc == null || expectedStartUtc != startTimeUtc.Value) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Process start time mismatch.", duration: sw.Elapsed));
+                string? mainModule = GetExecutablePathSafe(IntPtr.Zero, targetProc);
                 if (!string.Equals(mainModule, item.TargetExecutablePath, StringComparison.OrdinalIgnoreCase)) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Process executable path mismatch.", duration: sw.Elapsed));
 
                 uint origPriority = StringToPriority(item.BeforeValue);
@@ -115,7 +114,7 @@ public class ProcessPriorityOptimizer : IOptimizer
                 if (hProc == IntPtr.Zero) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Could not open process with required permissions.", duration: sw.Elapsed));
                 try
                 {
-                    if (!IsSameProcess(hProc, item.TargetStartTime.Value)) throw new InvalidOperationException("The opened process no longer matches the snapshot.");
+                    if (!IsSameProcess(hProc, expectedStartUtc)) throw new InvalidOperationException("The opened process no longer matches the snapshot.");
                     uint current = NativeMethods.GetPriorityClass(hProc);
                     if (current == origPriority) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Original process priority is already active.", alreadySatisfied: true, duration: sw.Elapsed));
                     string observed = PriorityToString(current);
@@ -128,12 +127,37 @@ public class ProcessPriorityOptimizer : IOptimizer
                 finally { NativeMethods.CloseHandle(hProc); }
             }
             catch (ArgumentException) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process ID not found, it naturally exited.", alreadySatisfied: true, duration: sw.Elapsed)); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("has exited", StringComparison.OrdinalIgnoreCase))
+            { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Process has already exited naturally.", alreadySatisfied: true, duration: sw.Elapsed)); }
         }
         catch (Exception ex) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed)); }
     }
 
-    private static DateTime? GetStartTimeSafe(Process p) { try { return p.StartTime; } catch { return null; } }
-    private static bool IsSameProcess(IntPtr handle, DateTime start) => NativeMethods.GetProcessTimes(handle, out long creation, out _, out _, out _) && DateTime.FromFileTimeUtc(creation) == start.ToUniversalTime();
+    internal static string? GetExecutablePathSafe(IntPtr hProc, Process p)
+    {
+        bool close = false;
+        IntPtr handle = hProc;
+        try
+        {
+            if (handle == IntPtr.Zero)
+            {
+                handle = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, p.Id);
+                close = handle != IntPtr.Zero;
+            }
+            if (handle != IntPtr.Zero)
+            {
+                var sb = new System.Text.StringBuilder(1024);
+                int len = sb.Capacity;
+                if (NativeMethods.QueryFullProcessImageName(handle, 0, sb, ref len)) return sb.ToString(0, len);
+            }
+        }
+        catch { }
+        finally { if (close) NativeMethods.CloseHandle(handle); }
+        try { return p.MainModule?.FileName; } catch { return null; }
+    }
+
+    private static DateTime? GetStartTimeUtcSafe(Process p) { try { return p.StartTime.ToUniversalTime(); } catch { return null; } }
+    private static bool IsSameProcess(IntPtr handle, DateTime startUtc) => NativeMethods.GetProcessTimes(handle, out long creation, out _, out _, out _) && DateTime.FromFileTimeUtc(creation) == startUtc.ToUniversalTime();
 
     private static string PriorityToString(uint p) => p switch
     {

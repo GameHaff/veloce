@@ -66,7 +66,7 @@ public sealed class ChangeHistoryService
             {
                 try
                 {
-                    if (JsonSerializer.Deserialize<TaskBackupRecord>(File.ReadAllText(file)) is not { } task) continue;
+                    if (AtomicFileStore.ReadJsonOrDefault<TaskBackupRecord>(file) is not { } task) continue;
                     entries.Add(new ChangeHistoryEntry
                     {
                         Id = $"task:{task.Path}", TimestampUtc = File.GetLastWriteTimeUtc(file), SourceCategory = kr ? "예약 작업" : "Scheduled Tasks",
@@ -93,5 +93,9 @@ public sealed class ChangeHistoryService
         return entries.OrderByDescending(e => e.TimestampUtc).ToArray();
     }
 
-    private static List<T> SafeReadList<T>(string path) { try { return AtomicFileStore.ReadJsonOrDefault<List<T>>(path) ?? []; } catch { return []; } }
+    private static List<T> SafeReadList<T>(string path) where T : class
+    {
+        try { return (AtomicFileStore.ReadJsonOrDefault<List<T>>(path) ?? []).Where(x => x != null).ToList(); }
+        catch { return []; }
+    }
 }

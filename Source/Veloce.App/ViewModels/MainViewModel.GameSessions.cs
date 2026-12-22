@@ -107,7 +107,7 @@ public partial class MainViewModel
                 }
             }
             if (_gameSessions.Count == 0) _deferredRestores.Clear();
-            HasUnfinishedSessions = ReadSnapshots().Any(i => i.RecoveryRequired || (i.IsActive && !_deferredRestores.Contains(i.Id) && !_gameSessions.Values.Any(g => g.Snapshot?.Id == i.Id)));
+            HasUnfinishedSessions = ReadSnapshots().Any(i => i.RecoveryRequired || (!i.IsPersistent && i.IsActive && !_deferredRestores.Contains(i.Id) && !_gameSessions.Values.Any(g => g.Snapshot?.Id == i.Id))) || _snapshotEngine.HasUnreadableSnapshots;
             ReloadSnapshots(); AddLog($"[{session.Id}] {DescribeSession(snapshot)}");
         });
     }
@@ -147,7 +147,7 @@ public partial class MainViewModel
     private async Task<SnapshotRecord?> ApplyBoostAsync(GameProfile profile, Process? process, GameSessionRecord? session, PowerPlanApproval? approvedPowerPlan, OptimizationScope? scopeFilter = null, IReadOnlyCollection<string>? selectedOptimizerIds = null)
     {
         if (_boostEngine == null || _snapshotEngine == null) return null;
-        if (ReadSnapshots().Any(s => s.CanRetry && s.Items.Any(i => i.NeedsRestore)) || _snapshotEngine.HasUnreadableSnapshots)
+        if (ReadSnapshots().Any(s => (s.RecoveryRequired || (!s.IsPersistent && s.CanRetry)) && s.Items.Any(i => i.NeedsRestore)) || _snapshotEngine.HasUnreadableSnapshots)
         {
             var blocked = _snapshotEngine.CreateSnapshot(profile.Name, profile.ProcessName, profile.ProfileType);
             blocked.GameSession = session; blocked.IsActive = false; blocked.BoostBlocked = true;
@@ -166,7 +166,7 @@ public partial class MainViewModel
             TrackSave(snapshot, !summary.PersistenceFailed);
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results);
             _stateMachine.TransitionTo(snapshot.RecoveryRequired ? OptimizationState.RecoveryRequired : snapshot.ApplyFailed || summary.PersistenceFailed ? OptimizationState.Error :
-                snapshot.IsActive || ReadSnapshots().Any(i => i.IsActive && !i.RecoveryRequired) ? OptimizationState.BoostActive : OptimizationState.Idle, profile.Name);
+                (!snapshot.IsPersistent && snapshot.IsActive) || ReadSnapshots().Any(i => !i.IsPersistent && i.IsActive && !i.RecoveryRequired) ? OptimizationState.BoostActive : OptimizationState.Idle, profile.Name);
             ReloadSnapshots(); AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}"); NotifyIfEnabled("Veloce", $"{profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;
         }
@@ -192,9 +192,9 @@ public partial class MainViewModel
                 AddLog($"[{snapshot.Id}] {snapshot.GameName} · {snapshot.ResultDisplay}");
             }
             if (results.Count == 0 && blockedCount == 0) AddLog(Loc["Session_NoChanges"]);
-            bool sharedActive = ReadSnapshots().Any(s => s.IsActive && s.Items.Any(i => i.NeedsRestore) && (_deferredRestores.Contains(s.Id) || _gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id)));
+            bool sharedActive = ReadSnapshots().Any(s => !s.IsPersistent && s.IsActive && s.Items.Any(i => i.NeedsRestore) && (_deferredRestores.Contains(s.Id) || _gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id)));
             UpdateRestoreState(results, sharedActive); if (results.Count > 0) NotifyIfEnabled("Veloce", Loc[results.All(r => r.SettingsRestored && r.Saved) ? "State_Restored" : "State_RecoveryRequired"]);
-            HasUnfinishedSessions = ReadSnapshots().Any(s => s.RecoveryRequired || (s.IsActive && !_gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id)));
+            HasUnfinishedSessions = ReadSnapshots().Any(s => s.RecoveryRequired || (!s.IsPersistent && s.IsActive && !_gameSessions.Values.Any(g => g.Snapshot?.Id == s.Id))) || _snapshotEngine.HasUnreadableSnapshots;
             ReloadSnapshots();
         }
         finally { EndBusy(); }

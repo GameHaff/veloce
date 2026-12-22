@@ -37,7 +37,7 @@ public class CleanerEngine
 
     public Task<CleanerCleanSummary> CleanAllAsync() =>
         CleanSelectedAsync(_modules
-            .Where(m => m is not RecycleBinCleaner && m is not DeliveryOptimizationCacheCleaner && m is not CrashDumpCleaner)
+            .Where(m => m is not RecycleBinCleaner && m is not DeliveryOptimizationCacheCleaner && m is not CrashDumpCleaner && m is not ShaderCacheCleaner)
             .Select(m => m.Name));
 
     public async Task<CleanerCleanSummary> CleanSelectedAsync(IEnumerable<string> selectedCategoryNames)

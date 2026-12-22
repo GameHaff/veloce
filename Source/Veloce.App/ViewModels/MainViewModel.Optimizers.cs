@@ -109,7 +109,7 @@ public partial class MainViewModel
         if (card.Scope == OptimizationScope.Session) { await ExecuteBoostForProfileAsync(SelectedBoostProfile, [card.Id]).ConfigureAwait(false); await RefreshOptimizerStatesAsync().ConfigureAwait(false); ReloadRecoveryLedgers(); return; }
         await RunPersistentApplyAsync([card.Id], card.Name, summary =>
         {
-            var res = summary.Results.FirstOrDefault();
+            var res = summary.Results.FirstOrDefault(r => string.Equals(r.OptimizerName, card.Name, StringComparison.OrdinalIgnoreCase)) ?? summary.Results.FirstOrDefault();
             if (res?.Status == OptimizerStatus.Failed) ShowError(card.Name, Loc["Session_ApplyFailed"], res.Message);
             AddLog($"[Optimizer] {card.Name}: {res?.Message ?? summary.AppliedCount.ToString()}");
         }).ConfigureAwait(false);

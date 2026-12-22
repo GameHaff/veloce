@@ -33,11 +33,16 @@ internal static class Program
 
         var schemes = ElevatedActionExecutor.EnumeratePowerSchemeGuids();
         Guid active = ElevatedActionExecutor.GetActivePowerSchemeGuid();
-        var validation = PowerBrokerRequestValidator.ValidateBatch(
-            request, requestPath!, ProfilePathForSid,
-            snapshotId => ReadRelativeDataFile(request, Path.Combine("Snapshots", snapshotId + ".json")),
-            relativePath => ReadRelativeDataFile(request, relativePath),
-            schemes, active, DateTime.UtcNow);
+        PowerBrokerValidation validation;
+        try
+        {
+            validation = PowerBrokerRequestValidator.ValidateBatch(
+                request, requestPath!, ProfilePathForSid,
+                snapshotId => ReadRelativeDataFile(request, Path.Combine("Snapshots", snapshotId + ".json")),
+                relativePath => ReadRelativeDataFile(request, relativePath),
+                schemes, active, DateTime.UtcNow);
+        }
+        catch { return ExitBadRequest; }
 
         if (validation.DataDirectory != null)
         {
@@ -54,7 +59,11 @@ internal static class Program
         }
 
         // Consume single-use request before mutating any system state.
-        TryDelete(requestPath!);
+        if (!ConsumeRequestFile(requestPath!))
+        {
+            TryWriteResult(validation.DataDirectory, request, PowerBrokerOutcome.Refused, active, "Could not consume the single-use request file.", []);
+            return ExitRefused;
+        }
 
         if (request.Version == PowerBrokerProtocol.CurrentVersion)
         {
@@ -122,6 +131,17 @@ internal static class Program
                 BrokerSid = identity.User?.Value ?? string.Empty, Message = message, CompletedUtc = DateTime.UtcNow, ActionResults = actionResults
             }));
             return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool ConsumeRequestFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            File.Delete(path);
+            return !File.Exists(path);
         }
         catch { return false; }
     }

@@ -42,4 +42,11 @@ public static class PowerBrokerRegistryWhitelist
         if (deleteValue) return string.IsNullOrEmpty(serializedValue);
         return int.TryParse(serializedValue, out int num) && num >= rule.MinDword && num <= rule.MaxDword;
     }
+
+    public static bool IsAllowedForRestore(string? subKeyPath, string? valueName, RegistryValueKind kind, string? serializedValue, bool deleteValue, out WhitelistedRegistryRule? rule)
+    {
+        rule = FindRule(subKeyPath, valueName);
+        if (rule == null || kind != rule.ValueKind) return false;
+        return deleteValue ? string.IsNullOrEmpty(serializedValue) : int.TryParse(serializedValue, out _);
+    }
 }

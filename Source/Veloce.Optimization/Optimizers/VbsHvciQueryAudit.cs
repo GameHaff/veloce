@@ -50,7 +50,8 @@ public sealed class VbsHvciQueryAudit : ISystemAudit
         });
     }
 
-    private static (bool Vbs, bool Hvci) Evaluate(VbsHvciHostSnapshot s) => (s.WmiVbsStatus == 2 || s.VbsRegistryEnabled == 1, s.WmiHvciRunning || s.HvciRegistryEnabled == 1);
+    private static (bool Vbs, bool Hvci) Evaluate(VbsHvciHostSnapshot s) =>
+        s.WmiVbsStatus.HasValue ? (s.WmiVbsStatus.Value == 2, s.WmiHvciRunning) : (s.VbsRegistryEnabled == 1, s.HvciRegistryEnabled == 1);
     private static string FormatSummary(VbsHvciHostSnapshot snap) { var (vbs, hvci) = Evaluate(snap); return $"VBS: {(vbs ? "Active" : "Inactive")} | HVCI: {(hvci ? "Active" : "Inactive")}"; }
 
     private static VbsHvciHostSnapshot InspectWindowsHost()

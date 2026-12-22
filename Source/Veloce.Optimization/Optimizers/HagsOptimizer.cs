@@ -39,14 +39,24 @@ public class HagsOptimizer : ISystemAudit
     {
         var sw = Stopwatch.StartNew();
         bool supported = IsSupported();
+        int? mode = null;
+        if (supported)
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", false);
+                if (key?.GetValue("HwSchMode") is { } val) mode = Convert.ToInt32(val);
+            }
+            catch { }
+        }
+        string actual = !supported ? "Unsupported GPU Driver" : mode == 2 ? "HAGS Enabled (HwSchMode=2)" : $"HAGS Disabled (HwSchMode={mode?.ToString() ?? "Unknown"})";
+        string message = !supported ? "HAGS not supported by current display driver" : mode == 2 ? "HAGS hardware scheduling is enabled (Read-Only audit)" : "HAGS is supported by the driver but currently disabled (Read-Only audit)";
         return Task.FromResult(new OptimizationResult
         {
             OptimizerName = Name, RiskLevel = RiskLevel,
             Status = supported ? OptimizerStatus.Success : OptimizerStatus.Unsupported,
             BeforeValue = "Query Status", TargetValue = "Hardware Audit",
-            ActualValue = supported ? "HAGS Supported (WDDM 2.7+)" : "Unsupported GPU Driver",
-            Message = supported ? "HAGS hardware capability verified (Driver active)" : "HAGS not supported by current display driver",
-            Duration = sw.Elapsed
+            ActualValue = actual, Message = message, Duration = sw.Elapsed
         });
     }
 }

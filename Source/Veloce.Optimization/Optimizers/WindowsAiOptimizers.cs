@@ -131,17 +131,36 @@ public sealed class BuiltInAppAiOptimizer : IOptimizer, IBatchBrokerCapableOptim
         if (prepared.Count == 0) return RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Notepad and Paint AI policies are already disabled.");
         if (PowerBrokerClient.IsElevated())
         {
-            foreach (var p in prepared)
+            var applied = new List<PowerBrokerActionResult>(prepared.Count);
+            OptimizationResult? finalResult = null;
+            try
             {
-                var target = FindTarget(p.SnapshotItem.TargetName);
-                using var key = Registry.LocalMachine.CreateSubKey(target.Path, writable: true) ?? throw new InvalidOperationException($"Registry key '{target.Path}' is unavailable.");
-                key.SetValue(target.ValueName, target.Desired, RegistryValueKind.DWord);
+                for (int i = 0; i < prepared.Count; i++)
+                {
+                    var p = prepared[i];
+                    var target = FindTarget(p.SnapshotItem.TargetName);
+                    using var key = Registry.LocalMachine.CreateSubKey(target.Path, writable: true) ?? throw new InvalidOperationException($"Registry key '{target.Path}' is unavailable.");
+                    key.SetValue(target.ValueName, target.Desired, RegistryValueKind.DWord);
+                    applied.Add(new PowerBrokerActionResult { Index = i, ActionType = p.Action.ActionType, Outcome = PowerBrokerOutcome.Applied });
+                }
             }
-            return FinalizeBatchApply(snapshot, prepared, Array.Empty<PowerBrokerActionResult>());
+            finally
+            {
+                while (applied.Count < prepared.Count)
+                    applied.Add(new PowerBrokerActionResult { Index = applied.Count, ActionType = prepared[applied.Count].Action.ActionType, Outcome = PowerBrokerOutcome.Failed });
+                finalResult = FinalizeBatchApply(snapshot, prepared, applied);
+            }
+            return finalResult!;
         }
         PowerBrokerResult br;
         try { br = await new PowerBrokerClient().ExecuteBatchAsync(prepared.Select(p => p.Action).ToArray()).ConfigureAwait(false); }
-        catch { foreach (var p in prepared) p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false); throw; }
+        catch (OperationCanceledException) { foreach (var p in prepared) p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false); throw; }
+        catch (Exception ex)
+        {
+            var failResults = prepared.Select((p, i) => new PowerBrokerActionResult { Index = i, ActionType = p.Action.ActionType, Outcome = PowerBrokerOutcome.Failed, Message = ex.Message }).ToArray();
+            FinalizeBatchApply(snapshot, prepared, failResults);
+            throw;
+        }
         var results = br.ActionResults.Count == 0 && br.Outcome != PowerBrokerOutcome.Applied
             ? prepared.Select((p, i) => new PowerBrokerActionResult { Index = i, ActionType = p.Action.ActionType, Outcome = br.Outcome, Message = br.Message }).ToArray()
             : (IReadOnlyList<PowerBrokerActionResult>)br.ActionResults;

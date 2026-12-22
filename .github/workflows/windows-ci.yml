@@ -113,30 +113,52 @@ jobs:
             return
           }
           $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing.pfx'
-          [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
-          $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signTool) { throw 'signtool.exe not found on runner.' }
-          foreach ($target in @(
-            'Build/Standalone/Veloce.exe',
-            'Build/Standalone/Veloce.PowerBroker.exe',
-            'Build/Portable-win-arm64/Veloce.exe',
-            'Build/Portable-win-arm64/Veloce.PowerBroker.exe'
-          )) {
-            if (Test-Path $target) {
-              & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD $target
-              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target" }
+          try {
+            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+            $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signTool) { throw 'signtool.exe not found on runner.' }
+            foreach ($target in @(
+              'Build/Standalone/Veloce.exe',
+              'Build/Standalone/Veloce.PowerBroker.exe',
+              'Build/Portable-win-arm64/Veloce.exe',
+              'Build/Portable-win-arm64/Veloce.PowerBroker.exe'
+            )) {
+              if (Test-Path $target) {
+                & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD $target
+                if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target" }
+              }
             }
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
           }
-          Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
 
       - name: Build Windows installer
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
-        shell: powershell
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.SIGN_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
         run: |
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path $compiler)) { throw 'Inno Setup 6 is not installed on this runner.' }
-          & $compiler Installer/Veloce.iss
+          [xml]$appXml = Get-Content -Path Source/Veloce.App/Veloce.App.csproj -Encoding UTF8
+          $appVersion = ($appXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = '2.0.0.0' }
+          elseif ($appVersion.Split('.').Count -lt 4) { $appVersion = "$appVersion.0" }
+          & $compiler "/DAppVersion=$appVersion" Installer/Veloce.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing-installer.pfx'
+            try {
+              [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+              $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+              if (-not $signTool) { throw 'signtool.exe not found on runner.' }
+              & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD Build/Installer/Veloce-Setup-win-x64.exe
+              if ($LASTEXITCODE -ne 0) { throw 'signtool failed for installer.' }
+            } finally {
+              Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+            }
+          }
 
       - name: Verify app startup and capture Windows GUI
         timeout-minutes: 3
@@ -344,6 +366,15 @@ jobs:
           $zipHash = (Get-FileHash Build/Standalone/Veloce-portable-win-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$zipHash  Veloce-portable-win-x64.zip" | Set-Content -Encoding ascii Build/Standalone/Veloce-portable-win-x64.zip.sha256
 
+          Get-ChildItem 'Build/Standalone' -Filter '*.sha256' | ForEach-Object {
+            $targetFile = Join-Path 'Build/Standalone' ($_.Name -replace '\.sha256$', '')
+            $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) {
+              throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
+            }
+          }
+
       - name: Upload verified portable bundle
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
         uses: actions/upload-artifact@v4
@@ -360,7 +391,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Hash, package, and verify win-arm64 portable bundle (and x64 checksums)
+      - name: Hash, package, and verify win-arm64 portable bundle
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
         shell: pwsh
         run: |
@@ -380,14 +411,12 @@ jobs:
           $zipHash = (Get-FileHash "$armDir/Veloce-portable-win-arm64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$zipHash  Veloce-portable-win-arm64.zip" | Set-Content -Encoding ascii "$armDir/Veloce-portable-win-arm64.zip.sha256"
 
-          foreach ($dir in @('Build/Standalone', $armDir)) {
-            Get-ChildItem $dir -Filter '*.sha256' | ForEach-Object {
-              $targetFile = Join-Path $dir ($_.Name -replace '\.sha256$', '')
-              $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
-              $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
-              if ($expected -ne $actual) {
-                throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
-              }
+          Get-ChildItem $armDir -Filter '*.sha256' | ForEach-Object {
+            $targetFile = Join-Path $armDir ($_.Name -replace '\.sha256$', '')
+            $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) {
+              throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
             }
           }
 
@@ -431,8 +460,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate comparison run inputs
         shell: pwsh
+        env:
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_run_id }}
         run: |
-          if ('${{ inputs.baseline_run_id }}' -notmatch '^[0-9]+$' -or '${{ inputs.previous_run_id }}' -notmatch '^[0-9]+$') {
+          if ($env:BASELINE_RUN_ID -notmatch '^[0-9]+$' -or $env:PREVIOUS_RUN_ID -notmatch '^[0-9]+$') {
             throw 'Provide numeric baseline_run_id and previous_run_id workflow inputs to compare idle performance.'
           }
       - name: Download the verified baseline

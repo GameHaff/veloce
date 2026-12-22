@@ -101,12 +101,17 @@ public sealed class OsTelemetryPolicyOptimizer : IOptimizer, IBatchBrokerCapable
 
     public async Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
-        var hklmResult = await RegistryDwordChange.ApplyAsync(this, snapshot, Registry.LocalMachine, DataCollectionPath, AllowTelemetryValue, MinimumSupportedTelemetryLevel).ConfigureAwait(false);
+        var currentTel = RegistryDwordChange.Read(Registry.LocalMachine, DataCollectionPath, AllowTelemetryValue);
+        OptimizationResult hklmResult = currentTel == "0"
+            ? RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "AllowTelemetry is already set to 0 (Security); preserved.")
+            : await RegistryDwordChange.ApplyAsync(this, snapshot, Registry.LocalMachine, DataCollectionPath, AllowTelemetryValue, MinimumSupportedTelemetryLevel).ConfigureAwait(false);
         return hklmResult.Status == OptimizerStatus.Failed ? hklmResult : CombineWithContentDelivery(snapshot, hklmResult, includeValues: true);
     }
 
     public IReadOnlyList<PreparedBrokerChange> PrepareApplyBatch(SnapshotRecord snapshot, PerformanceProfileType profile) =>
-        RegistryDwordChange.PrepareSingleHklm(this, true, snapshot, DataCollectionPath, AllowTelemetryValue, MinimumSupportedTelemetryLevel);
+        RegistryDwordChange.Read(Registry.LocalMachine, DataCollectionPath, AllowTelemetryValue) == "0"
+            ? Array.Empty<PreparedBrokerChange>()
+            : RegistryDwordChange.PrepareSingleHklm(this, true, snapshot, DataCollectionPath, AllowTelemetryValue, MinimumSupportedTelemetryLevel);
 
     public OptimizationResult FinalizeBatchApply(SnapshotRecord snapshot, IReadOnlyList<PreparedBrokerChange> prepared, IReadOnlyList<PowerBrokerActionResult> actionResults)
     {
@@ -184,24 +189,47 @@ internal sealed class WindowsNvidiaTelemetryBackend : INvidiaTelemetryBackend
     {
         try
         {
-            dynamic tasks = folder.GetTasks(0);
+            string? folderPath = null;
+            try { folderPath = folder.Path as string; } catch { }
+            if (folderPath != null && (folderPath.Equals(@"\Microsoft", StringComparison.OrdinalIgnoreCase) || folderPath.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)))
+                return;
             try
             {
-                for (int i = 1; i <= (int)tasks.Count; i++)
+                dynamic tasks = folder.GetTasks(0);
+                try
                 {
-                    dynamic task = tasks.Item(i);
-                    try
+                    for (int i = 1; i <= (int)tasks.Count; i++)
                     {
-                        string path = task.Path, leaf = path[(path.LastIndexOf('\\') + 1)..];
-                        if (!path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) && (leaf.StartsWith("NvTmRep_", StringComparison.OrdinalIgnoreCase) || leaf.StartsWith("NvTmMon_", StringComparison.OrdinalIgnoreCase)))
-                            result.Add((path, (bool)task.Enabled, (string)task.Xml));
+                        try
+                        {
+                            dynamic task = tasks.Item(i);
+                            try
+                            {
+                                string path = task.Path, leaf = path[(path.LastIndexOf('\\') + 1)..];
+                                if (!path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) && (leaf.StartsWith("NvTmRep_", StringComparison.OrdinalIgnoreCase) || leaf.StartsWith("NvTmMon_", StringComparison.OrdinalIgnoreCase)))
+                                    result.Add((path, (bool)task.Enabled, (string)task.Xml));
+                            }
+                            finally { Marshal.ReleaseComObject(task); }
+                        }
+                        catch { }
                     }
-                    finally { Marshal.ReleaseComObject(task); }
                 }
+                finally { Marshal.ReleaseComObject(tasks); }
             }
-            finally { Marshal.ReleaseComObject(tasks); }
-            dynamic folders = folder.GetFolders(0);
-            try { for (int i = 1; i <= (int)folders.Count; i++) CollectNvidiaTasks(folders.Item(i), result); } finally { Marshal.ReleaseComObject(folders); }
+            catch { }
+            try
+            {
+                dynamic folders = folder.GetFolders(0);
+                try
+                {
+                    for (int i = 1; i <= (int)folders.Count; i++)
+                    {
+                        try { CollectNvidiaTasks(folders.Item(i), result); } catch { }
+                    }
+                }
+                finally { Marshal.ReleaseComObject(folders); }
+            }
+            catch { }
         }
         finally { Marshal.ReleaseComObject(folder); }
     }
@@ -233,7 +261,9 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
     public string TargetValueDisplay => "NVIDIA Telemetry Service & Tasks Disabled";
 
     public bool IsSupported() => _backend.InspectHost() is var t && (t.ServiceExists || t.Tasks.Count > 0);
-    private static bool IsServiceDisabledTarget(NvidiaTelemetryHostTargets t) => !t.ServiceExists || (string.Equals(t.ServiceStartType, "Manual", StringComparison.OrdinalIgnoreCase) && string.Equals(t.ServiceStatus, "Stopped", StringComparison.OrdinalIgnoreCase));
+    private static bool IsServiceDisabledTarget(NvidiaTelemetryHostTargets t) => !t.ServiceExists ||
+        ((string.Equals(t.ServiceStartType, "Manual", StringComparison.OrdinalIgnoreCase) || string.Equals(t.ServiceStartType, "Disabled", StringComparison.OrdinalIgnoreCase)) &&
+         string.Equals(t.ServiceStatus, "Stopped", StringComparison.OrdinalIgnoreCase));
 
     public Task<string> QueryCurrentValueAsync()
     {
@@ -261,31 +291,66 @@ public sealed class NvidiaTelemetryOptimizer : IOptimizer
             if (!IsServiceDisabledTarget(targets))
             {
                 string beforeSvc = $"{targets.ServiceStartType}/{targets.ServiceStatus}";
-                bool hadSvcBackup = false;
-                UpdateServiceBackups(list =>
-                {
-                    if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } ex) { hadSvcBackup = true; ex.TargetStartType = "Manual"; ex.TargetStatus = "Stopped"; ex.IsPendingOrApplied = true; ex.ChangedAtUtc = DateTime.UtcNow; }
-                    else list.Add(new ServiceBackupRecord { ServiceName = "NvTelemetryContainer", DisplayName = "NVIDIA Telemetry Container", OriginalStartType = targets.ServiceStartType, OriginalStatus = targets.ServiceStatus, TargetStartType = "Manual", TargetStatus = "Stopped", IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow });
-                });
                 var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = "Service:NvTelemetryContainer", BeforeValue = beforeSvc, TargetValue = "Manual/Stopped" });
+                bool hadSvcBackup = false;
+                try
+                {
+                    UpdateServiceBackups(list =>
+                    {
+                        if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } ex) { hadSvcBackup = true; ex.TargetStartType = "Manual"; ex.TargetStatus = "Stopped"; ex.IsPendingOrApplied = true; ex.ChangedAtUtc = DateTime.UtcNow; }
+                        else list.Add(new ServiceBackupRecord { ServiceName = "NvTelemetryContainer", DisplayName = "NVIDIA Telemetry Container", OriginalStartType = targets.ServiceStartType, OriginalStatus = targets.ServiceStatus, TargetStartType = "Manual", TargetStatus = "Stopped", IsPendingOrApplied = true, ChangedAtUtc = DateTime.UtcNow });
+                    });
+                }
+                catch { item.RecordObservedValue(beforeSvc, false); throw; }
                 PowerBrokerActionResult res;
                 try { res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetServiceStateAndStartType, ServiceName = "NvTelemetryContainer", TargetStartType = "Manual", TargetStatus = "Stopped", ExpectedCurrentStartType = targets.ServiceStartType, ExpectedCurrentStatus = targets.ServiceStatus }); }
-                catch { item.RecordObservedValue(beforeSvc, false); if (!hadSvcBackup) UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase))); throw; }
-                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue(beforeSvc, false); if (!hadSvcBackup) UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase))); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
+                catch (Exception ex)
+                {
+                    var liveAfter = _backend.InspectHost();
+                    string obs = liveAfter.ServiceExists ? $"{liveAfter.ServiceStartType}/{liveAfter.ServiceStatus}" : beforeSvc;
+                    item.RecordObservedValue(obs, false);
+                    if (!hadSvcBackup && (ex is OperationCanceledException || string.Equals(obs, beforeSvc, StringComparison.OrdinalIgnoreCase)))
+                        UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)));
+                    throw;
+                }
+                if (res.Outcome != PowerBrokerOutcome.Applied)
+                {
+                    var liveAfter = _backend.InspectHost();
+                    string obs = liveAfter.ServiceExists ? $"{liveAfter.ServiceStartType}/{liveAfter.ServiceStatus}" : beforeSvc;
+                    item.RecordObservedValue(obs, false);
+                    if (!hadSvcBackup && string.Equals(obs, beforeSvc, StringComparison.OrdinalIgnoreCase))
+                        UpdateServiceBackups(l => l.RemoveAll(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)));
+                    return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message);
+                }
                 UpdateServiceBackups(list => { if (list.FirstOrDefault(r => string.Equals(r.ServiceName, "NvTelemetryContainer", StringComparison.OrdinalIgnoreCase)) is { } m) { m.ObservedStartType = "Manual"; m.ObservedStatus = "Stopped"; } });
                 item.RecordObservedValue("Manual/Stopped", true);
                 changed++;
             }
             foreach (var (taskPath, enabled, xml) in targets.Tasks.Where(t => t.Enabled))
             {
-                bool hadTaskBackup = File.Exists(TaskBackupPath(taskPath));
-                UpsertTaskBackupAndIntent(taskPath, enabled, xml, targetEnabled: false);
                 var item = snapshot.RecordPendingChange(new SnapshotItem { Category = Id, TargetName = $"Task:{taskPath}", BeforeValue = "Enabled", TargetValue = "Disabled" });
+                bool hadTaskBackup = File.Exists(TaskBackupPath(taskPath));
+                try { UpsertTaskBackupAndIntent(taskPath, enabled, xml, targetEnabled: false); }
+                catch { item.RecordObservedValue("Enabled", false); ClearTaskIntent(taskPath); throw; }
                 PowerBrokerActionResult res;
                 try { res = _backend.ExecuteAction(new PowerBrokerActionItem { ActionType = PowerBrokerActionType.SetScheduledTaskState, TaskPath = taskPath, TargetEnabled = false }); }
-                catch { item.RecordObservedValue("Enabled", false); if (!hadTaskBackup) DeleteTaskBackup(taskPath); throw; }
+                catch (Exception ex)
+                {
+                    var liveTask = _backend.InspectHost().Tasks.FirstOrDefault(t => string.Equals(t.Path, taskPath, StringComparison.OrdinalIgnoreCase));
+                    string obs = string.IsNullOrEmpty(liveTask.Path) ? "Enabled" : (liveTask.Enabled ? "Enabled" : "Disabled");
+                    item.RecordObservedValue(obs, false);
+                    if (!hadTaskBackup && (ex is OperationCanceledException || obs == "Enabled")) DeleteTaskBackup(taskPath);
+                    throw;
+                }
                 finally { ClearTaskIntent(taskPath); }
-                if (res.Outcome != PowerBrokerOutcome.Applied) { item.RecordObservedValue("Enabled", false); if (!hadTaskBackup) DeleteTaskBackup(taskPath); return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message); }
+                if (res.Outcome != PowerBrokerOutcome.Applied)
+                {
+                    var liveTask = _backend.InspectHost().Tasks.FirstOrDefault(t => string.Equals(t.Path, taskPath, StringComparison.OrdinalIgnoreCase));
+                    string obs = string.IsNullOrEmpty(liveTask.Path) ? "Enabled" : (liveTask.Enabled ? "Enabled" : "Disabled");
+                    item.RecordObservedValue(obs, false);
+                    if (!hadTaskBackup && obs == "Enabled") DeleteTaskBackup(taskPath);
+                    return RegistryDwordChange.Result(this, OptimizerStatus.Failed, res.Message);
+                }
                 item.RecordObservedValue("Disabled", true);
                 changed++;
             }

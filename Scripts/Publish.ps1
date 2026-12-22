@@ -58,7 +58,7 @@ function Invoke-CodeSign {
         throw "signtool failed for $FilePath with exit code $LASTEXITCODE"
     }
     $sig = Get-AuthenticodeSignature -FilePath $FilePath
-    if ($sig.Status -eq "HashMismatch" -or $sig.Status -eq "NotSigned") {
+    if ($sig.Status -in @("HashMismatch", "NotSigned", "Revoked", "Incompatible", "NotSupportedFileFormat")) {
         throw "Authenticode verification failed for $FilePath ($($sig.Status))"
     }
 }
@@ -81,8 +81,11 @@ $rids = if ($Runtime -eq "all") { @("win-x64", "win-arm64") } else { @($Runtime)
 
 foreach ($rid in $rids) {
     $outDir = Join-Path $repoRoot "Build/Release-$rid"
+    $brokerTempDir = Join-Path $repoRoot "Build/BrokerTemp-$rid"
     if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+    if (Test-Path $brokerTempDir) { Remove-Item -Recurse -Force $brokerTempDir }
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $brokerTempDir | Out-Null
 
     Write-Host "Publishing Veloce.App ($Configuration, $rid)..."
     dotnet publish $appProj `
@@ -91,6 +94,7 @@ foreach ($rid in $rids) {
         --self-contained true `
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None -p:DebugSymbols=false `
         --output $outDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for Veloce.App ($rid)" }
 
@@ -101,11 +105,14 @@ foreach ($rid in $rids) {
         --self-contained true `
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
-        --output $outDir
+        -p:DebugType=None -p:DebugSymbols=false `
+        --output $brokerTempDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for Veloce.PowerBroker ($rid)" }
 
     $appExe = Join-Path $outDir "Veloce.exe"
     $brokerExe = Join-Path $outDir "Veloce.PowerBroker.exe"
+    Copy-Item -LiteralPath (Join-Path $brokerTempDir "Veloce.PowerBroker.exe") -Destination $brokerExe -Force
+    Remove-Item -Recurse -Force $brokerTempDir -ErrorAction SilentlyContinue
     if (-not (Test-Path $appExe) -or (Get-Item $appExe).Length -le 0) { throw "Missing or empty $appExe" }
     if (-not (Test-Path $brokerExe) -or (Get-Item $brokerExe).Length -le 0) { throw "Missing or empty $brokerExe" }
 
@@ -120,7 +127,12 @@ foreach ($rid in $rids) {
     Write-AndVerifySha256 -FilePath $zipPath
 
     if ($BuildInstaller -and $rid -eq "win-x64") {
-        $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+        $isccCmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+        $iscc = if ($isccCmd) { $isccCmd.Source } else { $null }
+        if (-not $iscc) {
+            $fallbackIscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+            if (Test-Path -LiteralPath $fallbackIscc) { $iscc = $fallbackIscc }
+        }
         if (-not $iscc) { throw "iscc.exe not found for -BuildInstaller" }
         $installerOutDir = Join-Path $repoRoot "Build/Installer-$rid"
         New-Item -ItemType Directory -Force -Path $installerOutDir | Out-Null
@@ -131,7 +143,7 @@ foreach ($rid in $rids) {
             "/DAppVersion=$appVersion"
         )
         $isccArgs += $issPath
-        & $iscc.Source @isccArgs
+        & $iscc @isccArgs
         if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
         $setupExe = Join-Path $installerOutDir "Veloce-Setup-win-x64.exe"
