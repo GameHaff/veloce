@@ -65,6 +65,7 @@ namespace Veloce.Tests
             resources["StatusBgConverter"] = new StatusBgConverter();
             resources["StatusTextConverter"] = new StatusTextConverter();
             resources["StringEquals"] = new StringEqualsConverter();
+            resources["MetricSeverity"] = new MetricSeverityConverter();
         }
     }
 }

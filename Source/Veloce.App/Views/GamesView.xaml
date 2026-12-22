@@ -4,59 +4,63 @@
 </UserControl.Resources>
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-<Grid Grid.Row="0" Margin="0,0,0,16">
+<!-- Slim Top Action Bar (No duplicate 18px title) -->
+<Grid Grid.Row="0" Margin="0,0,0,12">
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Margin="0,0,12,0">
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Ui_GameLibrary], Mode=OneWay, FallbackValue='GAME CATALOG'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding DiscoveryStatusText, FallbackValue='Auto-discovery engine and manual game profile registry'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
-</StackPanel>
+<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding DiscoveryStatusText, FallbackValue='Auto-discovery engine and manual game profile registry'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
 <StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Games_ScanBtn], Mode=OneWay, FallbackValue='SCAN GAMES'}" Command="{Binding ScanGamesCommand}" Height="34" Padding="14,0" Margin="0,0,8,0"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Games_AddGame], Mode=OneWay, FallbackValue='+ ADD GAME'}" Command="{Binding AddGameCommand}" Height="34" Padding="14,0"/>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Games_ScanBtn], Mode=OneWay, FallbackValue='SCAN GAMES'}" Command="{Binding ScanGamesCommand}" MinHeight="34" Padding="14,0" Margin="0,0,8,0"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Games_AddGame], Mode=OneWay, FallbackValue='+ ADD GAME'}" Command="{Binding AddGameCommand}" MinHeight="34" Padding="14,0"/>
 </StackPanel>
 </Grid>
-<Grid Grid.Row="1" Margin="0,0,0,16">
+<!-- Search & Filter Bar -->
+<Grid Grid.Row="1" Margin="0,0,0,12">
 <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-<TextBox Grid.Column="0" Style="{StaticResource DarkTextBox}" Text="{Binding GameSearchQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Loc[Games_Search_Placeholder], Mode=OneWay, FallbackValue='게임 검색...'}" Height="34" Padding="10,6"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<TextBox Grid.Column="0" Style="{StaticResource DarkTextBox}" Text="{Binding GameSearchQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Loc[Games_Search_Placeholder], Mode=OneWay, FallbackValue='게임 검색...'}" MinHeight="34" Padding="10,6"/>
+<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
 <Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Games_Filter_All], Mode=OneWay, FallbackValue='ALL'}" Command="{Binding FilterGamesCommand}" CommandParameter="All" Margin="0,0,6,0"/>
 <Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Games_Filter_Auto], Mode=OneWay, FallbackValue='AUTO-DISCOVERED'}" Command="{Binding FilterGamesCommand}" CommandParameter="Auto" Margin="0,0,6,0"/>
 <Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Games_Filter_Manual], Mode=OneWay, FallbackValue='MANUAL'}" Command="{Binding FilterGamesCommand}" CommandParameter="Manual" Margin="0,0,6,0"/>
-<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Games_Filter_Missing], Mode=OneWay, FallbackValue='MISSING EXE'}" Command="{Binding FilterGamesCommand}" CommandParameter="Missing"/>
+<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Games_Filter_Missing], Mode=OneWay, FallbackValue='MISSING EXE'}" Command="{Binding FilterGamesCommand}" CommandParameter="Missing" Margin="0"/>
 </WrapPanel>
 </Grid>
+<!-- Game Cards -->
 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-<StackPanel>
-<TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" Margin="0,10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Visibility="{Binding FilteredGames.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
+<StackPanel Margin="0,0,4,16">
+<TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" Margin="0,12" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Visibility="{Binding FilteredGames.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
 <ItemsControl ItemsSource="{Binding FilteredGames}">
 <ItemsControl.ItemTemplate><DataTemplate>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,8" Padding="14,10">
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,8" Padding="14,12">
 <Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <DockPanel Grid.Column="0">
-<Border DockPanel.Dock="Left" Background="{DynamicResource HeroBrush}" Width="46" Height="46" CornerRadius="{StaticResource ControlRadius}" Margin="0,0,10,0">
+<Border DockPanel.Dock="Left" Background="{DynamicResource HeroBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Width="48" Height="48" CornerRadius="8" Margin="0,0,12,0">
 <Grid>
-<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" HorizontalAlignment="Center" Foreground="{DynamicResource AccentVioletBrush}"/>
-<Image Source="{Binding ExecutablePath, Converter={StaticResource GameArtwork}}" Width="30" Height="30"/>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentVioletBrush}"/>
+<Image Source="{Binding ExecutablePath, Converter={StaticResource GameArtwork}}" Width="32" Height="32"/>
 </Grid>
 </Border>
 <StackPanel VerticalAlignment="Center">
 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-<TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold" Margin="0,0,8,0"/>
-<Border Background="{DynamicResource ElevatedBrush}" CornerRadius="3" Padding="6,2"><TextBlock Text="{Binding Launcher}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,2">
+<TextBlock Text="{Binding Launcher}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium"/>
+</Border>
 </StackPanel>
-<TextBlock Text="{Binding ExecutablePath}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding ExecutablePath}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis"/>
 </StackPanel>
 </DockPanel>
-<Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="10,4" Margin="12,0" VerticalAlignment="Center"><TextBlock Text="{Binding PriorityDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="Bold"/></Border>
+<Border Grid.Column="1" Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="10,4" Margin="12,0" VerticalAlignment="Center">
+<TextBlock Text="{Binding PriorityDisplay}" Foreground="{DynamicResource BadgeKeepTextBrush}" FontSize="12" FontWeight="SemiBold"/>
+</Border>
 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-<TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_AutoBoost], Mode=OneWay, FallbackValue='Auto-Boost'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding AutoBoost, ConverterParameter=Toggle, Converter={StaticResource BoolToToggleText}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleAutoBoostCommand}" CommandParameter="{Binding}" Height="26" Padding="10,0"/>
+<TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_AutoBoost], Mode=OneWay, FallbackValue='Auto-Boost'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding AutoBoost, ConverterParameter=Toggle, Converter={StaticResource BoolToToggleText}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ToggleAutoBoostCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" FontSize="12"/>
 </StackPanel>
-<WrapPanel Grid.Column="3" VerticalAlignment="Center" MaxWidth="235">
-<Button Style="{StaticResource SecondaryButton}" Height="28" Padding="8,0" Margin="0,0,6,0" AutomationProperties.AutomationId="GameProfile.Edit" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileEdit], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.EditGameProfileCommand}" CommandParameter="{Binding}"/>
-<Button Style="{StaticResource SecondaryButton}" Height="28" Padding="8,0" Margin="0,0,6,0" AutomationProperties.AutomationId="Monitoring.LaunchGame" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.MonitoringText[LaunchGame], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchMonitoredGameCommand}" CommandParameter="{Binding}"/>
-<controls:ConfirmButton Prompt="{Binding Path=DataContext.Loc[Games_ConfirmDelete], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{Binding Path=DataContext.Loc[Games_DeleteBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource DangerButton}" Content="✕" Padding="0" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DeleteGameCommand}" CommandParameter="{Binding}" Width="28" Height="28"/>
+<WrapPanel Grid.Column="3" VerticalAlignment="Center" MaxWidth="250">
+<Button Style="{StaticResource SecondaryButton}" MinHeight="30" Padding="10,0" Margin="0,0,6,0" FontSize="12" AutomationProperties.AutomationId="GameProfile.Edit" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Games_ProfileEdit], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.EditGameProfileCommand}" CommandParameter="{Binding}"/>
+<Button Style="{StaticResource SecondaryButton}" MinHeight="30" Padding="10,0" Margin="0,0,6,0" FontSize="12" AutomationProperties.AutomationId="Monitoring.LaunchGame" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.MonitoringText[LaunchGame], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.LaunchMonitoredGameCommand}" CommandParameter="{Binding}"/>
+<controls:ConfirmButton Prompt="{Binding Path=DataContext.Loc[Games_ConfirmDelete], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{Binding Path=DataContext.Loc[Games_DeleteBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource DangerButton}" Content="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Padding="0" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.DeleteGameCommand}" CommandParameter="{Binding}" Width="30" MinHeight="30"/>
 </WrapPanel>
 </Grid>
 </Border>

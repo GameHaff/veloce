@@ -11,16 +11,37 @@ public partial class DashboardView : UserControl
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (Hero == null || Restore == null || !e.WidthChanged) return;
+        if (Hero == null || Restore == null || TelemetryGrid == null || !e.WidthChanged) return;
         var compact = e.NewSize.Width < 760;
         if (compactLayout == compact) return;
         compactLayout = compact;
-        Place(Hero, 0, 0, compact ? 3 : 2, !compact);
-        Place(Actions, compact ? 1 : 0, compact ? 0 : 2, compact ? 3 : 1, false);
-        Place(Metrics, compact ? 2 : 1, 0, compact ? 3 : 1, !compact);
-        Place(GamesPanel, compact ? 3 : 1, compact ? 0 : 1, compact ? 3 : 2, false);
-        Place(Activity, compact ? 4 : 2, 0, compact ? 3 : 2, !compact);
-        Place(Restore, compact ? 5 : 2, compact ? 0 : 2, compact ? 3 : 1, false);
+        if (compact)
+        {
+            Place(Hero, 0, 0, 12, false);
+            Place(Actions, 1, 0, 12, false);
+            Place(Metrics, 2, 0, 12, false);
+            Place(GamesPanel, 3, 0, 12, false);
+            Place(Restore, 4, 0, 12, false);
+            Place(Activity, 5, 0, 12, false);
+            Place(LastSession, 6, 0, 12, false);
+            TelemetryGrid.Columns = 1;
+            foreach (FrameworkElement card in TelemetryGrid.Children)
+                card.Margin = new Thickness(0, 0, 0, 12);
+        }
+        else
+        {
+            Place(Hero, 0, 0, 8, true);
+            Place(Actions, 0, 8, 4, false);
+            Place(Metrics, 1, 0, 12, false);
+            Place(GamesPanel, 2, 0, 8, true);
+            Place(Restore, 2, 8, 4, false);
+            Place(Activity, 3, 0, 12, false);
+            Place(LastSession, 4, 0, 12, false);
+            TelemetryGrid.Columns = 3;
+            for (int i = 0; i < TelemetryGrid.Children.Count; i++)
+                if (TelemetryGrid.Children[i] is FrameworkElement card)
+                    card.Margin = new Thickness(0, 0, i < TelemetryGrid.Children.Count - 1 ? 12 : 0, 0);
+        }
     }
 
     private static void Place(FrameworkElement element, int row, int column, int span, bool gapOnRight)
@@ -28,6 +49,6 @@ public partial class DashboardView : UserControl
         Grid.SetRow(element, row);
         Grid.SetColumn(element, column);
         Grid.SetColumnSpan(element, span);
-        element.Margin = new Thickness(0, 0, gapOnRight ? 10 : 0, 10);
+        element.Margin = new Thickness(0, 0, gapOnRight ? 12 : 0, 12);
     }
 }

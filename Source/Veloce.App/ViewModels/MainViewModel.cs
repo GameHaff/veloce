@@ -222,6 +222,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public double? CpuClockGhz { get; private set => SetProperty(ref field, value); }
     public double? DashboardCpuUsage { get; private set => SetProperty(ref field, value); }
     public double? DashboardGpuUsage { get; private set => SetProperty(ref field, value); }
+    private readonly Queue<double> _cpuHistory = new(64), _ramHistory = new(64), _gpuHistory = new(64);
+    public List<double>? CpuSparklineValues { get; private set => SetProperty(ref field, value); }
+    public List<double>? RamSparklineValues { get; private set => SetProperty(ref field, value); }
+    public List<double>? GpuSparklineValues { get; private set => SetProperty(ref field, value); }
+    private static List<double> AppendTelemetrySample(Queue<double> buffer, double value)
+    {
+        double clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0;
+        if (buffer.Count >= 60) buffer.Dequeue();
+        buffer.Enqueue(clamped);
+        return new List<double>(buffer);
+    }
     public bool IsGameDetectionEnabled => !App.IsSafeMode && _gameDetectionEngine?.IsMonitoring == true;
     public GameProfile? DetectedGame => _gameDetectionEngine?.ActiveGameProfile;
     public IEnumerable<GameProfile> DashboardGames => Games.OrderByDescending(g => g.Id == DetectedGame?.Id).ThenByDescending(g => g.LastPlayed).ThenByDescending(g => g.LastDiscoveredAt).Take(4).ToArray();
@@ -397,10 +408,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null, data.CommitUsedGb, data.CommitLimitGb, data.OnBattery));
         if (!_telemetryVisible || CurrentView != "Dashboard") return;
         DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
-        if (data.IsCpuSupported) CpuUsage = data.CpuUsagePercent;
+        if (data.IsCpuSupported) { CpuUsage = data.CpuUsagePercent; CpuSparklineValues = AppendTelemetrySample(_cpuHistory, data.CpuUsagePercent); }
         CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
         RamUsage = data.RamUsagePercent; GpuUsage = data.GpuUsagePercent;
+        RamSparklineValues = AppendTelemetrySample(_ramHistory, data.RamUsagePercent);
         DashboardGpuUsage = data.IsGpuSupported ? data.GpuUsagePercent : null;
+        if (data.IsGpuSupported) GpuSparklineValues = AppendTelemetrySample(_gpuHistory, data.GpuUsagePercent);
         CpuDetails = data.IsCpuSupported ? $"{data.CpuName} ({data.CpuUsagePercent:F0}%)" : data.CpuName;
         RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
         GpuDetails = data.IsGpuSupported ? $"{data.GpuName} ({data.GpuUsagePercent:F0}%)" : data.GpuName;

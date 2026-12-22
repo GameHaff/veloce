@@ -101,3 +101,17 @@ public class StatusTextConverter : IValueConverter
     public object Convert(object value, Type t, object p, CultureInfo c) => BadgeLookup.Resolve(value, "TextBrush", Color.FromRgb(156, 163, 175));
     public object ConvertBack(object v, Type t, object p, CultureInfo c) => throw new NotImplementedException();
 }
+
+public class MetricSeverityConverter : IValueConverter
+{
+    public object Convert(object? value, Type t, object? p, CultureInfo c)
+    {
+        if (value is double d && !double.IsNaN(d) && !double.IsInfinity(d))
+        {
+            if (d >= 90.0) return "Critical";
+            if (d >= 75.0) return "Warning";
+        }
+        return "Normal";
+    }
+    public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => Binding.DoNothing;
+}

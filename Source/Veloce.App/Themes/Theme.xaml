@@ -58,7 +58,7 @@
 <Setter Property="FontSize" Value="12"/>
 <Setter Property="FontWeight" Value="SemiBold"/>
 <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
-<Setter Property="Margin" Value="16,12,12,4"/>
+<Setter Property="Margin" Value="16,8,12,3"/>
 </Style>
 <Style x:Key="LineIcon" TargetType="TextBlock">
 <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
@@ -413,9 +413,9 @@
 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
 <Setter Property="FontSize" Value="13"/>
 <Setter Property="FontWeight" Value="Medium"/>
-<Setter Property="Height" Value="36"/>
+<Setter Property="Height" Value="34"/>
 <Setter Property="Padding" Value="10,0"/>
-<Setter Property="Margin" Value="8,2"/>
+<Setter Property="Margin" Value="8,1"/>
 <Setter Property="Cursor" Value="Hand"/>
 <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
 <Setter Property="Template">

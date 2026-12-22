@@ -12,6 +12,7 @@
 <converters:StatusBgConverter x:Key="StatusBgConverter"/>
 <converters:StatusTextConverter x:Key="StatusTextConverter"/>
 <converters:StringEqualsConverter x:Key="StringEquals"/>
+<converters:MetricSeverityConverter x:Key="MetricSeverity"/>
 </ResourceDictionary>
 </Application.Resources>
 </Application>
