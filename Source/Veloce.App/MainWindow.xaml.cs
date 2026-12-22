@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
 
@@ -12,6 +14,20 @@ namespace Veloce.App;
 
 public partial class MainWindow : Window
 {
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+    private const double SidebarExpandedWidth = 232;
+    private const double SidebarCollapsedWidth = 60;
+
+    public static readonly DependencyProperty IsSidebarCollapsedProperty =
+        DependencyProperty.Register(nameof(IsSidebarCollapsed), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public bool IsSidebarCollapsed
+    {
+        get => (bool)GetValue(IsSidebarCollapsedProperty);
+        set => SetValue(IsSidebarCollapsedProperty, value);
+    }
+
     private static readonly (string Page, string Key)[] SearchPages =
     [
         ("Dashboard", "Nav_Dashboard"), ("Games", "Ui_GameLibrary"), ("Boost", "Ui_Automation"),
@@ -22,6 +38,9 @@ public partial class MainWindow : Window
     ];
 
     private sealed record SearchResult(string Title, string? Page, string? Game = null);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     public MainWindow() : this(new MainViewModel()) { }
 
@@ -42,7 +61,40 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(MaximizeButton, label);
         };
         IsVisibleChanged += (_, _) => UpdateTelemetryVisibility();
-        SourceInitialized += (_, _) => ApplyTitleBarTheme();
+        Activated += (_, _) => UpdateActiveChromeTone(true);
+        Deactivated += (_, _) => UpdateActiveChromeTone(false);
+        SourceInitialized += (_, _) =>
+        {
+            ApplyTitleBarTheme();
+            ApplyWindowCornerPreference();
+            UpdateActiveChromeTone(IsActive);
+        };
+    }
+
+    private void UpdateActiveChromeTone(bool isActive)
+    {
+        double opacity = isActive ? 1.0 : 0.62;
+        if (HeaderBarContent != null) HeaderBarContent.Opacity = opacity;
+        if (WindowControlButtons != null) WindowControlButtons.Opacity = opacity;
+    }
+
+    private void ApplyWindowCornerPreference()
+    {
+        try
+        {
+            if (Environment.OSVersion.Version.Build < 22000) return;
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            int preference = DWMWCP_ROUND;
+            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+        catch { }
+    }
+
+    private void ToggleSidebarClick(object sender, RoutedEventArgs e)
+    {
+        IsSidebarCollapsed = !IsSidebarCollapsed;
+        SidebarColumn.Width = new GridLength(IsSidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth);
     }
 
     private void UpdateTelemetryVisibility() { if (DataContext is MainViewModel model) model.SetTelemetryVisibility(IsVisible && WindowState != WindowState.Minimized); }
