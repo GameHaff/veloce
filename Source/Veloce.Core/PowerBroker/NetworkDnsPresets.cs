@@ -33,7 +33,7 @@ public static class NetworkDnsPresets
         if (string.IsNullOrWhiteSpace(candidate) || !string.Equals(candidate, candidate.Trim(), StringComparison.Ordinal) ||
             candidate.Any(char.IsControl) || candidate.Contains('%', StringComparison.Ordinal) ||
             !IPAddress.TryParse(candidate, out var ip) || ip.AddressFamily != expectedFamily) return false;
-        if (ip.IsIPv4MappedToIPv6) return IsSafeDnsAddress(ip.MapToIPv4().ToString(), AddressFamily.InterNetwork);
+        if (ip.IsIPv4MappedToIPv6) return false;
         if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) ||
             ip.Equals(IPAddress.Broadcast) || ip.Equals(IPAddress.None) || ip.Equals(IPAddress.IPv6None)) return false;
         if (expectedFamily == AddressFamily.InterNetwork)

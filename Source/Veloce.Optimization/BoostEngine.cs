@@ -131,7 +131,8 @@ public class BoostEngine
                     if (approvedPowerPlan != null && snapshot.Items.Any(i => i.NeedsRestore && i.AfterActualValue == null)) snapshot.RecoveryRequired = true;
                     else
                     {
-                        _snapshotEngine.SaveSnapshot(snapshot);
+                        if (snapshot.Items.Any(i => i.Category == opt.Id && i.IsMutated))
+                            _snapshotEngine.SaveSnapshot(snapshot);
                         await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
                     }
                     break;
