@@ -115,3 +115,32 @@ public class MetricSeverityConverter : IValueConverter
     }
     public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => Binding.DoNothing;
 }
+
+public class LogLevelConverter : IValueConverter
+{
+    public object Convert(object? value, Type t, object? p, CultureInfo c)
+    {
+        string s = value?.ToString() ?? string.Empty;
+        if (s.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) || s.Contains("[FATAL]", StringComparison.OrdinalIgnoreCase)) return "Error";
+        if (s.Contains("[WARN]", StringComparison.OrdinalIgnoreCase) || s.Contains("[WARNING]", StringComparison.OrdinalIgnoreCase)) return "Warn";
+        return "Info";
+    }
+    public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => Binding.DoNothing;
+}
+
+public class StripLeadingEmojiConverter : IValueConverter
+{
+    private static readonly string[] Prefixes = ["💡", "⚠️", "⚠", "🎯"];
+
+    public object Convert(object? value, Type t, object? p, CultureInfo c)
+    {
+        string s = value?.ToString()?.TrimStart() ?? string.Empty;
+        foreach (var prefix in Prefixes)
+        {
+            if (s.StartsWith(prefix, StringComparison.Ordinal))
+                return s[prefix.Length..].TrimStart();
+        }
+        return s;
+    }
+    public object ConvertBack(object? v, Type t, object? p, CultureInfo c) => Binding.DoNothing;
+}

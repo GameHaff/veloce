@@ -66,6 +66,8 @@ namespace Veloce.Tests
             resources["StatusTextConverter"] = new StatusTextConverter();
             resources["StringEquals"] = new StringEqualsConverter();
             resources["MetricSeverity"] = new MetricSeverityConverter();
+            resources["LogLevel"] = new LogLevelConverter();
+            resources["StripEmoji"] = new StripLeadingEmojiConverter();
         }
     }
 }

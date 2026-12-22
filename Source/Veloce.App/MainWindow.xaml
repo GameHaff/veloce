@@ -310,47 +310,57 @@
 </StackPanel>
 </DockPanel>
 </Border>
-<Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="288" Margin="12,0,0,0" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayRadius}" Padding="20" Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
+<Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="320" Margin="0,-12,-16,-12" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderColor}" BorderThickness="1,0,0,0" CornerRadius="12,0,0,12" Padding="20" Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <Grid Grid.Row="0" Margin="0,0,0,16">
-<StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
+<StackPanel VerticalAlignment="Center" Margin="0,0,36,0">
 <TextBlock Text="{Binding SelectedDrawerItem.Category}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" FontWeight="SemiBold"/>
-<TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="Bold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding SelectedDrawerItem.DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,2,0,0"><Run Text="{Binding Loc[Drawer_PublisherLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.Publisher, Mode=OneWay}"/></TextBlock>
 </StackPanel>
-<Button Style="{StaticResource SecondaryButton}" Content="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Command="{Binding CloseDrawerCommand}" Width="28" Height="28" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="{Binding Loc[Ui_Close], Mode=OneWay}"/>
+<Button Style="{StaticResource SecondaryButton}" Content="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Command="{Binding CloseDrawerCommand}" Width="30" MinHeight="30" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="{Binding Loc[Ui_Close], Mode=OneWay}"/>
 </Grid>
 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
 <StackPanel>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14">
-<StackPanel>
-<TextBlock Text="{Binding Loc[Drawer_RoleTitle], Mode=OneWay, FallbackValue='무슨 역할을 하나요?'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
+<!-- Role Section -->
+<StackPanel Margin="0,0,0,4">
+<StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xEA80;" FontSize="14" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,6,0"/>
+<TextBlock Text="{Binding Loc[Drawer_RoleTitle], Mode=OneWay, Converter={StaticResource StripEmoji}, FallbackValue='무슨 역할을 하나요?'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold"/>
+</StackPanel>
 <TextBlock Text="{Binding SelectedDrawerItem.RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
 </StackPanel>
-</Border>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14">
-<StackPanel>
-<TextBlock Text="{Binding Loc[Drawer_ImpactTitle], Mode=OneWay, FallbackValue='끄거나 삭제하면 어떻게 되나요?'}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12"/>
+<!-- Impact Section -->
+<StackPanel Margin="0,0,0,4">
+<StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,0,6,0"/>
+<TextBlock Text="{Binding Loc[Drawer_ImpactTitle], Mode=OneWay, Converter={StaticResource StripEmoji}, FallbackValue='끄거나 삭제하면 어떻게 되나요?'}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="13" FontWeight="SemiBold"/>
+</StackPanel>
 <TextBlock Text="{Binding SelectedDrawerItem.ImpactDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
 </StackPanel>
-</Border>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14">
-<StackPanel>
-<TextBlock Text="{Binding Loc[Drawer_RecTitle], Mode=OneWay, FallbackValue='꺼도 / 삭제해도 되나요?'}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"/>
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12"/>
+<!-- Recommendation Section -->
+<StackPanel Margin="0,0,0,4">
+<StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,0,6,0"/>
+<TextBlock Text="{Binding Loc[Drawer_RecTitle], Mode=OneWay, Converter={StaticResource StripEmoji}, FallbackValue='꺼도 / 삭제해도 되나요?'}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="SemiBold"/>
+</StackPanel>
 <TextBlock Text="{Binding SelectedDrawerItem.RecommendationText}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-<StackPanel Orientation="Horizontal">
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="0,0,6,0">
+<WrapPanel>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="0,0,6,4">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Drawer_RiskLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.RiskText, Mode=OneWay}"/></TextBlock>
 </Border>
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3">
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="0,0,0,4">
 <TextBlock Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="SemiBold"><Run Text="{Binding Loc[Drawer_LevelLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.RiskLevel, Mode=OneWay}"/></TextBlock>
 </Border>
+</WrapPanel>
 </StackPanel>
-</StackPanel>
-</Border>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14" Visibility="{Binding SelectedDrawerItem.ShowTechnicalPreview, Converter={StaticResource BoolToVis}}">
-<StackPanel>
+<!-- Technical Preview Section -->
+<StackPanel Visibility="{Binding SelectedDrawerItem.ShowTechnicalPreview, Converter={StaticResource BoolToVis}}">
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12"/>
 <TextBlock Text="{Binding Loc[Drawer_TechSectionTitle], Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding SelectedDrawerItem.TechnicalTarget, Converter={StaticResource StringToVis}}"><Run Text="{Binding Loc[Drawer_TargetLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.TechnicalTarget, Mode=OneWay}"/></TextBlock>
 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding SelectedDrawerItem.CurrentValueDisplay, Converter={StaticResource StringToVis}}"><Run Text="{Binding Loc[Drawer_CurrentLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.CurrentValueDisplay, Mode=OneWay}"/></TextBlock>
@@ -360,19 +370,19 @@
 <Border Background="{DynamicResource BadgeRemovalBgBrush}" BorderBrush="{DynamicResource BadgeRemovalTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="0,0,0,4" Visibility="{Binding SelectedDrawerItem.RequiresReboot, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding Loc[Opt_RebootRequired], Mode=OneWay}" Foreground="{DynamicResource BadgeRemovalTextBrush}" FontSize="12" FontWeight="SemiBold"/></Border>
 </WrapPanel>
 </StackPanel>
-</Border>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="14" Visibility="{Binding SelectedDrawerItem.CanUnclassifiedAppRemove, Converter={StaticResource BoolToVis}}">
-<StackPanel>
+<!-- Unclassified App Removal Section -->
+<StackPanel Visibility="{Binding SelectedDrawerItem.CanUnclassifiedAppRemove, Converter={StaticResource BoolToVis}}">
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12"/>
 <CheckBox IsChecked="{Binding SelectedDrawerItem.UnclassifiedRemoveConsent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10">
 <TextBlock Text="{Binding Loc[Debloat_UnclassifiedConsent], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
 </CheckBox>
-<controls:ConfirmButton Style="{StaticResource DangerButton}" OfferRestorePoint="True" Prompt="{Binding Loc[Ui_ConfirmRemoveApp], Mode=OneWay}" Content="{Binding Loc[Drawer_UnclassifiedRemoveBtn], Mode=OneWay}" Command="{Binding RemoveUnclassifiedDebloatFromDrawerCommand}" Height="34" Padding="12,0"/>
+<controls:ConfirmButton Style="{StaticResource DangerButton}" OfferRestorePoint="True" Prompt="{Binding Loc[Ui_ConfirmRemoveApp], Mode=OneWay}" Content="{Binding Loc[Drawer_UnclassifiedRemoveBtn], Mode=OneWay}" Command="{Binding RemoveUnclassifiedDebloatFromDrawerCommand}" MinHeight="34" Padding="12,0"/>
 </StackPanel>
-</Border>
-<TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="4,4,0,0"><Run Text="{Binding Loc[Drawer_SourceLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.SourceInfo, Mode=OneWay}"/></TextBlock>
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12,0,8"/>
+<TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Drawer_SourceLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.SourceInfo, Mode=OneWay}"/></TextBlock>
 </StackPanel>
 </ScrollViewer>
-<Button Grid.Row="2" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Drawer_Close], Mode=OneWay, FallbackValue='상세 정보 닫기'}" Command="{Binding CloseDrawerCommand}" Height="36" Margin="0,12,0,0"/>
+<Button Grid.Row="2" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Drawer_Close], Mode=OneWay, FallbackValue='상세 정보 닫기'}" Command="{Binding CloseDrawerCommand}" MinHeight="36" Margin="0,12,0,0"/>
 </Grid>
 </Border>
 </Grid>

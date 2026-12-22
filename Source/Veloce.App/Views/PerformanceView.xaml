@@ -57,7 +57,7 @@
 <Border x:Name="CaptureResultsCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource SurfaceCard}" Margin="0">
 <StackPanel>
 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="14" Margin="0,0,0,12">
-<TextBlock Text="{Binding FrameStatisticsDisplay}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding FrameStatisticsDisplay}" Typography.NumeralAlignment="Tabular" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
 </Border>
 <StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
 <TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
@@ -69,7 +69,7 @@
 </Viewbox>
 </Border>
 </StackPanel>
-<TextBlock Text="{Binding CaptureEvidence}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+<TextBlock Text="{Binding CaptureEvidence}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
 <TextBlock Text="{Binding CaptureComparisonText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
 <Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16" AutomationProperties.AutomationId="Performance.BoostBenchmark">
 <StackPanel Margin="8,10,0,0">
@@ -79,12 +79,12 @@
 <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Bench_Capture], Mode=OneWay}" Command="{Binding CaptureBenchmarkTrialCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Performance.CaptureBenchmarkTrial"/>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Bench_Reset], Mode=OneWay}" Command="{Binding ResetBoostBenchmarkCommand}" Margin="0,0,0,8"/>
 </WrapPanel>
-<TextBlock Text="{Binding BoostBenchmarkResultDisplay}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding BoostBenchmarkResultDisplay}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap"/>
 </StackPanel>
 </Expander>
 <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
 <TextBlock Text="{Binding Loc[Graphics_Title], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,6"/>
-<TextBlock Text="{Binding GraphicsAdaptersDisplay}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<TextBlock Text="{Binding GraphicsAdaptersDisplay}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondaryBrush}"/>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Graphics_OpenWindows], Mode=OneWay}" Command="{Binding OpenWindowsGraphicsCommand}" HorizontalAlignment="Left"/>
 </StackPanel>
 </Border>

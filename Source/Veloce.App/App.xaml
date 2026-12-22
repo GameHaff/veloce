@@ -13,6 +13,8 @@
 <converters:StatusTextConverter x:Key="StatusTextConverter"/>
 <converters:StringEqualsConverter x:Key="StringEquals"/>
 <converters:MetricSeverityConverter x:Key="MetricSeverity"/>
+<converters:LogLevelConverter x:Key="LogLevel"/>
+<converters:StripLeadingEmojiConverter x:Key="StripEmoji"/>
 </ResourceDictionary>
 </Application.Resources>
 </Application>

@@ -581,4 +581,36 @@
 <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource CloseButtonHoverBrush}"/><Setter Property="Opacity" Value="0.85"/></Trigger>
 </Style.Triggers>
 </Style>
+<Style x:Key="SegmentedTabButton" TargetType="Button">
+<Setter Property="Background" Value="Transparent"/>
+<Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+<Setter Property="BorderThickness" Value="0"/>
+<Setter Property="Padding" Value="12,6"/>
+<Setter Property="MinHeight" Value="30"/>
+<Setter Property="FontSize" Value="12"/>
+<Setter Property="FontWeight" Value="Medium"/>
+<Setter Property="Cursor" Value="Hand"/>
+<Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+<Setter Property="Template">
+<Setter.Value>
+<ControlTemplate TargetType="Button">
+<Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource BadgeRadius}" Padding="{TemplateBinding Padding}">
+<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+</Border>
+</ControlTemplate>
+</Setter.Value>
+</Setter>
+<Style.Triggers>
+<Trigger Property="IsMouseOver" Value="True">
+<Setter Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
+<Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+</Trigger>
+<Trigger Property="IsEnabled" Value="False">
+<Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/>
+<Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+<Setter Property="FontWeight" Value="SemiBold"/>
+<Setter Property="Opacity" Value="1.0"/>
+</Trigger>
+</Style.Triggers>
+</Style>
 </ResourceDictionary>

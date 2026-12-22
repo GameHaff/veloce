@@ -1,30 +1,65 @@
 <UserControl x:Class="Veloce.App.Views.ScheduledTasksView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls">
 <DockPanel>
+<!-- Unified Management Toolbar -->
 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-<WrapPanel>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Load], Mode=OneWay}" Command="{Binding RefreshScheduledTasksCommand}" Margin="0,0,8,8"/>
-<controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Toggle], Mode=OneWay}" Command="{Binding ToggleScheduledTaskCommand}" IsEnabled="{Binding CanToggleTask}" Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,8"/>
-<controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Restore], Mode=OneWay}" Command="{Binding RestoreScheduledTaskCommand}" IsEnabled="{Binding CanRestoreTask}" Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,8,8"/>
-<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,0,8" VerticalAlignment="Center" Visibility="{Binding IsTaskBrokerUacRequired, Converter={StaticResource BoolToVis}}"><TextBlock Text="{Binding Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="10" FontWeight="Bold"/></Border>
+<WrapPanel VerticalAlignment="Center">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Load], Mode=OneWay}" Command="{Binding RefreshScheduledTasksCommand}" Margin="0,0,8,6"/>
+<controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Toggle], Mode=OneWay}" Command="{Binding ToggleScheduledTaskCommand}" IsEnabled="{Binding CanToggleTask}" Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,6"/>
+<controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Restore], Mode=OneWay}" Command="{Binding RestoreScheduledTaskCommand}" IsEnabled="{Binding CanRestoreTask}" Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,8,6"/>
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,4" Margin="0,0,0,6" VerticalAlignment="Center" Visibility="{Binding IsTaskBrokerUacRequired, Converter={StaticResource BoolToVis}}">
+<TextBlock Text="{Binding Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="Medium"/>
+</Border>
 </WrapPanel>
-<TextBlock Text="{Binding ScheduledTaskError}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0"/>
+<TextBlock Text="{Binding ScheduledTaskError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,4,0,0"/>
 </StackPanel>
-<TextBlock DockPanel.Dock="Bottom" Text="{Binding ScheduledTaskDetails}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0"/>
-<ListView ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}">
-<ListView.View>
-<GridView>
-<GridViewColumn DisplayMemberBinding="{Binding Path}" Width="490">
-<GridViewColumn.Header>
-<TextBlock Text="{Binding Path=DataContext.Loc[Task_Path], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-</GridViewColumn.Header>
-</GridViewColumn>
-<GridViewColumn DisplayMemberBinding="{Binding State}" Width="115">
-<GridViewColumn.Header>
-<TextBlock Text="{Binding Path=DataContext.Loc[Task_State], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-</GridViewColumn.Header>
-</GridViewColumn>
-</GridView>
-</ListView.View>
-</ListView>
+<!-- Bottom Details Panel -->
+<Border DockPanel.Dock="Bottom" Style="{StaticResource SurfaceCard}" Background="{DynamicResource SurfaceBrush}" Margin="0,10,0,0" Padding="14,10">
+<TextBlock Text="{Binding ScheduledTaskDetails}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+</Border>
+<!-- Unified 48px+ List Rows -->
+<ListBox ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+<ListBox.ItemContainerStyle>
+<Style TargetType="ListBoxItem">
+<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+<Setter Property="Padding" Value="0"/>
+<Setter Property="Margin" Value="0,0,0,6"/>
+<Setter Property="Background" Value="{DynamicResource BgCardBrush}"/>
+<Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+<Setter Property="BorderThickness" Value="1"/>
+<Setter Property="Cursor" Value="Hand"/>
+<Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+<Setter Property="Template">
+<Setter.Value>
+<ControlTemplate TargetType="ListBoxItem">
+<Border x:Name="RowBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource PanelRadius}" MinHeight="48" Padding="14,10">
+<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+</Border>
+<ControlTemplate.Triggers>
+<Trigger Property="IsMouseOver" Value="True">
+<Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource BgCardHoverBrush}"/>
+<Setter TargetName="RowBorder" Property="BorderBrush" Value="{DynamicResource BorderMediumBrush}"/>
+</Trigger>
+<Trigger Property="IsSelected" Value="True">
+<Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource BgCardActiveBrush}"/>
+<Setter TargetName="RowBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+</Trigger>
+</ControlTemplate.Triggers>
+</ControlTemplate>
+</Setter.Value>
+</Setter>
+</Style>
+</ListBox.ItemContainerStyle>
+<ListBox.ItemTemplate>
+<DataTemplate>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="{Binding Path}" Foreground="{DynamicResource TextPrimaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="{Binding Path}"/>
+<Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="10,3" VerticalAlignment="Center">
+<TextBlock Text="{Binding State}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" FontWeight="Medium"/>
+</Border>
+</Grid>
+</DataTemplate>
+</ListBox.ItemTemplate>
+</ListBox>
 </DockPanel>
 </UserControl>
