@@ -73,9 +73,10 @@ public partial class MainWindow : Window
 
     private void UpdateActiveChromeTone(bool isActive)
     {
-        double opacity = isActive ? 1.0 : 0.62;
+        double opacity = isActive ? 1.0 : 0.75;
         if (HeaderBarContent != null) HeaderBarContent.Opacity = opacity;
         if (WindowControlButtons != null) WindowControlButtons.Opacity = opacity;
+        if (SidebarNavScroll != null) SidebarNavScroll.Opacity = opacity;
     }
 
     private void ApplyWindowCornerPreference()

@@ -3,22 +3,23 @@
 <Color x:Key="BgMainColor">#090A0D</Color>
 <Color x:Key="BgSecondaryColor">#0F1116</Color>
 <Color x:Key="BgCardColor">#151820</Color>
-<Color x:Key="BgCardHoverColor">#1C202B</Color>
-<Color x:Key="BgCardActiveColor">#1E293B</Color>
-<Color x:Key="BgInputColor">#0F1116</Color>
-<Color x:Key="SurfaceColor">#151820</Color>
+<Color x:Key="BgCardHoverColor">#1F2430</Color>
+<Color x:Key="BgCardActiveColor">#1A2742</Color>
+<Color x:Key="BgInputColor">#0D0F14</Color>
+<Color x:Key="SurfaceColor">#181C26</Color>
 <Color x:Key="ElevatedColor">#1C202B</Color>
 <Color x:Key="BorderHairlineColor">#14FFFFFF</Color>
 <Color x:Key="BorderSubtleColor">#14FFFFFF</Color>
 <Color x:Key="BorderColor">#1FFFFFFF</Color>
-<Color x:Key="BorderMediumColor">#29FFFFFF</Color>
+<Color x:Key="BorderMediumColor">#2EFFFFFF</Color>
 <Color x:Key="TextPrimaryColor">#F4F6F9</Color>
 <Color x:Key="TextSecondaryColor">#A3ACB9</Color>
 <Color x:Key="TextMutedColor">#7A8494</Color>
-<Color x:Key="InputColor">#0F1116</Color>
-<Color x:Key="HoverColor">#1C202B</Color>
+<Color x:Key="InputColor">#0D0F14</Color>
+<Color x:Key="HoverColor">#1F2430</Color>
 <Color x:Key="ButtonSecondaryColor">#1C202B</Color>
-<Color x:Key="ScrollThumbColor">#33FFFFFF</Color>
+<Color x:Key="ButtonSecondaryHoverColor">#252B3B</Color>
+<Color x:Key="ScrollThumbColor">#2D3342</Color>
 <Color x:Key="AccentColor">#3B82F6</Color>
 <Color x:Key="AccentCyanColor">#60A5FA</Color>
 <Color x:Key="AccentBlueColor">#3B82F6</Color>
@@ -29,19 +30,19 @@
 <Color x:Key="DangerBgColor">#26EF4444</Color>
 <Color x:Key="WarningBgColor">#24F59E0B</Color>
 <Color x:Key="SuccessBgColor">#2022C55E</Color>
-<Color x:Key="BackdropScrimColor">#99000000</Color>
+<Color x:Key="BackdropScrimColor">#80000000</Color>
 <Color x:Key="CloseButtonHoverColor">#E81123</Color>
-<Color x:Key="BadgeProtectedBg">#16243D</Color>
+<Color x:Key="BadgeProtectedBg">#16233B</Color>
 <Color x:Key="BadgeProtectedText">#60A5FA</Color>
-<Color x:Key="BadgeKeepBg">#0E291D</Color>
+<Color x:Key="BadgeKeepBg">#0E291E</Color>
 <Color x:Key="BadgeKeepText">#4ADE80</Color>
-<Color x:Key="BadgeOptionalBg">#1C202B</Color>
-<Color x:Key="BadgeOptionalText">#A3ACB9</Color>
-<Color x:Key="BadgeRemovalBg">#2F1D0E</Color>
+<Color x:Key="BadgeOptionalBg">#1A1F2B</Color>
+<Color x:Key="BadgeOptionalText">#94A3B8</Color>
+<Color x:Key="BadgeRemovalBg">#2E210F</Color>
 <Color x:Key="BadgeRemovalText">#FBBF24</Color>
-<Color x:Key="BadgeUnknownBg">#1E222B</Color>
-<Color x:Key="BadgeUnknownText">#A3ACB9</Color>
-<Color x:Key="BadgeElevatedBg">#2E1E0B</Color>
+<Color x:Key="BadgeUnknownBg">#1E2128</Color>
+<Color x:Key="BadgeUnknownText">#9CA3AF</Color>
+<Color x:Key="BadgeElevatedBg">#2E210F</Color>
 <Color x:Key="BadgeElevatedText">#F59E0B</Color>
 <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}"/>
 <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}"/>
@@ -61,6 +62,7 @@
 <SolidColorBrush x:Key="InputBrush" Color="{StaticResource InputColor}"/>
 <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}"/>
 <SolidColorBrush x:Key="ButtonSecondaryBrush" Color="{StaticResource ButtonSecondaryColor}"/>
+<SolidColorBrush x:Key="ButtonSecondaryHoverBrush" Color="{StaticResource ButtonSecondaryHoverColor}"/>
 <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}"/>
 <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
 <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}"/>
@@ -89,6 +91,6 @@
 <SolidColorBrush x:Key="TransparentBrush" Color="Transparent"/>
 <SolidColorBrush x:Key="AccentVioletBrush" Color="#818CF8"/>
 <SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF"/>
-<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#3B82F6" Offset="0"/><GradientStop Color="#2563EB" Offset="1"/></LinearGradientBrush>
-<LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#171D2B" Offset="0"/><GradientStop Color="#151820" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2563EB" Offset="0"/><GradientStop Color="#1D4ED8" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#171C28" Offset="0"/><GradientStop Color="#12151D" Offset="1"/></LinearGradientBrush>
 </ResourceDictionary>

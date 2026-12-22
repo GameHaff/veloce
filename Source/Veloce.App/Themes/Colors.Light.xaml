@@ -3,11 +3,11 @@
 <Color x:Key="BgMainColor">#F5F7FA</Color>
 <Color x:Key="BgSecondaryColor">#EEF1F6</Color>
 <Color x:Key="BgCardColor">#FFFFFF</Color>
-<Color x:Key="BgCardHoverColor">#F1F5F9</Color>
-<Color x:Key="BgCardActiveColor">#E0ECFF</Color>
-<Color x:Key="BgInputColor">#EEF1F6</Color>
-<Color x:Key="SurfaceColor">#FFFFFF</Color>
-<Color x:Key="ElevatedColor">#F8FAFC</Color>
+<Color x:Key="BgCardHoverColor">#EBF0F7</Color>
+<Color x:Key="BgCardActiveColor">#E0EBFF</Color>
+<Color x:Key="BgInputColor">#FFFFFF</Color>
+<Color x:Key="SurfaceColor">#F8FAFC</Color>
+<Color x:Key="ElevatedColor">#FFFFFF</Color>
 <Color x:Key="BorderHairlineColor">#140F172A</Color>
 <Color x:Key="BorderSubtleColor">#140F172A</Color>
 <Color x:Key="BorderColor">#210F172A</Color>
@@ -15,10 +15,11 @@
 <Color x:Key="TextPrimaryColor">#0F172A</Color>
 <Color x:Key="TextSecondaryColor">#334155</Color>
 <Color x:Key="TextMutedColor">#475569</Color>
-<Color x:Key="InputColor">#EEF1F6</Color>
-<Color x:Key="HoverColor">#F1F5F9</Color>
-<Color x:Key="ButtonSecondaryColor">#F8FAFC</Color>
-<Color x:Key="ScrollThumbColor">#4D0F172A</Color>
+<Color x:Key="InputColor">#FFFFFF</Color>
+<Color x:Key="HoverColor">#EBF0F7</Color>
+<Color x:Key="ButtonSecondaryColor">#E8EDF5</Color>
+<Color x:Key="ButtonSecondaryHoverColor">#DCE4F0</Color>
+<Color x:Key="ScrollThumbColor">#B8C4D6</Color>
 <Color x:Key="AccentColor">#1D4ED8</Color>
 <Color x:Key="AccentCyanColor">#2563EB</Color>
 <Color x:Key="AccentBlueColor">#1D4ED8</Color>
@@ -61,6 +62,7 @@
 <SolidColorBrush x:Key="InputBrush" Color="{StaticResource InputColor}"/>
 <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}"/>
 <SolidColorBrush x:Key="ButtonSecondaryBrush" Color="{StaticResource ButtonSecondaryColor}"/>
+<SolidColorBrush x:Key="ButtonSecondaryHoverBrush" Color="{StaticResource ButtonSecondaryHoverColor}"/>
 <SolidColorBrush x:Key="ScrollThumbBrush" Color="{StaticResource ScrollThumbColor}"/>
 <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
 <SolidColorBrush x:Key="AccentCyanBrush" Color="{StaticResource AccentCyanColor}"/>
@@ -89,6 +91,6 @@
 <SolidColorBrush x:Key="TransparentBrush" Color="Transparent"/>
 <SolidColorBrush x:Key="AccentVioletBrush" Color="#4F46E5"/>
 <SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF"/>
-<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2563EB" Offset="0"/><GradientStop Color="#1D4ED8" Offset="1"/></LinearGradientBrush>
-<LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#EFF6FF" Offset="0"/><GradientStop Color="#FFFFFF" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1D4ED8" Offset="0"/><GradientStop Color="#1E40AF" Offset="1"/></LinearGradientBrush>
+<LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFFFFF" Offset="0"/><GradientStop Color="#F1F5FB" Offset="1"/></LinearGradientBrush>
 </ResourceDictionary>

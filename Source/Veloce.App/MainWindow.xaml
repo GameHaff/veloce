@@ -108,7 +108,7 @@
 </Grid>
 </Border>
 <!-- 3-Group Navigation -->
-<ScrollViewer Grid.Row="1" Margin="0,4" VerticalScrollBarVisibility="Auto" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+<ScrollViewer x:Name="SidebarNavScroll" Grid.Row="1" Margin="0,4" VerticalScrollBarVisibility="Auto" shell:WindowChrome.IsHitTestVisibleInChrome="True">
 <StackPanel>
 <!-- Group 1: Monitoring & Gaming -->
 <TextBlock Text="{Binding Loc[Nav_Group_MonitoringGaming], Mode=OneWay}" Style="{StaticResource SidebarGroupHeaderStyle}"/>
@@ -165,7 +165,7 @@
 </RadioButton>
 <RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Debloat}" Command="{Binding NavigateCommand}" CommandParameter="Debloat" ToolTip="{Binding Loc[Nav_Debloat], Mode=OneWay}">
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-<TextBlock Style="{StaticResource SidebarNavIconStyle}" Text="&#xE71D;"/>
+<TextBlock Style="{StaticResource SidebarNavIconStyle}" Text="&#xE74C;"/>
 <TextBlock Text="{Binding Loc[Nav_Debloat], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </StackPanel>
 </RadioButton>
@@ -192,7 +192,7 @@
 </RadioButton>
 <RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Logs}" Command="{Binding NavigateCommand}" CommandParameter="Logs" ToolTip="{Binding Loc[Ui_Activity], Mode=OneWay}">
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-<TextBlock Style="{StaticResource SidebarNavIconStyle}" Text="&#xE8A5;"/>
+<TextBlock Style="{StaticResource SidebarNavIconStyle}" Text="&#xE9F9;"/>
 <TextBlock Text="{Binding Loc[Ui_Activity], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </StackPanel>
 </RadioButton>
@@ -261,7 +261,7 @@
 <ColumnDefinition Width="Auto"/>
 <ColumnDefinition Width="Auto"/>
 </Grid.ColumnDefinitions>
-<TextBlock Grid.Column="0" Text="{Binding CurrentViewTitle}" Style="{StaticResource PageTitleText}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Navigation.PageTitle"/>
+<TextBlock Grid.Column="0" Text="{Binding CurrentViewTitle}" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Navigation.PageTitle"/>
 <Grid Grid.Column="1" Width="225" Margin="0,0,12,0" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
 <TextBox x:Name="SearchBox" Padding="30,6,56,6" TextChanged="SearchChanged" PreviewKeyDown="SearchKeyDown" GotKeyboardFocus="SearchFocused" AutomationProperties.Name="{Binding Loc[Ui_Search], Mode=OneWay}" ToolTip="{Binding Loc[Ui_Search], Mode=OneWay}"/>
 <TextBlock Text="&#xE721;" Style="{StaticResource LineIcon}" FontSize="14" IsHitTestVisible="False" Margin="10,0,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
@@ -310,7 +310,7 @@
 </StackPanel>
 </DockPanel>
 </Border>
-<Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="288" Margin="12,0,0,0" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource DrawerRadius}" Padding="20" Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
+<Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="288" Margin="12,0,0,0" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayRadius}" Padding="20" Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <Grid Grid.Row="0" Margin="0,0,0,16">
