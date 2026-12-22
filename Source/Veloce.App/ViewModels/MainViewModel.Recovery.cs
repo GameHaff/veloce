@@ -156,6 +156,7 @@ public partial class MainViewModel
             var updatedGames = PresetService.ApplyImport(preview, Config, games, g => _gameRepo?.AddOrUpdateProfile(g));
             ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); UpdateTelemetryDemand();
             Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset)); _ = RefreshOptimizerStatesAsync();
+            CaptureSavedSettingsSnapshot();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");
         }
         catch (Exception ex) { ShowError(Loc["Settings_Preset_Title"], Loc["Common_Error"], ex.Message); }

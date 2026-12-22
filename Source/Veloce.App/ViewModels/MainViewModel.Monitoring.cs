@@ -25,12 +25,13 @@ public partial class MainViewModel
             if (!Enum.IsDefined((GameMonitoringMode)value) || _monitoringModeIndex == value) return;
             _monitoringModeIndex = value;
             Notify(nameof(MonitoringModeIndex), nameof(MonitoringUsesSchedule));
+            RefreshUnsavedSettingsState();
         }
     }
 
     public bool MonitoringUsesSchedule => MonitoringModeIndex == (int)GameMonitoringMode.Scheduled;
-    public string MonitoringStartText { get => field ?? Config.MonitoringStart.ToString("HH:mm", CultureInfo.InvariantCulture); set => SetProperty(ref field, value); }
-    public string MonitoringEndText { get => field ?? Config.MonitoringEnd.ToString("HH:mm", CultureInfo.InvariantCulture); set => SetProperty(ref field, value); }
+    public string MonitoringStartText { get => field ?? Config.MonitoringStart.ToString("HH:mm", CultureInfo.InvariantCulture); set { if (SetProperty(ref field, value)) RefreshUnsavedSettingsState(); } }
+    public string MonitoringEndText { get => field ?? Config.MonitoringEnd.ToString("HH:mm", CultureInfo.InvariantCulture); set { if (SetProperty(ref field, value)) RefreshUnsavedSettingsState(); } }
 
     public ICommand LaunchMonitoredGameCommand => field ??= new RelayCommand<GameProfile>(LaunchMonitoredGame,
         profile => !App.IsSafeMode && _gameDetectionEngine != null && profile is { IsEnabled: true, IsExecutableFound: true });

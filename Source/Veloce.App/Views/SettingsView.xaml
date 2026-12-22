@@ -1,110 +1,206 @@
 <UserControl x:Class="Veloce.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls">
 <ScrollViewer VerticalScrollBarVisibility="Auto">
-<StackPanel Margin="0,0,0,24">
-<Grid Margin="0,0,0,16">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Margin="0,0,12,0">
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Title], Mode=OneWay, FallbackValue='PREFERENCES &amp; CONFIGURATION'}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Subtitle], Mode=OneWay, FallbackValue='Configure system startup, automated gaming triggers, and optimizer risk profiles.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"/>
-</StackPanel>
-<StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding SettingsSavedNoticeVisible, Converter={StaticResource BoolToVis}}">
-<TextBlock Text="{Binding Loc[Settings_SavedNotice], Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="SemiBold"/>
+<StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Margin="0,0,0,24">
+<!-- Slim Action Toolbar (Title unified into 56px top header) -->
+<Grid Margin="0,0,0,14">
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" TextWrapping="Wrap" Text="{Binding Loc[Settings_Subtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"/>
+<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding SettingsSavedNoticeVisible, Converter={StaticResource BoolToVis}}">
+<TextBlock Text="{Binding Loc[Settings_SavedNotice], Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="SemiBold"/>
 </Border>
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_SaveBtn], Mode=OneWay, FallbackValue='SAVE SETTINGS'}" Command="{Binding SaveSettingsCommand}" Height="34" Padding="18,0"/>
-</StackPanel>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_SaveBtn], Mode=OneWay}" Command="{Binding SaveSettingsCommand}" MinHeight="34" Padding="18,0"/>
+</WrapPanel>
 </Grid>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Section_Language], Mode=OneWay, FallbackValue='LANGUAGE &amp; LOCALIZATION'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+
+<!-- Unsaved Changes Inline InfoBar (WPF-native) -->
+<Border Style="{StaticResource InfoBarBanner}" Visibility="{Binding HasUnsavedSettings, Converter={StaticResource BoolToVis}}">
 <Grid>
-<StackPanel Margin="0,0,52,0">
-<TextBlock Text="{Binding Loc[Settings_LanguageChoice], Mode=OneWay, FallbackValue='Application Language'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_LanguageChoice_Sub], Mode=OneWay, FallbackValue='기본 표시 언어(한국어 / English)를 선택합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
-</StackPanel>
-<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Settings_Lang_KR], Mode=OneWay, FallbackValue='한국어 (기본)'}" Command="{Binding SwitchLanguageCommand}" CommandParameter="ko-KR" Margin="0,0,6,0"/>
-<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Settings_Lang_EN], Mode=OneWay, FallbackValue='English'}" Command="{Binding SwitchLanguageCommand}" CommandParameter="en-US"/>
-</StackPanel>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE946;" FontSize="16" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+<TextBlock Grid.Column="1" Text="{Binding Loc[Settings_UnsavedBanner], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+<Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_SaveBtn], Mode=OneWay}" Command="{Binding SaveSettingsCommand}" MinHeight="30" Padding="14,0" FontSize="12"/>
 </Grid>
 </Border>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Theme_Title], Mode=OneWay, FallbackValue='APP THEME'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
+
+<!-- Category 1: Language & General -->
+<TextBlock Text="{Binding Loc[Settings_Section_Language], Mode=OneWay}" Style="{StaticResource SettingsCategoryHeading}" Margin="0,4,0,10"/>
+<Border Style="{StaticResource SettingsCard}">
 <Grid>
-<StackPanel>
-<TextBlock Text="{Binding Loc[Settings_Theme_Title], Mode=OneWay, FallbackValue='Application Theme'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Theme_Sub], Mode=OneWay, FallbackValue='Select Dark, Light, or System theme.'}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"/>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xF2B7;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Settings_LanguageChoice], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_LanguageChoice_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
 </StackPanel>
-<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-<ComboBox Width="120" HorizontalAlignment="Right" ItemsSource="{Binding AvailableThemes}" SelectedItem="{Binding SelectedTheme}">
-</ComboBox>
-</StackPanel>
+<WrapPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Settings_Lang_KR], Mode=OneWay}" Command="{Binding SwitchLanguageCommand}" CommandParameter="ko-KR" Margin="0,2,6,2"/>
+<Button Style="{StaticResource FilterPillButton}" Content="{Binding Loc[Settings_Lang_EN], Mode=OneWay}" Command="{Binding SwitchLanguageCommand}" CommandParameter="en-US" Margin="0,2,0,2"/>
+</WrapPanel>
 </Grid>
 </Border>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Section_Gaming], Mode=OneWay, FallbackValue='GAMING AUTOMATION'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" Margin="0,0,0,8"/>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,16">
-<StackPanel>
-<StackPanel Margin="0,0,0,16">
-<Label x:Name="MonitoringModeLabel" Target="{Binding ElementName=MonitoringModeSelector}" Content="{Binding MonitoringText[Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,5"/>
+
+<!-- Category 2: Theme & Appearance -->
+<TextBlock Text="{Binding Loc[Settings_Section_Appearance], Mode=OneWay}" Style="{StaticResource SettingsCategoryHeading}"/>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE790;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Settings_Theme_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_Theme_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+</StackPanel>
+<ComboBox Grid.Column="2" Width="140" VerticalAlignment="Center" HorizontalAlignment="Right" ItemsSource="{Binding AvailableThemes}" SelectedItem="{Binding SelectedTheme}"/>
+</Grid>
+</Border>
+
+<!-- Category 3: Monitoring & Performance -->
+<TextBlock Text="{Binding Loc[Settings_Section_Monitoring], Mode=OneWay}" Style="{StaticResource SettingsCategoryHeading}"/>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE9D9;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,2,14,0" VerticalAlignment="Top"/>
+<StackPanel Grid.Column="1">
+<Label x:Name="MonitoringModeLabel" Target="{Binding ElementName=MonitoringModeSelector}" Content="{Binding MonitoringText[Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Padding="0,0,0,6"/>
 <ComboBox x:Name="MonitoringModeSelector" SelectedIndex="{Binding MonitoringModeIndex, Mode=TwoWay}" HorizontalAlignment="Left" MinWidth="220" AutomationProperties.AutomationId="Monitoring.Mode" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringModeLabel}">
 <ComboBoxItem Content="{Binding MonitoringText[Always], Mode=OneWay}"/>
 <ComboBoxItem Content="{Binding MonitoringText[Scheduled], Mode=OneWay}"/>
 <ComboBoxItem Content="{Binding MonitoringText[LaunchOnly], Mode=OneWay}"/>
 </ComboBox>
-<StackPanel Margin="0,8,0,0" Visibility="{Binding MonitoringUsesSchedule, Converter={StaticResource BoolToVis}}">
+<StackPanel Margin="0,12,0,0" Visibility="{Binding MonitoringUsesSchedule, Converter={StaticResource BoolToVis}}">
 <WrapPanel>
-<StackPanel Margin="0,0,14,0">
-<Label x:Name="MonitoringStartLabel" Content="{Binding MonitoringText[Start], Mode=OneWay}" Target="{Binding ElementName=MonitoringStartBox}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,4"/>
-<TextBox x:Name="MonitoringStartBox" Width="84" MaxLength="5" Text="{Binding MonitoringStartText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Monitoring.Start" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringStartLabel}"/>
+<StackPanel Margin="0,0,14,4">
+<Label x:Name="MonitoringStartLabel" Content="{Binding MonitoringText[Start], Mode=OneWay}" Target="{Binding ElementName=MonitoringStartBox}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="0,0,0,4"/>
+<TextBox x:Name="MonitoringStartBox" Width="92" MaxLength="5" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" Text="{Binding MonitoringStartText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Monitoring.Start" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringStartLabel}"/>
 </StackPanel>
-<StackPanel>
-<Label x:Name="MonitoringEndLabel" Content="{Binding MonitoringText[End], Mode=OneWay}" Target="{Binding ElementName=MonitoringEndBox}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="0,0,0,4"/>
-<TextBox x:Name="MonitoringEndBox" Width="84" MaxLength="5" Text="{Binding MonitoringEndText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Monitoring.End" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringEndLabel}"/>
+<StackPanel Margin="0,0,0,4">
+<Label x:Name="MonitoringEndLabel" Content="{Binding MonitoringText[End], Mode=OneWay}" Target="{Binding ElementName=MonitoringEndBox}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Padding="0,0,0,4"/>
+<TextBox x:Name="MonitoringEndBox" Width="92" MaxLength="5" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" Text="{Binding MonitoringEndText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Monitoring.End" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringEndLabel}"/>
 </StackPanel>
 </WrapPanel>
-<TextBlock Text="{Binding MonitoringText[TimeHelp], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
-<TextBlock Text="{Binding MonitoringText[ScheduleHelp], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+<TextBlock Text="{Binding MonitoringText[TimeHelp], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,6,0,0"/>
+<TextBlock Text="{Binding MonitoringText[ScheduleHelp], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,2,0,0"/>
 </StackPanel>
+<TextBlock Text="{Binding Loc[Experiment_Observe], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,12,0,0"/>
 </StackPanel>
-<TextBlock Text="{Binding Loc[Experiment_Observe], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
-<Grid Margin="0,0,0,12">
-<StackPanel Margin="0,0,52,0">
-<TextBlock Text="{Binding Loc[Settings_AutoRestore], Mode=OneWay, FallbackValue='Automatic Baseline Restore'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_AutoRestore_Desc], Mode=OneWay, FallbackValue='Restores standard power plan and priorities on game exit.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
-</StackPanel>
-<CheckBox IsChecked="{Binding Config.EnableAutoRestore}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 </Grid>
+</Border>
+
+<!-- Category 4: Automation & Presets -->
+<TextBlock Text="{Binding Loc[Settings_Section_Gaming], Mode=OneWay}" Style="{StaticResource SettingsCategoryHeading}"/>
+<Border Style="{StaticResource SettingsCard}">
 <Grid>
-<StackPanel Margin="0,0,52,0">
-<TextBlock Text="{Binding Loc[Settings_Notifications], Mode=OneWay, FallbackValue='System Tray Notifications'}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Settings_Notifications_Desc], Mode=OneWay, FallbackValue='부스트 및 복원 진행 시 알림 메시지를 표시합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE777;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Settings_AutoRestore], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_AutoRestore_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
 </StackPanel>
-<CheckBox IsChecked="{Binding Config.EnableNotifications}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+<CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Config.EnableAutoRestore}" Click="OnSettingsControlChanged" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Settings_AutoRestore], Mode=OneWay}"/>
 </Grid>
-<Grid Margin="0,12,0,0">
-<TextBlock Margin="0,0,52,0" Text="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold"/>
-<CheckBox IsChecked="{Binding Config.StartMinimizedToTray}" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Settings_StartMinimized], Mode=OneWay}"/>
-</Grid>
-</StackPanel>
 </Border>
-<Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,12">
-<StackPanel>
-<TextBlock Text="{Binding Loc[Settings_Preset_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold"/>
-<TextBlock Text="{Binding Loc[Settings_Preset_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
-<WrapPanel Margin="0,10,0,0">
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Settings_Preset_ExportBtn], Mode=OneWay}" Command="{Binding ExportPresetCommand}" Height="32" Padding="14,0" Margin="0,0,8,0"/>
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_Preset_ImportBtn], Mode=OneWay}" Command="{Binding ImportPresetCommand}" Height="32" Padding="14,0"/>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xEA8F;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Settings_Notifications], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_Notifications_Desc], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+</StackPanel>
+<CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Config.EnableNotifications}" Click="OnSettingsControlChanged" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Settings_Notifications], Mode=OneWay}"/>
+</Grid>
+</Border>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE738;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<TextBlock Grid.Column="1" Text="{Binding Loc[Settings_StartMinimized], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+<CheckBox Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Config.StartMinimizedToTray}" Click="OnSettingsControlChanged" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Settings_StartMinimized], Mode=OneWay}"/>
+</Grid>
+</Border>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE74E;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,2,14,0" VerticalAlignment="Top"/>
+<StackPanel Grid.Column="1">
+<TextBlock Text="{Binding Loc[Settings_Preset_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_Preset_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+<WrapPanel Margin="0,12,0,0">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Settings_Preset_ExportBtn], Mode=OneWay}" Command="{Binding ExportPresetCommand}" MinHeight="34" Padding="14,0" Margin="0,0,8,4"/>
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Settings_Preset_ImportBtn], Mode=OneWay}" Command="{Binding ImportPresetCommand}" MinHeight="34" Padding="14,0" Margin="0,0,0,4"/>
 </WrapPanel>
-<TextBlock Text="{Binding PresetStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasPresetStatusMessage, Converter={StaticResource BoolToVis}}"/>
+<TextBlock Text="{Binding PresetStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasPresetStatusMessage, Converter={StaticResource BoolToVis}}"/>
 </StackPanel>
+</Grid>
 </Border>
-<Border Style="{StaticResource SurfaceCard}">
-<StackPanel Orientation="Horizontal">
-<controls:BrandMark Width="40" Height="40" Margin="0,0,10,0"/>
-<StackPanel VerticalAlignment="Center">
-<TextBlock Text="{Binding Loc[Ui_About], Mode=OneWay}" FontWeight="SemiBold" FontSize="14"/>
-<TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+
+<!-- Category 5: Safety Policy & About -->
+<TextBlock Text="{Binding Loc[Settings_Section_SafetyAbout], Mode=OneWay}" Style="{StaticResource SettingsCategoryHeading}"/>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xEA18;" FontSize="20" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+<TextBlock Text="{Binding Loc[Settings_Section_SafetyAbout], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_SafetySummary], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
 </StackPanel>
+<Border Grid.Column="2" Background="{DynamicResource WarningBgBrush}" BorderBrush="{DynamicResource AccentOrangeBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,4" VerticalAlignment="Center" Visibility="{Binding IsSafeModeActive, Converter={StaticResource BoolToVis}}">
+<TextBlock Text="{Binding Loc[App_SafeMode_Badge], Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="12" FontWeight="SemiBold"/>
+</Border>
+</Grid>
+</Border>
+<Border Style="{StaticResource SettingsCard}" Margin="0">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+</Grid.ColumnDefinitions>
+<controls:BrandMark Grid.Column="0" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Ui_About], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="14"/>
+<WrapPanel Margin="0,3,0,0">
+<TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,0,12,0"/>
+<TextBlock Text="{Binding DeploymentDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
+</WrapPanel>
 </StackPanel>
+</Grid>
 </Border>
 </StackPanel>
 </ScrollViewer>

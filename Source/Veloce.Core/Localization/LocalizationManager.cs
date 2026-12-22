@@ -697,6 +697,15 @@ public class LocalizationManager : INotifyPropertyChanged
         ("Snapshots_QuarantinedMsg", "손상된 스냅샷 {0}개를 격리 폴더로 이동했습니다.", "Moved {0} corrupt snapshot(s) to quarantine."),
         ("Cleaner_FreedSummary", "정리 완료 · 확보된 공간: {0}", "Cleanup complete · Space freed: {0}"),
         ("Debloat_ItemCountFormat", "{0}개 항목", "{0} item(s)"),
+        ("Settings_UnsavedBanner", "저장되지 않은 설정 변경 사항이 있습니다.", "You have unsaved settings changes."),
+        ("Settings_Section_Appearance", "테마 및 외관", "Theme & Appearance"),
+        ("Settings_Section_Monitoring", "모니터링 및 성능", "Monitoring & Performance"),
+        ("Settings_Section_SafetyAbout", "안전 정책 및 정보", "Safety Policy & About"),
+        ("Settings_SafetySummary", "보호 대상 시스템 서비스와 핵심 Windows 구성 요소는 자동으로 차단되며, 모든 최적화 전 스냅샷이 기록됩니다.", "Protected system services and critical Windows components are automatically blocked, and snapshots are recorded before every optimization."),
+        ("Palette_Category_Games", "등록된 게임", "Registered Games"),
+        ("Palette_Hint_Navigate", "이동", "Navigate"),
+        ("Palette_Hint_Select", "실행", "Open"),
+        ("Palette_Hint_Close", "닫기", "Close"),
     ];
 
     private readonly Dictionary<string, Dictionary<string, string>> _strings = new(StringComparer.OrdinalIgnoreCase)

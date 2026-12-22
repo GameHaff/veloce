@@ -262,30 +262,17 @@
 <ColumnDefinition Width="Auto"/>
 </Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Text="{Binding CurrentViewTitle}" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Navigation.PageTitle"/>
-<Grid Grid.Column="1" Width="225" Margin="0,0,12,0" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-<TextBox x:Name="SearchBox" Padding="30,6,56,6" TextChanged="SearchChanged" PreviewKeyDown="SearchKeyDown" GotKeyboardFocus="SearchFocused" AutomationProperties.Name="{Binding Loc[Ui_Search], Mode=OneWay}" ToolTip="{Binding Loc[Ui_Search], Mode=OneWay}"/>
-<TextBlock Text="&#xE721;" Style="{StaticResource LineIcon}" FontSize="14" IsHitTestVisible="False" Margin="10,0,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
-<Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="5,1" IsHitTestVisible="False">
+<Button x:Name="CommandPaletteTrigger" Grid.Column="1" Style="{StaticResource CommandPaletteTriggerButton}" MinWidth="180" MaxWidth="280" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" Click="OpenCommandPaletteClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.AutomationId="Navigation.CommandPalette" AutomationProperties.Name="{Binding Loc[Ui_Search], Mode=OneWay}" ToolTip="{Binding Loc[Ui_Search], Mode=OneWay}">
+<DockPanel LastChildFill="True">
+<Border DockPanel.Dock="Right" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,1" Margin="14,0,0,0" VerticalAlignment="Center">
 <TextBlock Text="Ctrl+K" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
 </Border>
-<TextBlock Text="{Binding Loc[Ui_Search], Mode=OneWay}" Margin="32,0,58,0" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" IsHitTestVisible="False">
-<TextBlock.Style>
-<Style TargetType="TextBlock">
-<Setter Property="Visibility" Value="Collapsed"/>
-<Style.Triggers>
-<DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
-<Setter Property="Visibility" Value="Visible"/>
-</DataTrigger>
-</Style.Triggers>
-</Style>
-</TextBlock.Style>
-</TextBlock>
-<Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False">
-<Border Style="{StaticResource SurfaceCard}" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderMediumBrush}" Width="280" Margin="0" Padding="6">
-<ListBox x:Name="SearchResults" DisplayMemberPath="Title" Background="{DynamicResource ElevatedBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" MaxHeight="260" PreviewMouseLeftButtonUp="SearchResultClick" PreviewKeyDown="SearchResultKeyDown"/>
-</Border>
-</Popup>
-</Grid>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<TextBlock Text="&#xE721;" Style="{StaticResource LineIcon}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0"/>
+<TextBlock Text="{Binding Loc[Ui_Search], Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+</StackPanel>
+</DockPanel>
+</Button>
 <StackPanel x:Name="WindowControlButtons" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
 <Button Style="{StaticResource WindowButton}" Content="&#xE921;" Click="MinimizeClick" AutomationProperties.Name="{Binding Loc[Ui_Minimize], Mode=OneWay}"/>
 <Button x:Name="MaximizeButton" Style="{StaticResource WindowButton}" Content="&#xE922;" Click="MaximizeClick" AutomationProperties.Name="{Binding Loc[Ui_Maximize], Mode=OneWay}"/>
@@ -310,7 +297,10 @@
 </StackPanel>
 </DockPanel>
 </Border>
-<Border Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="320" Margin="0,-12,-16,-12" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" CornerRadius="12,0,0,12" Padding="20" Visibility="{Binding IsDrawerOpen, Converter={StaticResource BoolToVis}}">
+<Border x:Name="DetailDrawer" Grid.ColumnSpan="2" HorizontalAlignment="Right" Width="320" Margin="0,-12,-16,-12" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" CornerRadius="12,0,0,12" Padding="20" Visibility="Collapsed" Opacity="0">
+<Border.RenderTransform>
+<TranslateTransform x:Name="DetailDrawerTranslate" X="28"/>
+</Border.RenderTransform>
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <Grid Grid.Row="0" Margin="0,0,0,16">
@@ -361,7 +351,10 @@
 <!-- Technical Preview Section -->
 <StackPanel Visibility="{Binding SelectedDrawerItem.ShowTechnicalPreview, Converter={StaticResource BoolToVis}}">
 <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12"/>
-<TextBlock Text="{Binding Loc[Drawer_TechSectionTitle], Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+<StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE90F;" FontSize="14" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,6,0"/>
+<TextBlock Text="{Binding Loc[Drawer_TechSectionTitle], Mode=OneWay, Converter={StaticResource StripEmoji}}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="SemiBold"/>
+</StackPanel>
 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding SelectedDrawerItem.TechnicalTarget, Converter={StaticResource StringToVis}}"><Run Text="{Binding Loc[Drawer_TargetLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.TechnicalTarget, Mode=OneWay}"/></TextBlock>
 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding SelectedDrawerItem.CurrentValueDisplay, Converter={StaticResource StringToVis}}"><Run Text="{Binding Loc[Drawer_CurrentLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.CurrentValueDisplay, Mode=OneWay}"/></TextBlock>
 <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="{Binding SelectedDrawerItem.TargetValueDisplay, Converter={StaticResource StringToVis}}"><Run Text="{Binding Loc[Drawer_DesiredLabel], Mode=OneWay}"/><Run Text="{Binding SelectedDrawerItem.TargetValueDisplay, Mode=OneWay}"/></TextBlock>
@@ -386,6 +379,96 @@
 </Grid>
 </Border>
 </Grid>
+</Grid>
+<!-- Central Modal Ctrl+K Command Palette -->
+<Grid x:Name="CommandPaletteOverlay" Grid.ColumnSpan="2" Panel.ZIndex="20" Visibility="Collapsed" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+<Border x:Name="CommandPaletteBackdrop" Background="{DynamicResource BackdropScrimBrush}" MouseLeftButtonDown="CommandPaletteBackdropClick" Opacity="0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+<Border x:Name="CommandPaletteDialog" MaxWidth="560" MaxHeight="400" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="20,56,20,20" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayRadius}" Opacity="0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+<Border.RenderTransform>
+<TranslateTransform x:Name="CommandPaletteTranslate" Y="-12"/>
+</Border.RenderTransform>
+<Grid>
+<Grid.RowDefinitions>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="*"/>
+<RowDefinition Height="Auto"/>
+</Grid.RowDefinitions>
+<!-- Palette Input Bar -->
+<Border Grid.Row="0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE721;" FontSize="16" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+<Grid Grid.Column="1" VerticalAlignment="Center">
+<TextBox x:Name="CommandPaletteInput" FontSize="14" MinHeight="28" Padding="0,2" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource AccentCyanBrush}" TextChanged="CommandPaletteInputChanged" PreviewKeyDown="CommandPaletteInputKeyDown" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="{Binding Loc[Ui_Search], Mode=OneWay}"/>
+<TextBlock Text="{Binding Loc[Ui_Search], Mode=OneWay}" FontSize="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" IsHitTestVisible="False">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Visibility" Value="Collapsed"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding Text, ElementName=CommandPaletteInput}" Value="">
+<Setter Property="Visibility" Value="Visible"/>
+</DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+</Grid>
+<Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
+<TextBlock Text="ESC" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
+</Grid>
+</Border>
+<!-- Results List -->
+<ListBox x:Name="CommandPaletteList" Grid.Row="1" Background="Transparent" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" Padding="6" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource CommandPaletteItemStyle}" PreviewMouseLeftButtonUp="CommandPaletteResultClick" PreviewKeyDown="CommandPaletteResultKeyDown">
+<ListBox.ItemTemplate>
+<DataTemplate>
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="{Binding Icon}" FontSize="15" Foreground="{DynamicResource AccentCyanBrush}" Width="22" TextAlignment="Center" Margin="0,0,10,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding Category}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+</StackPanel>
+<Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,1" VerticalAlignment="Center" Visibility="{Binding Shortcut, Converter={StaticResource StringToVis}}">
+<TextBlock Text="{Binding Shortcut}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
+</Grid>
+</DataTemplate>
+</ListBox.ItemTemplate>
+</ListBox>
+<!-- Keyboard Hint Bar -->
+<Border Grid.Row="2" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,12,12" Padding="14,8">
+<WrapPanel>
+<StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="5,1" Margin="0,0,6,0">
+<TextBlock Text="↑↓" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
+<TextBlock Text="{Binding Loc[Palette_Hint_Navigate], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+</StackPanel>
+<StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="5,1" Margin="0,0,6,0">
+<TextBlock Text="Enter" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
+<TextBlock Text="{Binding Loc[Palette_Hint_Select], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+</StackPanel>
+<StackPanel Orientation="Horizontal">
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="5,1" Margin="0,0,6,0">
+<TextBlock Text="Esc" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
+<TextBlock Text="{Binding Loc[Palette_Hint_Close], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+</StackPanel>
+</WrapPanel>
+</Border>
+</Grid>
+</Border>
 </Grid>
 </Grid>
 </Window>

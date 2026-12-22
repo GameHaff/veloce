@@ -258,6 +258,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string ErrorSummary { get; set => SetProperty(ref field, value); } = "";
     public string ErrorDetails { get; set => SetProperty(ref field, value); } = "";
     public bool SettingsSavedNoticeVisible { get; set => SetProperty(ref field, value); }
+    private (GameMonitoringMode Mode, TimeOnly Start, TimeOnly End, bool AutoRestore, bool Notifications, bool StartMinimized) _savedSettingsSnapshot;
+    public bool HasUnsavedSettings { get; set => SetProperty(ref field, value); }
     public bool IsSafeModeActive => App.IsSafeMode;
     public string VersionDisplay => "v2.0.0";
     public string DeploymentDisplay => File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll")) ? "Framework Release" : "Standalone Single-File";
@@ -337,6 +339,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }) BindingOperations.EnableCollectionSynchronization(col, gate);
 
         _stateMachine = new VeloceStateMachine();
+        CaptureSavedSettingsSnapshot();
         if (snapshots != null) { ReloadSnapshots(); ReloadOptimizers(); ReloadRecoveryLedgers(); return; }
         Task.Run(async () => { await Task.Delay(100); await InitializeAsync(); });
     }
@@ -622,10 +625,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex) { Logger.Error($"Log export failed: {ex.Message}", "MainViewModel"); ShowError(Loc["Dialog_Error_Title"], string.Format(Loc["Logs_ExportFailed"], ex.Message), ex.Message); }
     }
 
+    private void CaptureSavedSettingsSnapshot()
+    {
+        _savedSettingsSnapshot = (Config.MonitoringMode, Config.MonitoringStart, Config.MonitoringEnd,
+            Config.EnableAutoRestore, Config.EnableNotifications, Config.StartMinimizedToTray);
+        HasUnsavedSettings = false;
+    }
+
+    public void RefreshUnsavedSettingsState()
+    {
+        var saved = _savedSettingsSnapshot;
+        string savedStart = saved.Start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        string savedEnd = saved.End.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        bool dirty = (GameMonitoringMode)MonitoringModeIndex != saved.Mode
+            || !string.Equals(MonitoringStartText.Trim(), savedStart, StringComparison.Ordinal)
+            || !string.Equals(MonitoringEndText.Trim(), savedEnd, StringComparison.Ordinal)
+            || Config.EnableAutoRestore != saved.AutoRestore
+            || Config.EnableNotifications != saved.Notifications
+            || Config.StartMinimizedToTray != saved.StartMinimized;
+        HasUnsavedSettings = dirty;
+    }
+
     public void SaveSettings()
     {
         if (!TryPrepareMonitoringSettings()) return;
         ConfigurationManager.Save(Config);
+        CaptureSavedSettingsSnapshot();
         if (!App.IsSafeMode) ApplyMonitoringSettings();
         RefreshDashboardState(); SettingsSavedNoticeVisible = true;
         int version = Interlocked.Increment(ref _settingsNoticeVersion);
