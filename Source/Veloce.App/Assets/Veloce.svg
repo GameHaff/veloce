@@ -1,11 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#52C7F5"/>
-      <stop offset=".48" stop-color="#408CFF"/>
-      <stop offset="1" stop-color="#7955F5"/>
+    <linearGradient id="tileFill" x1="0.18" y1="0.02" x2="0.82" y2="0.98" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#222938"/>
+      <stop offset="0.35" stop-color="#13171F"/>
+      <stop offset="0.75" stop-color="#0B0D12"/>
+      <stop offset="1" stop-color="#06070A"/>
+    </linearGradient>
+    <linearGradient id="tileStroke" x1="0.45" y1="0" x2="0.55" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#F0F8FF" stop-opacity="0.72"/>
+      <stop offset="0.35" stop-color="#96ACCC" stop-opacity="0.45"/>
+      <stop offset="0.75" stop-color="#3A4456" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#6E809E" stop-opacity="0.55"/>
+    </linearGradient>
+    <radialGradient id="topSheen" cx="0.48" cy="0.08" fx="0.48" fy="0.08" r="0.55" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#60A5FA" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rightOuter" x1="0.8" y1="0.2" x2="0.45" y2="0.72" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#F1F5F9"/>
+      <stop offset="0.45" stop-color="#CBD5E1"/>
+      <stop offset="0.8" stop-color="#64748B"/>
+      <stop offset="1" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="rightInner" x1="0.65" y1="0.25" x2="0.48" y2="0.65" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#94A3B8"/>
+      <stop offset="0.55" stop-color="#475569"/>
+      <stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="leftOuter" x1="0.2" y1="0.18" x2="0.58" y2="0.86" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="0.38" stop-color="#38BDF8"/>
+      <stop offset="0.56" stop-color="#BAE6FD"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="leftInner" x1="0.3" y1="0.25" x2="0.62" y2="0.82" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#1D4ED8"/>
+      <stop offset="0.5" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#38BDF8"/>
     </linearGradient>
   </defs>
-  <path fill="url(#brand)" d="M3 12h15l14 23 14-23h15L32 56z"/>
-  <path fill="#5631D9" fill-opacity=".45" d="M32 35l14-23h15L32 56l-6-9z"/>
+  <!-- Obsidian Glass-Metal Squircle Tile -->
+  <rect x="3.5" y="3.5" width="57" height="57" rx="13" ry="13" fill="url(#tileFill)" stroke="url(#tileStroke)" stroke-width="1"/>
+  <!-- Top Studio Glass Sheen -->
+  <rect x="4" y="4" width="56" height="56" rx="12.5" ry="12.5" fill="url(#topSheen)"/>
+  <!-- Right Anodized Titanium Blade -->
+  <path fill="url(#rightOuter)" d="M50,16.5 L43.75,19 L35.125,36.25 L37.5,40.75 Z"/>
+  <path fill="url(#rightInner)" d="M43.75,19 L38.25,20.5 L32.75,31.5 L35.125,36.25 Z"/>
+  <path fill="#F8FAFC" fill-opacity="0.70" d="M50,16.5 L38.25,20.5 L38.875,21.625 L48.5,18.125 Z"/>
+  <path fill="none" stroke="#F1F5F9" stroke-opacity="0.55" stroke-width="0.35" d="M50,16.5 L38.25,20.5 L32.75,31.5 L37.5,40.75 Z"/>
+  <line x1="43.75" y1="19" x2="35.125" y2="36.25" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="0.35"/>
+  <!-- Left Cobalt-Cyan Blade -->
+  <path fill="url(#leftOuter)" d="M14,16.5 L20.5,19 L34.375,47 L32,51 Z"/>
+  <path fill="url(#leftInner)" d="M20.5,19 L25.75,20.5 L37,43 L34.375,47 Z"/>
+  <path fill="#E0F2FE" fill-opacity="0.78" d="M14,16.5 L25.75,20.5 L25.125,21.625 L15.5,18.125 Z"/>
+  <path fill="none" stroke="#E0F2FE" stroke-opacity="0.65" stroke-width="0.35" d="M14,16.5 L25.75,20.5 L37,43 L32,51 Z"/>
+  <line x1="20.5" y1="19" x2="34.375" y2="47" stroke="#F0F9FF" stroke-opacity="0.75" stroke-width="0.35"/>
 </svg>

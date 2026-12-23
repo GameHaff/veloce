@@ -26,33 +26,44 @@ public partial class PerformanceView : UserControl
 
     private void ApplyResponsiveLayout(double width)
     {
-        if (CaptureControlCard == null || CaptureResultsCard == null || !double.IsFinite(width) || width <= 0) return;
+        if (CaptureControlCard == null || CaptureResultsCard == null ||
+            PowerExperimentCard == null || BenchmarkExperimentCard == null ||
+            !double.IsFinite(width) || width <= 0)
+            return;
+
         bool compact = width < 740;
         if (compactLayout == compact) return;
         compactLayout = compact;
+
+        ApplyPairLayout(CaptureControlCard, CaptureResultsCard, compact);
+        ApplyPairLayout(PowerExperimentCard, BenchmarkExperimentCard, compact);
+    }
+
+    private static void ApplyPairLayout(Border left, Border right, bool compact)
+    {
         if (compact)
         {
-            Grid.SetRow(CaptureControlCard, 0);
-            Grid.SetColumn(CaptureControlCard, 0);
-            Grid.SetColumnSpan(CaptureControlCard, 2);
-            CaptureControlCard.Margin = new Thickness(0, 0, 0, 12);
+            Grid.SetRow(left, 0);
+            Grid.SetColumn(left, 0);
+            Grid.SetColumnSpan(left, 2);
+            left.Margin = new Thickness(0, 0, 0, 12);
 
-            Grid.SetRow(CaptureResultsCard, 1);
-            Grid.SetColumn(CaptureResultsCard, 0);
-            Grid.SetColumnSpan(CaptureResultsCard, 2);
-            CaptureResultsCard.Margin = new Thickness(0);
+            Grid.SetRow(right, 1);
+            Grid.SetColumn(right, 0);
+            Grid.SetColumnSpan(right, 2);
+            right.Margin = new Thickness(0);
         }
         else
         {
-            Grid.SetRow(CaptureControlCard, 0);
-            Grid.SetColumn(CaptureControlCard, 0);
-            Grid.SetColumnSpan(CaptureControlCard, 1);
-            CaptureControlCard.Margin = new Thickness(0, 0, 12, 0);
+            Grid.SetRow(left, 0);
+            Grid.SetColumn(left, 0);
+            Grid.SetColumnSpan(left, 1);
+            left.Margin = new Thickness(0, 0, 12, 0);
 
-            Grid.SetRow(CaptureResultsCard, 0);
-            Grid.SetColumn(CaptureResultsCard, 1);
-            Grid.SetColumnSpan(CaptureResultsCard, 1);
-            CaptureResultsCard.Margin = new Thickness(0);
+            Grid.SetRow(right, 0);
+            Grid.SetColumn(right, 1);
+            Grid.SetColumnSpan(right, 1);
+            right.Margin = new Thickness(0);
         }
     }
 }

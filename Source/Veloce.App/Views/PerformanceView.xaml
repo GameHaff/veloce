@@ -2,11 +2,12 @@
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="0,0,4,16">
 <!-- ARM64 notice + concise intro bar -->
-<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="12,8" Margin="0,0,0,12" Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}">
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}">
 <TextBlock Text="{Binding Loc[Perf_Arm64Unsupported], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontWeight="SemiBold" FontSize="12"/>
 </Border>
 <TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,12"/>
-<!-- 2-Column Measurement Workspace -->
+
+<!-- Tier 1: Quick Capture Workspace -->
 <Grid>
 <Grid.ColumnDefinitions>
 <ColumnDefinition Width="*"/>
@@ -16,27 +17,148 @@
 <RowDefinition Height="Auto"/>
 <RowDefinition Height="Auto"/>
 </Grid.RowDefinitions>
-<!-- Left Column: PresentMon Capture & Power Plan Experiment Controls -->
+
+<!-- Left Card: Quick Capture + PresentMon 1-Click Setup + Automation Toggles -->
 <Border x:Name="CaptureControlCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource SurfaceCard}" Margin="0,0,12,0">
 <StackPanel>
-<TextBlock Text="{Binding Loc[Perf_PresentMonHelp], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,10"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_DownloadPresentMon], Mode=OneWay}" Command="{Binding OpenPresentMonDownloadCommand}" HorizontalAlignment="Left" IsEnabled="{Binding IsPresentMonArchitectureSupported}" AutomationProperties.AutomationId="Performance.DownloadPresentMon"/>
-<TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,16,0,6" TextWrapping="Wrap"/>
-<TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}"/>
-<TextBlock x:Name="TargetLabel" Text="{Binding Loc[Perf_Target], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,6"/>
-<ComboBox ItemsSource="{Binding CaptureTargets}" DisplayMemberPath="Label" SelectedValuePath="SessionId" SelectedValue="{Binding SelectedCaptureSessionId}" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InverseBool}}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.LabeledBy="{Binding ElementName=TargetLabel}" AutomationProperties.AutomationId="Performance.CaptureTarget"/>
-<WrapPanel Margin="0,16,0,8">
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Perf_Start], Mode=OneWay}" Command="{Binding StartFrameCaptureCommand}" Margin="0,0,8,8"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" Margin="0,0,8,8"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}" Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,8,8"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" Margin="0,0,0,8" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
+<DockPanel Margin="0,0,0,10">
+<Border DockPanel.Dock="Right" Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding IsPresentMonReady, Converter={StaticResource BoolToVis}}">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource AccentGreenBrush}" Margin="0,0,5,0"/>
+<TextBlock Text="{Binding Loc[Perf_PresentMonReady], Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+<TextBlock Text="{Binding Loc[Perf_QuickSectionTitle], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+</DockPanel>
+
+<!-- Compact PresentMon 1-Click Setup Bar -->
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,12">
+<StackPanel>
+<TextBlock Text="{Binding PresentMonStatusDisplay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8"/>
+<WrapPanel>
+<Button Style="{StaticResource SecondaryButton}" Command="{Binding InstallPresentMonCommand}" IsEnabled="{Binding CanInstallPresentMon}" MinHeight="32" Padding="12,0" Margin="0,0,8,4" AutomationProperties.AutomationId="Performance.DownloadPresentMon">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconDownload}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding PresentMonActionText}" VerticalAlignment="Center"/>
+</StackPanel>
+</Button>
+<Button Style="{StaticResource SecondaryButton}" Command="{Binding BrowsePresentMonCommand}" IsEnabled="{Binding CanInstallPresentMon}" MinHeight="32" Padding="12,0" Margin="0,0,0,4">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconFolderOpen}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Perf_BrowsePresentMon], Mode=OneWay}" VerticalAlignment="Center"/>
+</StackPanel>
+</Button>
 </WrapPanel>
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,16">
+<ProgressBar Minimum="0" Maximum="100" Value="{Binding PresentMonDownloadProgress, Mode=OneWay}" IsIndeterminate="{Binding IsPresentMonDownloadIndeterminate, Mode=OneWay}" Height="6" Margin="0,6,0,0" Visibility="{Binding IsDownloadingPresentMon, Converter={StaticResource BoolToVis}}"/>
+</StackPanel>
+</Border>
+
+<!-- Target Selector (ComboBox #1 — order preserved for LocalizationBindingTests) -->
+<TextBlock x:Name="TargetLabel" Text="{Binding Loc[Perf_Target], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+<ComboBox ItemsSource="{Binding CaptureTargets}" DisplayMemberPath="Label" SelectedValuePath="SessionId" SelectedValue="{Binding SelectedCaptureSessionId}" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InverseBool}}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.LabeledBy="{Binding ElementName=TargetLabel}" AutomationProperties.AutomationId="Performance.CaptureTarget"/>
+<TextBlock Text="{Binding Loc[Perf_NoTargetHint], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="{Binding HasCaptureTargets, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
+
+<!-- Primary Action Bar (SaveBaseline kept above fold at 1024x720) -->
+<WrapPanel Margin="0,12,0,8">
+<Button Style="{StaticResource PrimaryButton}" Command="{Binding StartFrameCaptureCommand}" MinHeight="36" Padding="16,0" Margin="0,0,8,8">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconZap}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Perf_QuickStart], Mode=OneWay}" VerticalAlignment="Center"/>
+</StackPanel>
+</Button>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" MinHeight="36" Padding="12,0" Margin="0,0,8,8"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}" Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="36" Padding="12,0" Margin="0,0,8,8"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="36" Padding="12,0" Margin="0,0,0,8" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
+</WrapPanel>
+
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,12">
 <TextBlock Text="{Binding CaptureStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 </Border>
-<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,16"/>
+
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
+
+<!-- Automation Toggle Row 1: In-game Global Hotkey -->
+<Grid Margin="0,0,0,10">
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+<WrapPanel VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Perf_HotkeyToggle], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,2" VerticalAlignment="Center"/>
+<Border Background="{DynamicResource BgCardHoverBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,2" Margin="0,0,0,2" VerticalAlignment="Center">
+<TextBlock Text="{Binding CaptureHotkeyLabel}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource AccentCyanBrush}"/>
+</Border>
+</WrapPanel>
+<TextBlock Text="{Binding CaptureHotkeyStatusText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+</StackPanel>
+<CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableCaptureHotkey, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Perf_HotkeyToggle], Mode=OneWay}"/>
+</Grid>
+
+<!-- Automation Toggle Row 2: Auto-capture on Game Start -->
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+<TextBlock Text="{Binding Loc[Perf_AutoCaptureToggle], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding AutoCaptureHintText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+</StackPanel>
+<CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableAutoPerformanceCapture, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Perf_AutoCaptureToggle], Mode=OneWay}"/>
+</Grid>
+</StackPanel>
+</Border>
+
+<!-- Right Card: Metrics, Frame-Time Graph & Graphics Adapter -->
+<Border x:Name="CaptureResultsCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource SurfaceCard}" Margin="0">
+<StackPanel>
+<TextBlock Text="{Binding Loc[Perf_ResultsSectionTitle], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,10"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="14" Margin="0,0,0,12">
+<TextBlock Text="{Binding FrameStatisticsDisplay}" Typography.NumeralAlignment="Tabular" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+</Border>
+<StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+<TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="8">
+<Viewbox Stretch="Fill" Height="144">
+<Canvas Width="600" Height="132">
+<Polyline Points="{Binding FrameTimePoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.5"/>
+</Canvas>
+</Viewbox>
+</Border>
+</StackPanel>
+<TextBlock Text="{Binding CaptureEvidence}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" Visibility="{Binding CaptureEvidence, Converter={StaticResource StringToVis}}"/>
+<TextBlock Text="{Binding CaptureComparisonText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" Visibility="{Binding CaptureComparisonText, Converter={StaticResource StringToVis}}"/>
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
+<TextBlock Text="{Binding Loc[Graphics_Title], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,6"/>
+<TextBlock Text="{Binding GraphicsAdaptersDisplay}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Graphics_OpenWindows], Mode=OneWay}" Command="{Binding OpenWindowsGraphicsCommand}" HorizontalAlignment="Left"/>
+</StackPanel>
+</Border>
+</Grid>
+
+<!-- Tier 2: Advanced Experiments (Power Plan & 6-Trial A/B Benchmark) -->
+<StackPanel Margin="0,20,0,6">
+<TextBlock Text="{Binding Loc[Perf_AdvancedSectionTitle], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,2"/>
+<TextBlock Text="{Binding Loc[Perf_AdvancedSectionSub], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
+</StackPanel>
+
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="*"/>
+<ColumnDefinition Width="*"/>
+</Grid.ColumnDefinitions>
+<Grid.RowDefinitions>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+</Grid.RowDefinitions>
+
+<!-- Advanced Left: Power Plan Safe Test -->
+<Border x:Name="PowerExperimentCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource SurfaceCard}" Margin="0,0,12,0">
+<StackPanel>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Experiment_List], Mode=OneWay}" Command="{Binding LoadExperimentPowerPlansCommand}" HorizontalAlignment="Left" AutomationProperties.AutomationId="Performance.PowerPlanList"/>
 <TextBlock x:Name="PowerPlanLabel" Text="{Binding Loc[Experiment_Plan], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,6"/>
+<!-- Power Plan Selector (ComboBox #2 — order preserved for LocalizationBindingTests) -->
 <ComboBox ItemsSource="{Binding ExperimentPowerPlans}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedExperimentPowerPlan, Mode=TwoWay}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.LabeledBy="{Binding ElementName=PowerPlanLabel}" AutomationProperties.AutomationId="Performance.PowerPlan">
 <ComboBox.ItemContainerStyle>
 <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
@@ -53,25 +175,14 @@
 <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Ui_ConfirmAction], Mode=OneWay}" Command="{Binding ConfirmExperimentPowerPlanCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" AutomationProperties.AutomationId="Performance.PowerPlanConfirm"/>
 </StackPanel>
 </Border>
-<!-- Right Column: Metrics, Frame-Time Graph, Benchmark & Graphics -->
-<Border x:Name="CaptureResultsCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource SurfaceCard}" Margin="0">
+
+<!-- Advanced Right: Scenario & 6-Trial Repeated Benchmark -->
+<Border x:Name="BenchmarkExperimentCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource SurfaceCard}" Margin="0">
 <StackPanel>
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="14" Margin="0,0,0,12">
-<TextBlock Text="{Binding FrameStatisticsDisplay}" Typography.NumeralAlignment="Tabular" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-</Border>
-<StackPanel Visibility="{Binding HasFrameCapture, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
-<TextBlock Text="{Binding Loc[Perf_FrameTime], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="8">
-<Viewbox Stretch="Fill" Height="144">
-<Canvas Width="600" Height="132">
-<Polyline Points="{Binding FrameTimePoints}" Stroke="{DynamicResource AccentBlueBrush}" StrokeThickness="1.5"/>
-</Canvas>
-</Viewbox>
-</Border>
-</StackPanel>
-<TextBlock Text="{Binding CaptureEvidence}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
-<TextBlock Text="{Binding CaptureComparisonText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
-<Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,16" AutomationProperties.AutomationId="Performance.BoostBenchmark">
+<TextBlock x:Name="ScenarioLabel" Text="{Binding Loc[Perf_Scenario], Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+<TextBox Text="{Binding CaptureScenario, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" Margin="0,0,0,14" AutomationProperties.LabeledBy="{Binding ElementName=ScenarioLabel}"/>
+<!-- Single Expander preserved for LocalizationBindingTests -->
+<Expander Header="{Binding Loc[Bench_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.AutomationId="Performance.BoostBenchmark">
 <StackPanel Margin="8,10,0,0">
 <TextBlock Text="{Binding Loc[Bench_Description], Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 <TextBlock Text="{Binding BoostBenchmarkStatus}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,8"/>
@@ -82,10 +193,6 @@
 <TextBlock Text="{Binding BoostBenchmarkResultDisplay}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap"/>
 </StackPanel>
 </Expander>
-<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
-<TextBlock Text="{Binding Loc[Graphics_Title], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,6"/>
-<TextBlock Text="{Binding GraphicsAdaptersDisplay}" Typography.NumeralAlignment="Tabular" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Graphics_OpenWindows], Mode=OneWay}" Command="{Binding OpenWindowsGraphicsCommand}" HorizontalAlignment="Left"/>
 </StackPanel>
 </Border>
 </Grid>

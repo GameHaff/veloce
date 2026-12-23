@@ -695,7 +695,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             UpdateStatusDisplay();
             Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(CleanerFreedSummary),
-                nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus));
+                nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
+                nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
         });
     }
@@ -714,7 +715,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
             nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
-            nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary));
+            nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary),
+            nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
     });
 
@@ -735,6 +737,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task ShutdownCoreAsync(TimeSpan captureTimeout)
     {
         try { await StopActiveCaptureForShutdownAsync(captureTimeout).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
+        TryIgnore(CancelAllAutoPerformanceCaptures);
+        TryIgnore(CancelPresentMonInstall);
         TryIgnore(CancelSessionHistoryLoad);
         TryIgnore(() => _discoveryCts?.Cancel());
         TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Cancel(); });
@@ -750,6 +754,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _disposed = true; Interlocked.Exchange(ref _shutdownStarted, 1);
+        TryIgnore(CancelAllAutoPerformanceCaptures);
+        TryIgnore(CancelPresentMonInstall);
         TryIgnore(() => Loc.LanguageChanged -= OnLanguageChanged);
         TryIgnore(() => _stateMachine.StateChanged -= OnStateChanged);
         TryIgnore(() => { if (_hardwareEngine != null) { _hardwareEngine.TelemetryUpdated -= OnTelemetryUpdated; _hardwareEngine.Dispose(); } });

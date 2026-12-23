@@ -48,6 +48,10 @@ public class AppConfig
     public bool CleanShaderCacheOnBoost { get; set; }
     public string Language { get; set; } = "ko-KR";
     public string Theme { get; set; } = "Dark";
+    public string PresentMonPath { get; set; } = string.Empty;
+    public bool EnableCaptureHotkey { get; set; } = true;
+    public bool EnableAutoPerformanceCapture { get; set; }
+    public int AutoCaptureDelaySeconds { get; set; } = 60;
 }
 
 public static class ConfigurationManager
@@ -119,6 +123,8 @@ public static class ConfigurationManager
         if (string.IsNullOrWhiteSpace(config.Theme)) config.Theme = "Dark";
         if (string.IsNullOrWhiteSpace(config.PreferredDnsPreset)) config.PreferredDnsPreset = "Cloudflare";
         if (string.IsNullOrWhiteSpace(config.DefaultPowerPlanGuid)) config.DefaultPowerPlanGuid = GameProfile.KeepCurrentPowerPlan;
+        config.AutoCaptureDelaySeconds = Math.Clamp(config.AutoCaptureDelaySeconds, 10, 300);
+        config.PresentMonPath ??= string.Empty;
     }
 
     internal static AppConfig? ReadFile(string path) => JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path));

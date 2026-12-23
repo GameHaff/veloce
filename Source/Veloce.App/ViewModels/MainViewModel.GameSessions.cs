@@ -83,6 +83,7 @@ public partial class MainViewModel
         AddLog(string.Format(Loc["Session_Detected"], profile.Name));
         // Passive detection alone is never consent to mutate Windows.
         RefreshDashboardState();
+        ScheduleAutoPerformanceCapture(profile, session);
         return Task.CompletedTask;
     }
 
@@ -97,6 +98,7 @@ public partial class MainViewModel
     internal async Task OnGameExitedAsync(GameProfile profile, GameSessionRecord session)
     {
         if (_snapshotEngine == null) return;
+        CancelAutoPerformanceCapture(session.Id);
         ActiveGameSession? active;
         lock (_sessionStateLock)
         {

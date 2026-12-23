@@ -36,6 +36,7 @@ public partial class App : Application
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWaitHandle;
     private TrayIcon? _trayIcon;
+    private GlobalHotkeyManager? _hotkeyManager;
     private bool _windowStylesLoaded, _hidingMainWindow, _exiting, _shutdownComplete, _windowWasMaximized, _userPreferenceSubscribed;
     private Rect? _windowBounds;
     public static bool IsSafeMode { get; set; }
@@ -185,6 +186,14 @@ public partial class App : Application
         {
             try { _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray, () => MainWindow?.IsVisible == true); model.NotifyUserAction = (t, b) => _trayIcon.ShowNotification(t, b); ShutdownMode = ShutdownMode.OnExplicitShutdown; }
             catch (Exception ex) { LogBoot($"Could not initialize the tray: {ex.Message}"); startMinimized = false; }
+            try
+            {
+                _hotkeyManager = new GlobalHotkeyManager();
+                _hotkeyManager.CaptureHotkeyPressed += () => _ = model.ToggleHotkeyCaptureAsync();
+                model.ApplyCaptureHotkeyPreference = enabled => _hotkeyManager?.SetEnabled(enabled) ?? false;
+                model.SyncCaptureHotkeyRegistration();
+            }
+            catch (Exception ex) { LogBoot($"Global hotkey initialization warning: {ex.Message}"); }
         }
         if (!startMinimized) { if (!ShowMainWindow(model)) return; } else LogBoot("Starting minimized to tray");
         LogBoot("Startup complete");
@@ -335,6 +344,7 @@ public partial class App : Application
         try { _showWindowWaitHandle?.Unregister(null); } catch { }
         _showWindowWaitHandle = null;
         _showWindowEvent?.Dispose(); _showWindowEvent = null;
+        _hotkeyManager?.Dispose(); _hotkeyManager = null;
         _mainViewModel?.Dispose(); _mainViewModel = null;
         _trayIcon?.Dispose(); _trayIcon = null;
         _singleInstanceMutex?.Dispose(); _singleInstanceMutex = null;

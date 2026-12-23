@@ -80,6 +80,7 @@ public static class PresetService
     public static VelocePresetPackage CreatePackage(AppConfig config, IEnumerable<GameProfile> games)
     {
         var sanitized = JsonSerializer.Deserialize<AppConfig>(JsonSerializer.Serialize(config)) ?? new AppConfig();
+        sanitized.PresentMonPath = string.Empty;
         return new VelocePresetPackage
         {
             SchemaVersion = SupportedSchemaVersion, ExportedAtUtc = DateTime.UtcNow, AppVersion = "2.0.0", Config = sanitized,

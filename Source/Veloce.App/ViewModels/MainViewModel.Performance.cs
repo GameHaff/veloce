@@ -12,8 +12,11 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Veloce.Core.Configuration;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
+using Veloce.Core.Storage;
 using Veloce.Native;
 using Veloce.Optimization.Optimizers;
 using Veloce.Performance;
@@ -22,8 +25,18 @@ namespace Veloce.App.ViewModels;
 
 public partial class MainViewModel
 {
+    private static readonly HashSet<string> AdHocExcludedProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "dwm", "csrss", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost",
+        "ApplicationFrameHost", "LockApp", "Taskmgr", "TextInputHost", "sihost", "svchost", "conhost", "WindowsTerminal"
+    };
+
     private CancellationTokenSource? _captureCancellation;
     private Task? _captureTask;
+    private CancellationTokenSource? _presentMonInstallCts;
+    private Task<string?>? _presentMonInstallTask;
+    private readonly object _autoCaptureLock = new();
+    private readonly Dictionary<string, CancellationTokenSource> _autoCaptureTimers = [];
     private FrameCapture? _latestCapture;
     private CaptureComparison? _comparison;
     private BoostBenchmark _boostBenchmark = new();
@@ -35,7 +48,7 @@ public partial class MainViewModel
     private volatile bool _telemetryVisible;
     private SessionPerformanceSummary? _selectedSessionPerformance;
     private IReadOnlyList<DxgiAdapterInfo> _graphicsAdapters = [];
-    private readonly FrameCaptureStore _frameCaptureStore = new(Veloce.Core.Storage.VeloceDataPaths.PerformanceDirectory);
+    private readonly FrameCaptureStore _frameCaptureStore = new(VeloceDataPaths.PerformanceDirectory);
 
     private void RecordCaptureHardwareSample(CaptureHardwareSample sample)
     {
@@ -51,6 +64,7 @@ public partial class MainViewModel
 
     public sealed record CaptureTarget(string SessionId, string Label);
     public IReadOnlyList<CaptureTarget> CaptureTargets { get; private set; } = [];
+    public bool HasCaptureTargets => CaptureTargets.Count > 0;
     public string? SelectedCaptureSessionId { get; set => SetProperty(ref field, value); }
     public string CaptureScenario { get; set => SetProperty(ref field, value); } = string.Empty;
     public FrameStatistics? FrameStatistics { get; private set { if (SetProperty(ref field, value)) Notify(nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay)); } }
@@ -60,7 +74,8 @@ public partial class MainViewModel
         if (IsCapturingFrames) return;
         var targets = _gameDetectionEngine?.GetActiveSessions().Select(g => new CaptureTarget(g.SessionId, $"{g.Profile.Name} · {(string.IsNullOrEmpty(g.Profile.ExecutablePath) ? g.Profile.ProcessName : Path.GetFileName(g.Profile.ExecutablePath))}")).ToArray() ?? [];
         if (CaptureTargets.SequenceEqual(targets)) return;
-        CaptureTargets = targets; OnPropertyChanged(nameof(CaptureTargets));
+        CaptureTargets = targets;
+        Notify(nameof(CaptureTargets), nameof(HasCaptureTargets));
         SelectedCaptureSessionId = (targets.FirstOrDefault(t => t.SessionId == SelectedCaptureSessionId) ?? targets.FirstOrDefault())?.SessionId;
     }
 
@@ -92,9 +107,399 @@ public partial class MainViewModel
     }
 
     public RelayCommand OpenWindowsGraphicsCommand => field ??= new RelayCommand(_ => { try { using var _p = Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { AddLog(ex.Message); } });
-    public RelayCommand OpenPresentMonDownloadCommand => field ??= new RelayCommand(_ => { if (!IsPresentMonArchitectureSupported) { ShowCaptureStatus("Perf_Arm64Unsupported"); return; } try { using var _p = Process.Start(new ProcessStartInfo("https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0") { UseShellExecute = true }); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { ShowCaptureStatus("Perf_Error", ex.Message); } }, _ => IsPresentMonArchitectureSupported);
+    public RelayCommand OpenPresentMonDownloadCommand => field ??= new RelayCommand(_ => { if (!IsPresentMonArchitectureSupported) { ShowCaptureStatus("Perf_Arm64Unsupported"); return; } try { using var _p = Process.Start(new ProcessStartInfo(PresentMonInstaller.OfficialReleasePageUrl) { UseShellExecute = true }); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { ShowCaptureStatus("Perf_Error", ex.Message); } }, _ => IsPresentMonArchitectureSupported);
+    public RelayCommand InstallPresentMonCommand => field ??= new RelayCommand(async _ => await EnsurePresentMonInstalledAsync(forceReinstall: IsPresentMonReady), _ => CanInstallPresentMon);
+    public RelayCommand BrowsePresentMonCommand => field ??= new RelayCommand(async _ => await BrowsePresentMonAsync(), _ => CanInstallPresentMon);
+
     public bool IsPresentMonArchitectureSupported => PresentMonCapture.IsCurrentArchitectureSupported();
     public bool IsPresentMonUnsupportedOnArm64 => !PresentMonCapture.IsCurrentArchitectureSupported();
+    public bool IsPresentMonReady => IsPresentMonArchitectureSupported && ResolvePresentMonPath() != null;
+    public bool CanInstallPresentMon => IsPresentMonArchitectureSupported && !IsDownloadingPresentMon && !IsCapturingFrames;
+
+    public bool IsDownloadingPresentMon
+    {
+        get => field;
+        private set
+        {
+            if (SetProperty(ref field, value))
+            {
+                Notify(nameof(CanInstallPresentMon), nameof(PresentMonStatusDisplay));
+                PostToUI(CommandManager.InvalidateRequerySuggested);
+            }
+        }
+    }
+
+    public double PresentMonDownloadProgress
+    {
+        get => field;
+        private set
+        {
+            if (SetProperty(ref field, value))
+                OnPropertyChanged(nameof(PresentMonStatusDisplay));
+        }
+    }
+
+    public bool IsPresentMonDownloadIndeterminate
+    {
+        get => field;
+        private set
+        {
+            if (SetProperty(ref field, value))
+                OnPropertyChanged(nameof(PresentMonStatusDisplay));
+        }
+    } = true;
+
+    public string PresentMonStatusDisplay
+    {
+        get
+        {
+            if (!IsPresentMonArchitectureSupported) return Loc["Perf_Arm64Unsupported"];
+            if (IsDownloadingPresentMon)
+                return IsPresentMonDownloadIndeterminate ? Loc["Perf_DownloadingPresentMon"] : string.Format(Loc["Perf_DownloadingPercent"], PresentMonDownloadProgress);
+            return ResolvePresentMonPath() != null ? Loc["Perf_PresentMonReadyDetail"] : Loc["Perf_PresentMonNotInstalled"];
+        }
+    }
+
+    public string PresentMonActionText => Loc[IsPresentMonReady ? "Perf_ReinstallPresentMon" : "Perf_InstallPresentMon"];
+
+    internal Func<bool, bool>? ApplyCaptureHotkeyPreference { get; set; }
+    public bool IsCaptureHotkeyRegistered { get; private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CaptureHotkeyStatusText)); } }
+    public string CaptureHotkeyLabel => GlobalHotkeyManager.DefaultCaptureHotkeyLabel;
+
+    public bool EnableCaptureHotkey
+    {
+        get => Config.EnableCaptureHotkey;
+        set
+        {
+            if (Config.EnableCaptureHotkey == value) return;
+            Config.EnableCaptureHotkey = value;
+            ConfigurationManager.Save(Config);
+            SyncCaptureHotkeyRegistration();
+            Notify(nameof(EnableCaptureHotkey), nameof(CaptureHotkeyStatusText));
+        }
+    }
+
+    internal void SyncCaptureHotkeyRegistration()
+    {
+        if (App.IsSafeMode || !Config.EnableCaptureHotkey)
+        {
+            ApplyCaptureHotkeyPreference?.Invoke(false);
+            IsCaptureHotkeyRegistered = false;
+        }
+        else
+        {
+            IsCaptureHotkeyRegistered = ApplyCaptureHotkeyPreference?.Invoke(true) == true;
+        }
+        OnPropertyChanged(nameof(CaptureHotkeyStatusText));
+    }
+
+    public string CaptureHotkeyStatusText
+    {
+        get
+        {
+            if (App.IsSafeMode) return Loc["Perf_HotkeySafeMode"];
+            if (!Config.EnableCaptureHotkey) return Loc["Perf_HotkeyDisabled"];
+            return Loc[IsCaptureHotkeyRegistered ? "Perf_HotkeyActive" : "Perf_HotkeyConflict"];
+        }
+    }
+
+    public bool EnableAutoPerformanceCapture
+    {
+        get => Config.EnableAutoPerformanceCapture;
+        set
+        {
+            if (Config.EnableAutoPerformanceCapture == value) return;
+            Config.EnableAutoPerformanceCapture = value;
+            ConfigurationManager.Save(Config);
+            if (!value) CancelAllAutoPerformanceCaptures();
+            Notify(nameof(EnableAutoPerformanceCapture), nameof(AutoCaptureHintText));
+        }
+    }
+
+    public int AutoCaptureDelaySeconds
+    {
+        get => Math.Clamp(Config.AutoCaptureDelaySeconds, 10, 300);
+        set
+        {
+            int clamped = Math.Clamp(value, 10, 300);
+            if (Config.AutoCaptureDelaySeconds == clamped) return;
+            Config.AutoCaptureDelaySeconds = clamped;
+            ConfigurationManager.Save(Config);
+            Notify(nameof(AutoCaptureDelaySeconds), nameof(AutoCaptureHintText));
+        }
+    }
+
+    public string AutoCaptureHintText => string.Format(Loc[IsPresentMonReady ? "Perf_AutoCaptureHint" : "Perf_AutoCaptureNeedsTool"], AutoCaptureDelaySeconds);
+
+    private void NotifyPresentMonState() =>
+        Notify(nameof(IsPresentMonReady), nameof(CanInstallPresentMon), nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(AutoCaptureHintText));
+
+    private string? ResolvePresentMonPath()
+    {
+        static bool IsUsableFile(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
+            try
+            {
+                string full = Path.GetFullPath(candidate);
+                return File.Exists(full) && !PowerBrokerProtocol.HasReparsePointInPath(full);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                return false;
+            }
+        }
+
+        string?[] candidates =
+        [
+            _presentMonPath,
+            Config.PresentMonPath,
+            Path.Combine(VeloceDataPaths.ToolsDirectory, PresentMonInstaller.OfficialFileName),
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, PresentMonInstaller.OfficialFileName)
+        ];
+
+        foreach (var candidate in candidates)
+        {
+            if (IsUsableFile(candidate))
+            {
+                string full = Path.GetFullPath(candidate!);
+                _presentMonPath = full;
+                return full;
+            }
+        }
+        return null;
+    }
+
+    private void PersistPresentMonPath(string? path)
+    {
+        _presentMonPath = path;
+        Config.PresentMonPath = path ?? string.Empty;
+        ConfigurationManager.Save(Config);
+        NotifyPresentMonState();
+    }
+
+    private async Task BrowsePresentMonAsync()
+    {
+        if (!IsPresentMonArchitectureSupported) { ShowCaptureStatus("Perf_Arm64Unsupported"); return; }
+        var dialog = new OpenFileDialog { Title = Loc["Perf_Choose"], Filter = "PresentMon (PresentMon*.exe)|PresentMon*.exe" };
+        if (dialog.ShowDialog() != true) return;
+        string path = Path.GetFullPath(dialog.FileName);
+        if (PowerBrokerProtocol.HasReparsePointInPath(path)) { ShowCaptureStatus("Experiment_Collector"); return; }
+        try
+        {
+            bool valid = await PresentMonInstaller.VerifySha256Async(path).ConfigureAwait(false);
+            if (!valid) { ShowCaptureStatus("Experiment_Collector"); return; }
+            PersistPresentMonPath(path);
+            ShowCaptureStatus("Perf_PresentMonInstalled");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowCaptureStatus("Perf_Error", ex.Message);
+        }
+    }
+
+    internal Task<string?> EnsurePresentMonInstalledAsync(bool forceReinstall = false, CancellationToken externalCt = default)
+    {
+        if (!IsPresentMonArchitectureSupported)
+        {
+            ShowCaptureStatus("Perf_Arm64Unsupported");
+            return Task.FromResult<string?>(null);
+        }
+        if (_presentMonInstallTask is { IsCompleted: false } existingTask)
+            return existingTask;
+        if (!forceReinstall && ResolvePresentMonPath() is { } existing)
+            return Task.FromResult<string?>(existing);
+
+        return _presentMonInstallTask = RunPresentMonInstallAsync(externalCt);
+    }
+
+    private async Task<string?> RunPresentMonInstallAsync(CancellationToken externalCt)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
+        _presentMonInstallCts = linked;
+        IsDownloadingPresentMon = true;
+        IsPresentMonDownloadIndeterminate = true;
+        PresentMonDownloadProgress = 0;
+        ShowCaptureStatus("Perf_DownloadingPresentMon");
+        try
+        {
+            string toolsDir = VeloceDataPaths.ToolsDirectory;
+            if (PowerBrokerProtocol.HasReparsePointInPath(toolsDir))
+                throw new InvalidDataException("Tools directory cannot traverse a reparse point.");
+            string destination = Path.Combine(toolsDir, PresentMonInstaller.OfficialFileName);
+            var progress = new Progress<double?>(ratio =>
+            {
+                if (!IsDownloadingPresentMon) return;
+                if (ratio is { } r && double.IsFinite(r))
+                {
+                    IsPresentMonDownloadIndeterminate = false;
+                    PresentMonDownloadProgress = Math.Clamp(r * 100d, 0d, 100d);
+                }
+                else
+                {
+                    IsPresentMonDownloadIndeterminate = true;
+                }
+            });
+            string installed = await PresentMonInstaller.DownloadAndVerifyAsync(destination, progress, linked.Token).ConfigureAwait(false);
+            PersistPresentMonPath(installed);
+            ShowCaptureStatus("Perf_PresentMonInstalled");
+            AddLog(Loc["Perf_PresentMonInstalled"]);
+            return installed;
+        }
+        catch (OperationCanceledException)
+        {
+            ShowCaptureStatus("Perf_Cancelled");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning($"PresentMon automatic download failed: {ex.Message}", "Performance");
+            ShowCaptureStatus("Perf_DownloadFailed", ex.Message);
+            return null;
+        }
+        finally
+        {
+            if (ReferenceEquals(_presentMonInstallCts, linked))
+                _presentMonInstallCts = null;
+            _presentMonInstallTask = null;
+            IsDownloadingPresentMon = false;
+            IsPresentMonDownloadIndeterminate = true;
+            PresentMonDownloadProgress = 0;
+            NotifyPresentMonState();
+            PostToUI(CommandManager.InvalidateRequerySuggested);
+        }
+    }
+
+    internal void CancelPresentMonInstall()
+    {
+        try { _presentMonInstallCts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    internal void ScheduleAutoPerformanceCapture(GameProfile profile, GameSessionRecord session)
+    {
+        if (App.IsSafeMode || _disposed || IsShuttingDown || !Config.EnableAutoPerformanceCapture || !IsPresentMonArchitectureSupported || !IsPresentMonReady)
+            return;
+
+        CancellationTokenSource cts;
+        lock (_autoCaptureLock)
+        {
+            if (_autoCaptureTimers.ContainsKey(session.Id)) return;
+            cts = new CancellationTokenSource();
+            _autoCaptureTimers[session.Id] = cts;
+        }
+
+        int delaySeconds = AutoCaptureDelaySeconds;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cts.Token).ConfigureAwait(false);
+                if (cts.IsCancellationRequested || _disposed || IsShuttingDown || !Config.EnableAutoPerformanceCapture)
+                    return;
+                bool active;
+                lock (_sessionStateLock) active = _gameSessions.ContainsKey(session.Id);
+                if (!active || IsCapturingFrames) return;
+                await StartFrameCaptureAsync(benchmarkTrial: false, explicitSessionId: session.Id, triggeredByAuto: true, allowDownload: false).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                bool shouldDispose = false;
+                lock (_autoCaptureLock)
+                {
+                    if (_autoCaptureTimers.TryGetValue(session.Id, out var current) && ReferenceEquals(current, cts))
+                    {
+                        _autoCaptureTimers.Remove(session.Id);
+                        shouldDispose = true;
+                    }
+                }
+                if (shouldDispose) cts.Dispose();
+            }
+        });
+    }
+
+    internal void CancelAutoPerformanceCapture(string sessionId)
+    {
+        CancellationTokenSource? cts = null;
+        lock (_autoCaptureLock)
+        {
+            if (_autoCaptureTimers.Remove(sessionId, out var found))
+                cts = found;
+        }
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            cts.Dispose();
+        }
+    }
+
+    internal void CancelAllAutoPerformanceCaptures()
+    {
+        CancellationTokenSource[] toCancel;
+        lock (_autoCaptureLock)
+        {
+            toCancel = _autoCaptureTimers.Values.ToArray();
+            _autoCaptureTimers.Clear();
+        }
+        foreach (var cts in toCancel)
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            cts.Dispose();
+        }
+    }
+
+    internal Task ToggleHotkeyCaptureAsync()
+    {
+        if (IsCapturingFrames)
+        {
+            TryIgnore(() => _captureCancellation?.Cancel());
+            NotifyIfEnabled("Veloce", Loc["Perf_Cancelled"]);
+            return Task.CompletedTask;
+        }
+        return StartFrameCaptureAsync(benchmarkTrial: false, triggeredByHotkey: true);
+    }
+
+    private static int TryGetForegroundProcessId()
+    {
+        try
+        {
+            IntPtr hwnd = NativeMethods.GetForegroundWindow();
+            if (hwnd == IntPtr.Zero) return 0;
+            NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+            return pid > 0 && pid <= int.MaxValue ? (int)pid : 0;
+        }
+        catch (DllNotFoundException)
+        {
+            return 0;
+        }
+    }
+
+    private static (Process Process, string DisplayName, string? ExePath)? TryResolveAdHocForegroundProcess()
+    {
+        int pid = TryGetForegroundProcessId();
+        if (pid <= 0 || pid == Environment.ProcessId) return null;
+        Process? process = null;
+        try
+        {
+            process = Process.GetProcessById(pid);
+            if (process.HasExited) { process.Dispose(); return null; }
+            if (AdHocExcludedProcesses.Contains(process.ProcessName)) { process.Dispose(); return null; }
+            string? exePath = TryGetProcessExecutablePath(process);
+            string displayName = string.IsNullOrWhiteSpace(process.MainWindowTitle) ? process.ProcessName : process.MainWindowTitle;
+            var result = (process, displayName, exePath);
+            process = null;
+            return result;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            process?.Dispose();
+        }
+    }
+
     internal void SetTelemetryVisibility(bool visible) { _telemetryVisible = visible; UpdateTelemetryDemand(); }
     private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard"), IsCapturingFrames || DetectedGame != null ? Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000) : 10000);
     private void LoadSessionPerformance(string? id) { try { _selectedSessionPerformance = id == null ? null : _frameCaptureStore.ReadSummary(id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { _selectedSessionPerformance = null; AddLog(ex.Message); } OnPropertyChanged(nameof(SessionPerformanceDisplay)); }
@@ -135,11 +540,11 @@ public partial class MainViewModel
         : Loc[!r.MatchingConditions ? "Perf_CompareReference" : r.ChangedOptimization ? "Perf_CompareScenario" : "Perf_CompareSameBoost"] + Environment.NewLine +
           string.Format(Loc["Perf_CompareMetrics"], FormatDelta(r.AverageFpsDelta), FormatDelta(r.OnePercentLowDelta), FormatDelta(r.PointOnePercentLowDelta), FormatDelta(r.P95DeltaMs), FormatDelta(r.P99DeltaMs), FormatDelta(r.CpuDelta), FormatDelta(r.GpuDelta), FormatDelta(r.RamDeltaGb));
 
-    public RelayCommand StartFrameCaptureCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(), _ => IsPresentMonArchitectureSupported);
+    public RelayCommand StartFrameCaptureCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(), _ => IsPresentMonArchitectureSupported && !IsDownloadingPresentMon);
     public RelayCommand StopFrameCaptureCommand => field ??= new RelayCommand(async _ => { if (_captureCancellation is { } cts) { TryIgnore(cts.Cancel); return; } await RestoreExperimentPowerPlansAsync(); });
     public RelayCommand ExportFrameCaptureCommand => field ??= new RelayCommand(async _ => await ExportFrameCaptureAsync());
     public RelayCommand SaveCaptureBaselineCommand => field ??= new RelayCommand(async _ => await SaveCaptureBaselineAsync());
-    public RelayCommand CaptureBenchmarkTrialCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true), _ => !IsCapturingFrames && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete && IsPresentMonArchitectureSupported);
+    public RelayCommand CaptureBenchmarkTrialCommand => field ??= new RelayCommand(async _ => await StartFrameCaptureAsync(benchmarkTrial: true), _ => !IsCapturingFrames && !IsDownloadingPresentMon && _boostBenchmark.Phase != BoostBenchmarkPhase.Complete && IsPresentMonArchitectureSupported);
     public RelayCommand ResetBoostBenchmarkCommand => field ??= new RelayCommand(async _ => { await RestoreExperimentPowerPlansAsync(); _boostBenchmark = new(); UpdateBoostBenchmark(); }, _ => !IsCapturingFrames && (_boostBenchmark.BaselineCount > 0 || _boostBenchmarkIssue != null));
 
     public string BoostBenchmarkStatus => $"{string.Format(Loc["Bench_Progress"], _boostBenchmark.CompletedTrials, BoostBenchmark.TotalTrials)}{Environment.NewLine}" +
@@ -185,92 +590,246 @@ public partial class MainViewModel
     }
 
     private void ShowCaptureStatus(string key, string? error = null) { (_captureMessage, _captureError) = (key, error); OnPropertyChanged(nameof(CaptureStatus)); }
-    private Task StartFrameCaptureAsync(bool benchmarkTrial = false) => _captureTask is { IsCompleted: false } || _captureCancellation != null ? Task.CompletedTask : (_captureTask = RunFrameCaptureCoreAsync(benchmarkTrial));
 
-    private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial)
+    private Task StartFrameCaptureAsync(bool benchmarkTrial = false, string? explicitSessionId = null, bool triggeredByHotkey = false, bool triggeredByAuto = false, bool allowDownload = true) =>
+        _captureTask is { IsCompleted: false } || _captureCancellation != null
+            ? Task.CompletedTask
+            : (_captureTask = RunFrameCaptureCoreAsync(benchmarkTrial, explicitSessionId, triggeredByHotkey, triggeredByAuto, allowDownload));
+
+    private (GameProfile Profile, Process Process, string SessionId)? FindDetectedTargetForHotkey()
+    {
+        if (App.IsSafeMode || _gameDetectionEngine == null) return null;
+        int fgPid = TryGetForegroundProcessId();
+        var sessions = _gameDetectionEngine.GetActiveSessions();
+        if (fgPid > 0)
+        {
+            foreach (var (_, sessionId) in sessions)
+            {
+                if (_gameDetectionEngine.GetActiveTarget(sessionId) is { } target && target.Process.Id == fgPid)
+                    return target;
+            }
+        }
+        if (SelectedCaptureSessionId is { } selected && _gameDetectionEngine.GetActiveTarget(selected) is { } selectedTarget)
+            return selectedTarget;
+        return _gameDetectionEngine.GetActiveTarget();
+    }
+
+    private async Task RunFrameCaptureCoreAsync(bool benchmarkTrial, string? explicitSessionId, bool triggeredByHotkey, bool triggeredByAuto, bool allowDownload)
     {
         if (!IsPresentMonArchitectureSupported) { ShowCaptureStatus("Perf_Arm64Unsupported"); return; }
-        ActiveGameSession? active = null;
-        var detectedTarget = App.IsSafeMode || SelectedCaptureSessionId is not { } selected ? null : _gameDetectionEngine?.GetActiveTarget(selected);
-        bool hasActiveSession = false;
-        if (detectedTarget is { } dtCheck)
-            lock (_sessionStateLock) hasActiveSession = _gameSessions.TryGetValue(dtCheck.SessionId, out active);
-        if (detectedTarget is not { } detected || !hasActiveSession || active == null) { ShowCaptureStatus("Perf_NoGame"); return; }
-        var (profile, target, _) = detected;
-        var trialPhase = _boostBenchmark.Phase;
-        if (benchmarkTrial) { if (trialPhase == BoostBenchmarkPhase.Complete) return; if (string.IsNullOrWhiteSpace(CaptureScenario)) { UpdateBoostBenchmark("Bench_MissingScenario"); return; } UpdateBoostBenchmark(); }
-        if (_presentMonPath == null || !File.Exists(_presentMonPath))
-        {
-            var dialog = new OpenFileDialog { Title = Loc["Perf_Choose"], Filter = "PresentMon (PresentMon*.exe)|PresentMon*.exe" };
-            if (dialog.ShowDialog() != true) return;
-            _presentMonPath = dialog.FileName;
-        }
 
-        using var cancellation = new CancellationTokenSource();
-        _captureCancellation = cancellation;
-        lock (_captureHardwareLock) { _captureHardware.Clear(); _collectCaptureHardware = true; }
-        UpdateTelemetryDemand(); OnPropertyChanged(nameof(IsCapturingFrames)); PostToUI(CommandManager.InvalidateRequerySuggested);
-        FrameStatistics = null; ShowCaptureStatus("Perf_WaitingForFrames");
+        ActiveGameSession? active = null;
+        GameProfile? profile = null;
+        Process? detectedProcess = null;
+        Process? adHocProcess = null;
+        string displayName;
+        bool isAdHoc = false;
+
         try
         {
-            using var live = OpenDetectedProcess(target);
-            bool stillActive;
-            lock (_sessionStateLock) stillActive = _gameSessions.ContainsKey(active.Session.Id);
-            if (live is not { HasExited: false } || !stillActive) { ShowCaptureStatus("Perf_NoGame"); return; }
-            string? exePath = !string.IsNullOrWhiteSpace(profile.ExecutablePath) && File.Exists(profile.ExecutablePath) ? profile.ExecutablePath : TryGetProcessExecutablePath(live);
-            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) { ShowCaptureStatus("Perf_NoGame"); return; }
-            var binary = new FileInfo(exePath);
-            long optVer = Interlocked.Read(ref _optimizationOperationVersion);
-            var optimization = benchmarkTrial ? ReadBenchmarkOptimization(active, trialPhase) : ReadAppliedOptimization();
-            if (optimization == null) { UpdateBoostBenchmark(trialPhase == BoostBenchmarkPhase.Baseline ? "Bench_OffRequired" : "Bench_OnRequired"); ShowCaptureStatus("Perf_Idle"); return; }
-
-            using var collector = new FileStream(_presentMonPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var collectorHash = Convert.ToHexString(await SHA256.HashDataAsync(collector, cancellation.Token));
-            if (!collectorHash.Equals("B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF", StringComparison.Ordinal)) { _presentMonPath = null; ShowCaptureStatus("Experiment_Collector"); return; }
-
-            string? environment = ReadCaptureEnvironment();
-            Guid powerPlan = PowerPlanOptimizer.GetActiveSchemeGuid();
-            var conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc, CaptureScenario.Trim(), optimization, CollectorIdentity: collectorHash, EnvironmentIdentity: environment,
-                PowerPlan: powerPlan.ToString("D"), OriginalPowerPlan: active.Snapshot is { IsActive: true, IsPowerPlanExperiment: true } tr ? tr.Items.SingleOrDefault(i => i.Category == "PowerPlan")?.BeforeValue : null);
-            IProgress<string> phase = new Progress<string>(key => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) ShowCaptureStatus(key); });
-            var captured = await PresentMonCapture.RunAsync(_presentMonPath, live.Id, profile.Name, active.Session.Id,
-                new Progress<FrameStatistics?>(stats => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) FrameStatistics = stats; }),
-                cancellation.Token, startingSubmissionCapture: () => phase.Report("Perf_InProgressSubmitted"),
-                firstFrame: m => phase.Report(m == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"), expectedStartTime: live.StartTime);
-            CaptureHardwareSample[] capturedHardware;
-            lock (_captureHardwareLock)
+            (GameProfile Profile, Process Process, string SessionId)? detectedTarget = null;
+            if (!App.IsSafeMode)
             {
-                _collectCaptureHardware = false;
-                capturedHardware = _captureHardware.Where(s => s.Time >= captured.StartedAt).ToArray();
+                if (explicitSessionId != null)
+                {
+                    detectedTarget = _gameDetectionEngine?.GetActiveTarget(explicitSessionId);
+                }
+                else if (triggeredByHotkey)
+                {
+                    detectedTarget = FindDetectedTargetForHotkey();
+                }
+                else
+                {
+                    RefreshCaptureTargets();
+                    if (SelectedCaptureSessionId is { } selected)
+                        detectedTarget = _gameDetectionEngine?.GetActiveTarget(selected);
+                }
             }
 
-            var curOpt = benchmarkTrial ? ReadBenchmarkOptimization(active, trialPhase) : ReadAppliedOptimization();
-            bool unstable = curOpt == null || !optimization.SequenceEqual(curOpt, StringComparer.Ordinal);
+            if (detectedTarget is { } dt)
+            {
+                bool hasActiveSession;
+                lock (_sessionStateLock) hasActiveSession = _gameSessions.TryGetValue(dt.SessionId, out active);
+                if (!hasActiveSession || active == null)
+                {
+                    ShowCaptureStatus("Perf_NoGame");
+                    if (triggeredByHotkey) NotifyIfEnabled("Veloce", Loc["Perf_NoGame"]);
+                    return;
+                }
+                profile = dt.Profile;
+                detectedProcess = dt.Process;
+                displayName = profile.Name;
+            }
+            else if (triggeredByHotkey && !benchmarkTrial && TryResolveAdHocForegroundProcess() is { } adHoc)
+            {
+                isAdHoc = true;
+                adHocProcess = adHoc.Process;
+                displayName = adHoc.DisplayName;
+            }
+            else
+            {
+                ShowCaptureStatus("Perf_NoGame");
+                if (triggeredByHotkey) NotifyIfEnabled("Veloce", Loc["Perf_NoGame"]);
+                return;
+            }
+
+            var trialPhase = _boostBenchmark.Phase;
             if (benchmarkTrial)
             {
-                binary.Refresh();
-                unstable |= Interlocked.Read(ref _optimizationOperationVersion) != optVer || live.HasExited || !binary.Exists || binary.Length != conditions.ExecutableSize || binary.LastWriteTimeUtc != conditions.ExecutableModifiedUtc ||
-                    environment == null || environment != ReadCaptureEnvironment() || powerPlan == Guid.Empty || powerPlan != PowerPlanOptimizer.GetActiveSchemeGuid() || (trialPhase == BoostBenchmarkPhase.Boosted && !optimization[0].EndsWith(powerPlan.ToString("D"), StringComparison.OrdinalIgnoreCase));
+                if (trialPhase == BoostBenchmarkPhase.Complete) return;
+                if (string.IsNullOrWhiteSpace(CaptureScenario)) { UpdateBoostBenchmark("Bench_MissingScenario"); return; }
+                UpdateBoostBenchmark();
             }
-            var capture = captured with { ExperimentId = benchmarkTrial ? _boostBenchmark.ExperimentId : null, TrialNumber = benchmarkTrial ? _boostBenchmark.CompletedTrials + 1 : null, Conditions = conditions with { ChangedDuringCapture = unstable }, Hardware = capturedHardware };
-            await _frameCaptureStore.SaveAsync(capture);
-            if (benchmarkTrial) { var outcome = _boostBenchmark.Accept(capture); UpdateBoostBenchmark(outcome == BoostBenchmarkAcceptance.Accepted ? null : $"Bench_{outcome}"); }
-            _latestCapture = capture; _comparison = null; FrameStatistics = capture.Statistics;
-            Notify(nameof(CaptureComparisonText), nameof(FrameTimePoints), nameof(HasFrameCapture), nameof(CaptureEvidence));
-            RefreshSessionHistory();
-            try { if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline) { _comparison = CaptureComparison.Compare(baseline, capture); OnPropertyChanged(nameof(CaptureComparisonText)); } }
-            catch (Exception ex) { Logger.Warning($"Failed to read baseline capture: {ex.Message}", "Performance"); }
-            if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
-            ShowCaptureStatus(capture.Statistics == null ? "Perf_NoFrames" : capture.Metric == FrameMetric.Submitted ? "Perf_CompleteSubmitted" : "Perf_Complete");
+
+            string? presentMonPath = ResolvePresentMonPath();
+            if (presentMonPath == null)
+            {
+                if (!allowDownload)
+                {
+                    ShowCaptureStatus("Perf_PresentMonNotInstalled");
+                    return;
+                }
+                presentMonPath = await EnsurePresentMonInstalledAsync(forceReinstall: false).ConfigureAwait(false);
+                if (presentMonPath == null)
+                {
+                    if (triggeredByHotkey) NotifyIfEnabled("Veloce", Loc["Perf_DownloadFailed"]);
+                    return;
+                }
+            }
+
+            using var cancellation = new CancellationTokenSource();
+            _captureCancellation = cancellation;
+            lock (_captureHardwareLock) { _captureHardware.Clear(); _collectCaptureHardware = true; }
+            UpdateTelemetryDemand();
+            Notify(nameof(IsCapturingFrames), nameof(CanInstallPresentMon));
+            PostToUI(CommandManager.InvalidateRequerySuggested);
+            FrameStatistics = null;
+            ShowCaptureStatus("Perf_WaitingForFrames");
+            if (triggeredByHotkey)
+                NotifyIfEnabled("Veloce", string.Format(Loc["Perf_HotkeyStarted"], displayName, GlobalHotkeyManager.DefaultCaptureHotkeyLabel));
+
+            try
+            {
+                using var live = isAdHoc ? adHocProcess : OpenDetectedProcess(detectedProcess!);
+                if (isAdHoc) adHocProcess = null; // ownership transferred to live
+
+                if (live is not { HasExited: false })
+                {
+                    ShowCaptureStatus("Perf_NoGame");
+                    return;
+                }
+
+                if (!isAdHoc)
+                {
+                    bool stillActive;
+                    lock (_sessionStateLock) stillActive = _gameSessions.ContainsKey(active!.Session.Id);
+                    if (!stillActive) { ShowCaptureStatus("Perf_NoGame"); return; }
+                }
+
+                string? collectorHash;
+                using (var collector = new FileStream(presentMonPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    collectorHash = Convert.ToHexString(await SHA256.HashDataAsync(collector, cancellation.Token));
+                if (!collectorHash.Equals(PresentMonInstaller.OfficialSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.Equals(Config.PresentMonPath, presentMonPath, StringComparison.OrdinalIgnoreCase))
+                        PersistPresentMonPath(null);
+                    else
+                    {
+                        _presentMonPath = null;
+                        NotifyPresentMonState();
+                    }
+                    ShowCaptureStatus("Experiment_Collector");
+                    return;
+                }
+
+                long optVer = Interlocked.Read(ref _optimizationOperationVersion);
+                string[]? optimization = null;
+                CaptureConditions? conditions = null;
+                string? environment = null;
+                Guid powerPlan = Guid.Empty;
+
+                if (!isAdHoc)
+                {
+                    string? exePath = !string.IsNullOrWhiteSpace(profile!.ExecutablePath) && File.Exists(profile.ExecutablePath) ? profile.ExecutablePath : TryGetProcessExecutablePath(live);
+                    if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) { ShowCaptureStatus("Perf_NoGame"); return; }
+                    var binary = new FileInfo(exePath);
+                    optimization = benchmarkTrial ? ReadBenchmarkOptimization(active!, trialPhase) : ReadAppliedOptimization();
+                    if (optimization == null) { UpdateBoostBenchmark(trialPhase == BoostBenchmarkPhase.Baseline ? "Bench_OffRequired" : "Bench_OnRequired"); ShowCaptureStatus("Perf_Idle"); return; }
+                    environment = ReadCaptureEnvironment();
+                    powerPlan = PowerPlanOptimizer.GetActiveSchemeGuid();
+                    conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc, CaptureScenario.Trim(), optimization, CollectorIdentity: collectorHash, EnvironmentIdentity: environment,
+                        PowerPlan: powerPlan.ToString("D"), OriginalPowerPlan: active!.Snapshot is { IsActive: true, IsPowerPlanExperiment: true } tr ? tr.Items.SingleOrDefault(i => i.Category == "PowerPlan")?.BeforeValue : null);
+                }
+
+                IProgress<string> phase = new Progress<string>(key => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) ShowCaptureStatus(key); });
+                var captured = await PresentMonCapture.RunAsync(presentMonPath, live.Id, displayName, isAdHoc ? null : active!.Session.Id,
+                    new Progress<FrameStatistics?>(stats => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) FrameStatistics = stats; }),
+                    cancellation.Token, startingSubmissionCapture: () => phase.Report("Perf_InProgressSubmitted"),
+                    firstFrame: m => phase.Report(m == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"), expectedStartTime: live.StartTime);
+
+                CaptureHardwareSample[] capturedHardware;
+                lock (_captureHardwareLock)
+                {
+                    _collectCaptureHardware = false;
+                    capturedHardware = _captureHardware.Where(s => s.Time >= captured.StartedAt).ToArray();
+                }
+
+                FrameCapture capture;
+                if (isAdHoc || conditions == null || optimization == null)
+                {
+                    capture = captured with { Hardware = capturedHardware };
+                }
+                else
+                {
+                    var curOpt = benchmarkTrial ? ReadBenchmarkOptimization(active!, trialPhase) : ReadAppliedOptimization();
+                    bool unstable = curOpt == null || !optimization.SequenceEqual(curOpt, StringComparer.Ordinal);
+                    if (benchmarkTrial)
+                    {
+                        var binary = new FileInfo(conditions.ExecutablePath);
+                        unstable |= Interlocked.Read(ref _optimizationOperationVersion) != optVer || live.HasExited || !binary.Exists || binary.Length != conditions.ExecutableSize || binary.LastWriteTimeUtc != conditions.ExecutableModifiedUtc ||
+                            environment == null || environment != ReadCaptureEnvironment() || powerPlan == Guid.Empty || powerPlan != PowerPlanOptimizer.GetActiveSchemeGuid() || (trialPhase == BoostBenchmarkPhase.Boosted && !optimization[0].EndsWith(powerPlan.ToString("D"), StringComparison.OrdinalIgnoreCase));
+                    }
+                    capture = captured with { ExperimentId = benchmarkTrial ? _boostBenchmark.ExperimentId : null, TrialNumber = benchmarkTrial ? _boostBenchmark.CompletedTrials + 1 : null, Conditions = conditions with { ChangedDuringCapture = unstable }, Hardware = capturedHardware };
+                    await _frameCaptureStore.SaveAsync(capture);
+                    if (benchmarkTrial) { var outcome = _boostBenchmark.Accept(capture); UpdateBoostBenchmark(outcome == BoostBenchmarkAcceptance.Accepted ? null : $"Bench_{outcome}"); }
+                }
+
+                _latestCapture = capture;
+                _comparison = null;
+                FrameStatistics = capture.Statistics;
+                Notify(nameof(CaptureComparisonText), nameof(FrameTimePoints), nameof(HasFrameCapture), nameof(CaptureEvidence));
+
+                if (!isAdHoc && profile != null)
+                {
+                    RefreshSessionHistory();
+                    try { if (await _frameCaptureStore.ReadBaselineAsync(profile.Id) is { } baseline) { _comparison = CaptureComparison.Compare(baseline, capture); OnPropertyChanged(nameof(CaptureComparisonText)); } }
+                    catch (Exception ex) { Logger.Warning($"Failed to read baseline capture: {ex.Message}", "Performance"); }
+                    if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
+                }
+
+                string statusKey = capture.Statistics == null ? "Perf_NoFrames" : capture.Metric == FrameMetric.Submitted ? "Perf_CompleteSubmitted" : "Perf_Complete";
+                ShowCaptureStatus(statusKey);
+                if (triggeredByHotkey || triggeredByAuto)
+                {
+                    string message = capture.Statistics is { } s
+                        ? string.Format(Loc["Perf_NotifyComplete"], displayName, s.AverageFps, FormatLow(s.OnePercentLow))
+                        : Loc["Perf_NoFrames"];
+                    NotifyIfEnabled("Veloce", message);
+                }
+            }
+            catch (OperationCanceledException) { ShowCaptureStatus(cancellation.IsCancellationRequested ? "Perf_Cancelled" : "Perf_Error"); await RestoreExperimentPowerPlansAsync(); }
+            catch (Exception ex) { ShowCaptureStatus("Perf_Error", ex.Message); await RestoreExperimentPowerPlansAsync(); }
+            finally
+            {
+                if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null;
+                _captureTask = null;
+                lock (_captureHardwareLock) { _collectCaptureHardware = false; _captureHardware.Clear(); }
+                RefreshCaptureTargets(); UpdateTelemetryDemand(); Notify(nameof(IsCapturingFrames), nameof(CanInstallPresentMon), nameof(LiveFrameDisplay)); PostToUI(CommandManager.InvalidateRequerySuggested);
+            }
         }
-        catch (OperationCanceledException) { ShowCaptureStatus(cancellation.IsCancellationRequested ? "Perf_Cancelled" : "Perf_Error"); await RestoreExperimentPowerPlansAsync(); }
-        catch (Exception ex) { ShowCaptureStatus("Perf_Error", ex.Message); await RestoreExperimentPowerPlansAsync(); }
         finally
         {
-            if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null;
-            _captureTask = null;
-            lock (_captureHardwareLock) { _collectCaptureHardware = false; _captureHardware.Clear(); }
-            RefreshCaptureTargets(); UpdateTelemetryDemand(); Notify(nameof(IsCapturingFrames), nameof(LiveFrameDisplay)); PostToUI(CommandManager.InvalidateRequerySuggested);
+            adHocProcess?.Dispose();
         }
     }
 

@@ -14,4 +14,6 @@
     <StreamGeometry x:Key="IconPlus">M12,5 V19 M5,12 H19</StreamGeometry>
     <StreamGeometry x:Key="IconCheck">M20,6 L9,17 L4,12</StreamGeometry>
     <StreamGeometry x:Key="IconClose">M18,6 L6,18 M6,6 L18,18</StreamGeometry>
+    <StreamGeometry x:Key="IconDownload">M21,15 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V15 M7,10 L12,15 L17,10 M12,15 V3</StreamGeometry>
+    <StreamGeometry x:Key="IconFolderOpen">M6,14 L7.45,11.1 A2,2 0 0 1 9.24,10 H20 A2,2 0 0 1 21.94,12.5 L20.4,19.5 A2,2 0 0 1 18.45,21 H4 A2,2 0 0 1 2,19 V5 A2,2 0 0 1 4,3 H7.93 A2,2 0 0 1 9.59,3.89 L10.41,5.11 A2,2 0 0 0 12.07,6 H18 A2,2 0 0 1 20,8 V10</StreamGeometry>
 </ResourceDictionary>

@@ -31,6 +31,7 @@ namespace Veloce.Core.Storage
         public static string PowerBrokerDirectory => Path.Combine(GetBaseDirectory(), "PowerBroker");
         public static string LogsDirectory => Path.Combine(GetBaseDirectory(), "Logs");
         public static string PerformanceDirectory => Path.Combine(GetBaseDirectory(), "Performance");
+        public static string ToolsDirectory => Path.Combine(GetBaseDirectory(), "Tools");
         public static string ConfigPath => Path.Combine(GetBaseDirectory(), "config.json");
         public static string GamesPath => Path.Combine(GetBaseDirectory(), "games.json");
 
