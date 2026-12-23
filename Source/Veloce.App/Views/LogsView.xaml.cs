@@ -15,14 +15,27 @@ public partial class LogsView : UserControl
     public LogsView()
     {
         InitializeComponent();
-        DataContextChanged += (_, e) => AttachLogView(e.NewValue as MainViewModel);
-        Loaded += (_, _) => AttachLogView(DataContext as MainViewModel);
-        Unloaded += (_, _) => DetachLogView();
+        DataContextChanged += OnDataContextChanged;
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        AttachLogView(e.NewValue as MainViewModel);
+
+    private void OnLoaded(object sender, RoutedEventArgs e) =>
+        AttachLogView(DataContext as MainViewModel);
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+        DetachLogView();
 
     private void AttachLogView(MainViewModel? vm)
     {
-        if (vm == null) return;
+        if (vm == null)
+        {
+            DetachLogView();
+            return;
+        }
         var view = CollectionViewSource.GetDefaultView(vm.RecentLogs);
         if (!ReferenceEquals(_logView, view))
         {
@@ -52,7 +65,7 @@ public partial class LogsView : UserControl
 
     private void ApplyFilter()
     {
-        if (_logView == null) return;
+        if (_logView == null || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         if (_activeLevel == "All")
         {
             _logView.Filter = null;

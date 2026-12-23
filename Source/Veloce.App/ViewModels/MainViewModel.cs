@@ -39,10 +39,17 @@ public class ViewModelBase : INotifyPropertyChanged
         try
         {
             var disp = Application.Current?.Dispatcher;
-            if (disp != null && !disp.CheckAccess()) disp.BeginInvoke(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)));
-            else PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            if (disp != null)
+            {
+                if (disp.HasShutdownStarted || disp.HasShutdownFinished) return;
+                if (!disp.CheckAccess()) { disp.BeginInvoke(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName))); return; }
+            }
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-        catch { }
+        catch (Exception ex) when (ex is InvalidOperationException or TaskCanceledException)
+        {
+            Logger.Error($"PropertyChanged dispatch warning: {ex.Message}", "ViewModelBase");
+        }
     }
 
     protected void Notify(params string[] names) { foreach (var n in names) OnPropertyChanged(n); }
@@ -161,8 +168,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<StartupItem> FilteredStartupItems { get; } = [];
     public ObservableCollection<string> AvailableThemes { get; } = ["Dark", "Light", "System"];
 
-    public ItemExplanation? SelectedDrawerItem { get; set => SetProperty(ref field, value); }
-    public bool IsDrawerOpen { get; set => SetProperty(ref field, value); }
+    public ItemExplanation? SelectedDrawerItem
+    {
+        get => field;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            if (value == null && IsDrawerOpen) IsDrawerOpen = false;
+        }
+    }
+    public bool IsDrawerOpen { get => field; set => SetProperty(ref field, value && SelectedDrawerItem != null); }
     public string DebloatSearchQuery { get => DebloatVM.DebloatSearchQuery; set => DebloatVM.DebloatSearchQuery = value; }
     public string DebloatFilter { get => DebloatVM.CurrentDebloatFilter; set { if (DebloatVM.SetDebloatFilterCommand.CanExecute(value)) DebloatVM.SetDebloatFilterCommand.Execute(value); } }
     public string ServicesSearchQuery { get; set { if (SetProperty(ref field, value)) ApplyServicesFilters(); } } = "";
@@ -176,6 +191,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         set
         {
             if (!SetProperty(ref field, value)) return;
+            if (IsDrawerOpen) IsDrawerOpen = false;
             if (value != "Snapshots") SetSessionDetails(null); else RefreshSessionHistory();
             UpdateTelemetryDemand();
             _ = LoadPageDataAsync(value);
@@ -272,7 +288,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string SelectedTheme
     {
         get => _selectedTheme;
-        set { if (SetProperty(ref _selectedTheme, value)) { Config.Theme = value; ConfigurationManager.Save(Config); App.ApplyTheme(_selectedTheme); } }
+        set { if (!string.IsNullOrWhiteSpace(value) && SetProperty(ref _selectedTheme, value)) { Config.Theme = value; ConfigurationManager.Save(Config); App.ApplyTheme(_selectedTheme); } }
     }
 
     public ICommand NavigateCommand => field ??= new RelayCommand(p => { SetSessionDetails(null); CurrentView = p?.ToString() ?? "Dashboard"; });
@@ -339,6 +355,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }) BindingOperations.EnableCollectionSynchronization(col, gate);
 
         _stateMachine = new VeloceStateMachine();
+        UpdateStatusDisplay();
         CaptureSavedSettingsSnapshot();
         if (snapshots != null) { ReloadSnapshots(); ReloadOptimizers(); ReloadRecoveryLedgers(); return; }
         Task.Run(async () => { await Task.Delay(100); await InitializeAsync(); });
@@ -404,23 +421,36 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private void RefreshDashboardSnapshots() { Notify(nameof(DashboardRestoreState), nameof(DashboardRestoreStatus), nameof(DashboardFlow)); RefreshGameSessionDisplay(); }
     internal void OpenGameSearch(string query) { CurrentGameFilter = "All"; GameSearchQuery = query; ApplyGameFilters(); CurrentView = "Games"; }
 
-    private void OnTelemetryUpdated(HardwareTelemetryData data) => RunOnUI(() =>
+    private void OnTelemetryUpdated(HardwareTelemetryData data)
     {
+        if (_disposed || IsShuttingDown) return;
+        double? safeCpu = data.IsCpuSupported && double.IsFinite(data.CpuUsagePercent) ? Math.Clamp(data.CpuUsagePercent, 0, 100) : null;
+        double? safeGpu = data.IsGpuSupported && double.IsFinite(data.GpuUsagePercent) ? Math.Clamp(data.GpuUsagePercent, 0, 100) : null;
+        double safeRamUsage = double.IsFinite(data.RamUsagePercent) ? Math.Clamp(data.RamUsagePercent, 0, 100) : 0;
+        double? safeCpuClock = double.IsFinite(data.CpuSpeedGhz) && data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
+        double safeRamUsed = double.IsFinite(data.RamUsedGb) && data.RamUsedGb >= 0 ? data.RamUsedGb : 0;
+        double safeRamTotal = double.IsFinite(data.RamTotalGb) && data.RamTotalGb > 0 ? data.RamTotalGb : 0;
+
         if (_collectCaptureHardware)
-            _captureHardware.Add(new(new DateTimeOffset(data.Timestamp), data.IsCpuSupported ? data.CpuUsagePercent : null, data.IsGpuSupported ? data.GpuUsagePercent : null,
-                data.RamTotalGb > 0 ? data.RamUsedGb : null, data.RamTotalGb > 0 ? data.RamTotalGb : null, data.CommitUsedGb, data.CommitLimitGb, data.OnBattery));
-        if (!_telemetryVisible || CurrentView != "Dashboard") return;
-        DashboardCpuUsage = data.IsCpuSupported ? data.CpuUsagePercent : null;
-        if (data.IsCpuSupported) { CpuUsage = data.CpuUsagePercent; CpuSparklineValues = AppendTelemetrySample(_cpuHistory, data.CpuUsagePercent); }
-        CpuClockGhz = data.CpuSpeedGhz > 0 ? data.CpuSpeedGhz : null;
-        RamUsage = data.RamUsagePercent; GpuUsage = data.GpuUsagePercent;
-        RamSparklineValues = AppendTelemetrySample(_ramHistory, data.RamUsagePercent);
-        DashboardGpuUsage = data.IsGpuSupported ? data.GpuUsagePercent : null;
-        if (data.IsGpuSupported) GpuSparklineValues = AppendTelemetrySample(_gpuHistory, data.GpuUsagePercent);
-        CpuDetails = data.IsCpuSupported ? $"{data.CpuName} ({data.CpuUsagePercent:F0}%)" : data.CpuName;
-        RamDetails = $"{data.RamUsedGb:F1} GB / {data.RamTotalGb:F1} GB";
-        GpuDetails = data.IsGpuSupported ? $"{data.GpuName} ({data.GpuUsagePercent:F0}%)" : data.GpuName;
-    });
+            RecordCaptureHardwareSample(new(new DateTimeOffset(data.Timestamp), safeCpu, safeGpu,
+                safeRamTotal > 0 ? safeRamUsed : null, safeRamTotal > 0 ? safeRamTotal : null, data.CommitUsedGb, data.CommitLimitGb, data.OnBattery));
+
+        PostToUI(() =>
+        {
+            if (_disposed || IsShuttingDown || !_telemetryVisible || CurrentView != "Dashboard") return;
+            DashboardCpuUsage = safeCpu;
+            if (safeCpu.HasValue) { CpuUsage = safeCpu.Value; CpuSparklineValues = AppendTelemetrySample(_cpuHistory, safeCpu.Value); }
+            CpuClockGhz = safeCpuClock;
+            RamUsage = safeRamUsage;
+            GpuUsage = safeGpu ?? 0;
+            RamSparklineValues = AppendTelemetrySample(_ramHistory, safeRamUsage);
+            DashboardGpuUsage = safeGpu;
+            if (safeGpu.HasValue) GpuSparklineValues = AppendTelemetrySample(_gpuHistory, safeGpu.Value);
+            CpuDetails = safeCpu.HasValue ? $"{data.CpuName} ({safeCpu.Value:F0}%)" : data.CpuName;
+            RamDetails = $"{safeRamUsed:F1} GB / {safeRamTotal:F1} GB";
+            GpuDetails = safeGpu.HasValue ? $"{data.GpuName} ({safeGpu.Value:F0}%)" : data.GpuName;
+        });
+    }
 
     private void OnStateChanged(OptimizationState _, OptimizationState newState, string? detail) => RunOnUI(() =>
     { CurrentState = newState; ActiveGameName = _stateMachine.ActiveGameName ?? detail ?? ""; UpdateStatusDisplay(); OnPropertyChanged(nameof(DashboardFlow)); });
@@ -507,6 +537,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             string FallbackImpact(string? s) => string.IsNullOrWhiteSpace(s) ? (isKr ? "알 수 없음" : "Unknown") : s;
             SelectedDrawerItem = item switch
             {
+                ItemExplanation exp => exp,
                 AppxPackageItem pkg => BuildExp(pkg.Name ?? "", pkg.Name ?? "", pkg.Publisher ?? "", pkg.Category ?? (isKr ? "Windows 기본 앱" : "Windows Built-in App"), FallbackRole(pkg.RoleDescription), FallbackImpact(pkg.ImpactDescription),
                     pkg.RecommendationText ?? "", pkg.RiskText ?? "", pkg.RiskLevel, pkg.RecommendationCode ?? "Keep", pkg.IsProtected, isKr ? "AppX 패키지 메타데이터" : "AppX Package Metadata", pkg.PackageFullName ?? "", model: pkg, canRem: pkg.CanRemoveWithConsent),
                 WindowsServiceItem svc => BuildExp(svc.ServiceName ?? "", string.IsNullOrWhiteSpace(svc.DisplayName) ? (svc.ServiceName ?? "") : svc.DisplayName, "Microsoft Windows", isKr ? "시스템 서비스" : "System Service", FallbackRole(svc.RoleDescription), FallbackImpact(svc.ImpactDescription),
@@ -521,7 +552,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 OptimizerCardViewModel card => BuildExp(card.Id, card.Name, "Veloce Optimization Engine", card.ScopeDisplay, card.Description,
                     card.IsAudit ? (isKr ? "읽기 전용 감사 모듈이며 시스템 설정을 변경하지 않습니다." : "Read-only audit module; never modifies system settings.") : (isKr ? "변경 전 현재 값을 스냅샷에 저장하며 스냅샷/복원 버튼으로 언제든 되돌릴 수 있습니다." : "Persists the original value to a snapshot before changing so you can restore anytime."),
                     card.IsAudit ? card.LastAuditMessage : card.LiveStatusDisplay, card.RiskLevel.ToString(), card.RiskLevel.ToString(), card.IsAudit ? "Keep" : "Optional", card.IsAudit, card.CategoryKey, card.TechnicalTarget, card.CurrentValueDisplay, card.TargetValueDisplay, card.RequiresElevation, card.RequiresReboot, card),
-                _ => SelectedDrawerItem
+                _ => null
             };
             IsDrawerOpen = SelectedDrawerItem != null;
         }
@@ -638,8 +669,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         string savedStart = saved.Start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         string savedEnd = saved.End.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         bool dirty = (GameMonitoringMode)MonitoringModeIndex != saved.Mode
-            || !string.Equals(MonitoringStartText.Trim(), savedStart, StringComparison.Ordinal)
-            || !string.Equals(MonitoringEndText.Trim(), savedEnd, StringComparison.Ordinal)
+            || !string.Equals((MonitoringStartText ?? string.Empty).Trim(), savedStart, StringComparison.Ordinal)
+            || !string.Equals((MonitoringEndText ?? string.Empty).Trim(), savedEnd, StringComparison.Ordinal)
             || Config.EnableAutoRestore != saved.AutoRestore
             || Config.EnableNotifications != saved.Notifications
             || Config.StartMinimizedToTray != saved.StartMinimized;
@@ -654,7 +685,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (!App.IsSafeMode) ApplyMonitoringSettings();
         RefreshDashboardState(); SettingsSavedNoticeVisible = true;
         int version = Interlocked.Increment(ref _settingsNoticeVersion);
-        _ = Task.Delay(3000).ContinueWith(_ => RunOnUI(() => { if (Volatile.Read(ref _settingsNoticeVersion) == version) SettingsSavedNoticeVisible = false; }));
+        _ = Task.Delay(3000).ContinueWith(_ => PostToUI(() => { if (!_disposed && !IsShuttingDown && Volatile.Read(ref _settingsNoticeVersion) == version) SettingsSavedNoticeVisible = false; }));
     }
 
     public void SwitchLanguage(string lang)
@@ -678,8 +709,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void OnLanguageChanged() => PostToUI(() =>
     {
+        if (_disposed || IsShuttingDown) return;
         UpdateStatusDisplay();
-        Notify(nameof(Loc), nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
+        Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
+            nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
             nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
@@ -702,9 +735,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private async Task ShutdownCoreAsync(TimeSpan captureTimeout)
     {
         try { await StopActiveCaptureForShutdownAsync(captureTimeout).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
+        TryIgnore(CancelSessionHistoryLoad);
         TryIgnore(() => _discoveryCts?.Cancel());
         TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Cancel(); });
-        TryIgnore(() => PostToUI(() => _monitoringSchedule?.Stop()));
+        TryIgnore(() => PostToUI(StopMonitoringSchedule));
         TryIgnore(() => _gameDetectionEngine?.Stop());
         TryIgnore(() => _hardwareEngine?.SetSamplingEnabled(false));
         try { await RestoreExperimentPowerPlansAsync(forceShutdown: true).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown experiment power plan restore error: {ex.Message}", "MainViewModel"); }
@@ -720,7 +754,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         TryIgnore(() => _stateMachine.StateChanged -= OnStateChanged);
         TryIgnore(() => { if (_hardwareEngine != null) { _hardwareEngine.TelemetryUpdated -= OnTelemetryUpdated; _hardwareEngine.Dispose(); } });
         TryIgnore(() => _gameDetectionEngine?.Dispose());
-        TryIgnore(() => PostToUI(() => _monitoringSchedule?.Stop()));
+        TryIgnore(CancelSessionHistoryLoad);
+        TryIgnore(() => PostToUI(StopMonitoringSchedule));
         TryIgnore(() => { _discoveryCts?.Cancel(); _discoveryCts?.Dispose(); });
         TryIgnore(() => _optimizationGate.Dispose());
         TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Dispose(); });

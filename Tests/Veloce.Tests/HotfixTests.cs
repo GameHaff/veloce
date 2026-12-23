@@ -110,11 +110,13 @@ namespace Veloce.Tests
         {
             var darkKeys = GetResourceKeys(@"Themes\Colors.Dark.xaml");
             var lightKeys = GetResourceKeys(@"Themes\Colors.Light.xaml");
+            var iconKeys = GetResourceKeys(@"Themes\Icons.xaml");
             var themeKeys = GetResourceKeys(@"Themes\Theme.xaml");
             var appKeys = GetResourceKeys(@"App.xaml");
 
             var allDefined = new HashSet<string>(darkKeys);
             allDefined.UnionWith(lightKeys);
+            allDefined.UnionWith(iconKeys);
             allDefined.UnionWith(themeKeys);
             allDefined.UnionWith(appKeys);
 

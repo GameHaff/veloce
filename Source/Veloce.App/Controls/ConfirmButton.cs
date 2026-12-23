@@ -24,9 +24,11 @@ public sealed class ConfirmButton : Button
 
         var loc = LocalizationManager.Instance;
         var title = loc["Ui_ConfirmTitle"];
+        double dialogWidth = owner.ActualWidth > 360 ? Math.Min(440, owner.ActualWidth - 40) : 440;
+        double dialogMaxHeight = owner.ActualHeight > 200 ? owner.ActualHeight : 500;
         var dialog = new Window
         {
-            Owner = owner, Title = title, SizeToContent = SizeToContent.Height, Width = 440, MaxHeight = owner.ActualHeight,
+            Owner = owner, Title = title, SizeToContent = SizeToContent.Height, Width = dialogWidth, MaxHeight = dialogMaxHeight,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             Icon = owner.Icon, FontFamily = owner.FontFamily
         };
@@ -34,7 +36,7 @@ public sealed class ConfirmButton : Button
         dialog.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
 
         var body = new StackPanel { Margin = new Thickness(20) };
-        body.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold });
+        body.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(new ScrollViewer { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 0),
             Content = new TextBlock { Text = Prompt, TextWrapping = TextWrapping.Wrap } });
 
@@ -42,8 +44,13 @@ public sealed class ConfirmButton : Button
         TextBlock? rpStatus = null;
         if (OfferRestorePoint)
         {
-            rpCheckbox = new CheckBox { Content = loc["RestorePoint_ModalCheck"], IsChecked = false, Margin = new Thickness(0, 12, 0, 0) };
-            rpStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), FontSize = 11, Visibility = Visibility.Collapsed };
+            rpCheckbox = new CheckBox
+            {
+                Content = new TextBlock { Text = loc["RestorePoint_ModalCheck"], TextWrapping = TextWrapping.Wrap },
+                IsChecked = false,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            rpStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), FontSize = 12, Visibility = Visibility.Collapsed };
             rpStatus.SetResourceReference(TextBlock.ForegroundProperty, "AccentOrangeBrush");
             body.Children.Add(rpCheckbox); body.Children.Add(rpStatus);
         }

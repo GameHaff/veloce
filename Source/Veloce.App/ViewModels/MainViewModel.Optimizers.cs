@@ -35,7 +35,7 @@ public partial class MainViewModel
 
     public string OptimizerCategoryFilter { get; set { if (SetProperty(ref field, value)) ApplyOptimizerCategoryFilter(); } } = "All";
     public GameProfile? SelectedBoostProfile { get => field ?? DetectedGame ?? Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault(); set => SetProperty(ref field, value); }
-    public int SelectedBatchOptimizerCount => FilteredOptimizerCards.Count(c => c.CanSelectForBatch && c.IsSelectedForBatch);
+    public int SelectedBatchOptimizerCount { get { lock (_optimizerCardsLock) return FilteredOptimizerCards.Count(c => c.CanSelectForBatch && c.IsSelectedForBatch); } }
     public bool HasSelectedBatchOptimizers => SelectedBatchOptimizerCount > 0;
     public string BatchApplySummaryText => Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
         ? $"선택된 영구 트윅 {SelectedBatchOptimizerCount}개 (관리자 항목은 단일 UAC 승인으로 적용)"
@@ -88,8 +88,17 @@ public partial class MainViewModel
         RunOnUI(NotifyBatchSelectionCounts);
     }
 
-    private void SetBatchSelection(bool selected) { lock (_optimizerCardsLock) foreach (var c in FilteredOptimizerCards) if (c.CanSelectForBatch) c.IsSelectedForBatch = selected; NotifyBatchSelectionCounts(); }
-    private void NotifyBatchSelectionCounts() { Notify(nameof(SelectedBatchOptimizerCount), nameof(HasSelectedBatchOptimizers), nameof(BatchApplySummaryText)); CommandManager.InvalidateRequerySuggested(); }
+    private void SetBatchSelection(bool selected) => RunOnUI(() =>
+    {
+        lock (_optimizerCardsLock) foreach (var c in FilteredOptimizerCards) if (c.CanSelectForBatch) c.IsSelectedForBatch = selected;
+        NotifyBatchSelectionCounts();
+    });
+
+    private void NotifyBatchSelectionCounts()
+    {
+        Notify(nameof(SelectedBatchOptimizerCount), nameof(HasSelectedBatchOptimizers), nameof(BatchApplySummaryText));
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
+    }
 
     public Task ApplySelectedPersistentOptimizersAsync()
     {
@@ -115,11 +124,11 @@ public partial class MainViewModel
         }).ConfigureAwait(false);
     }
 
-    private Task RunPersistentApplyAsync(string[] ids, string errorTitle, Action<BoostSummary> onCompleted) => RunOptimizationAsync(() => RunBusyAsync(async () =>
+    private Task RunPersistentApplyAsync(string[] ids, string errorTitle, Action<BoostSummary> onCompleted) => _boostEngine == null ? Task.CompletedTask : RunOptimizationAsync(() => RunBusyAsync(async () =>
     {
         try
         {
-            var summary = await _boostEngine!.ApplyPersistentTweaksAsync(ids);
+            var summary = await _boostEngine.ApplyPersistentTweaksAsync(ids);
             if (summary.Snapshot != null) TrackSave(summary.Snapshot, !summary.PersistenceFailed);
             onCompleted(summary);
             if (summary.AppliedCount > 0 || summary.FailedCount > 0) NotifyIfEnabled(errorTitle, summary.FailedCount > 0 ? Loc["Session_ApplyFailed"] : $"{Loc["State_BoostActive"]} ({summary.AppliedCount})");

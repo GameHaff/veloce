@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Localization;
+using Veloce.Core.Logging;
 using Veloce.Core.Models;
 using Veloce.Optimization;
 
@@ -67,7 +68,10 @@ public sealed class OptimizerCardViewModel : ViewModelBase
 
     public async Task RefreshLiveStateAsync(IReadOnlyCollection<SnapshotRecord> snapshots)
     {
-        bool supported, restorable = !IsAudit && snapshots.Any(s => s.CanRetry && s.Items.Any(i => i.Category.Equals(Id, StringComparison.OrdinalIgnoreCase) && i.NeedsRestore));
+        bool supported;
+        bool restorable = !IsAudit && snapshots != null &&
+            snapshots.Any(s => s is { CanRetry: true, Items: not null } &&
+                s.Items.Any(i => i is { NeedsRestore: true } && string.Equals(i.Category, Id, StringComparison.OrdinalIgnoreCase)));
         OptimizerLiveState state;
         try
         {
@@ -75,7 +79,12 @@ public sealed class OptimizerCardViewModel : ViewModelBase
             else if (Audit != null) { supported = Audit.IsSupported(); state = await Audit.QueryLiveStateAsync().ConfigureAwait(false); }
             else { supported = false; state = new(OptimizerLiveStatus.Unknown, "Unknown"); }
         }
-        catch { supported = IsSupported; state = new(OptimizerLiveStatus.Unknown, "Unknown"); }
+        catch (Exception ex)
+        {
+            Logger.Warning($"Failed to query live state for optimizer '{Id}': {ex.Message}", "OptimizerCardVM");
+            supported = IsSupported;
+            state = new(OptimizerLiveStatus.Unknown, "Unknown");
+        }
 
         RunOnUI(() =>
         {

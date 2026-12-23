@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Veloce.Management;
 
 namespace Veloce.App.ViewModels;
@@ -9,16 +11,47 @@ namespace Veloce.App.ViewModels;
 public partial class MainViewModel
 {
     private IReadOnlyList<ScheduledTaskInfo> _scheduledTasks = [];
-    private bool _readingTasks;
+    private IReadOnlyList<ScheduledTaskInfo>? _cachedTaskSource;
+    private string? _cachedTaskLanguage;
+    private ScheduledTaskRow[] _cachedScheduledTaskRows = [];
+    private int _readingTasks;
     private bool? _taskManagementElevated;
 
+    private bool IsReadingTasks => Volatile.Read(ref _readingTasks) != 0;
+
     public sealed record ScheduledTaskRow(ScheduledTaskInfo Task, string State) { public string Path => Task.Path; }
-    public ScheduledTaskRow? SelectedTask { get => field; set { if (SetProperty(ref field, value)) Notify(nameof(CanToggleTask), nameof(CanRestoreTask), nameof(ScheduledTaskDetails)); } }
-    public bool CanToggleTask => !_readingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: false };
-    public bool CanRestoreTask => !_readingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: true };
+    public ScheduledTaskRow? SelectedTask
+    {
+        get => field;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                Notify(nameof(CanToggleTask), nameof(CanRestoreTask), nameof(ScheduledTaskDetails));
+                RunOnUI(CommandManager.InvalidateRequerySuggested);
+            }
+        }
+    }
+    public bool CanToggleTask => !IsReadingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: false };
+    public bool CanRestoreTask => !IsReadingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: true };
     public bool IsTaskBrokerUacRequired => _taskManagementElevated == true && !ScheduledTasks.IsElevated();
     public string? ScheduledTaskError { get; private set => SetProperty(ref field, value); }
-    public IEnumerable<ScheduledTaskRow> ScheduledTaskRows => _scheduledTasks.Select(t => new ScheduledTaskRow(t, Loc[t.StateKey ?? "Session_Unknown"]));
+
+    public IEnumerable<ScheduledTaskRow> ScheduledTaskRows
+    {
+        get
+        {
+            var source = _scheduledTasks;
+            var lang = Loc.CurrentLanguage;
+            if (!ReferenceEquals(_cachedTaskSource, source) || !string.Equals(_cachedTaskLanguage, lang, StringComparison.OrdinalIgnoreCase))
+            {
+                _cachedScheduledTaskRows = source.Select(t => new ScheduledTaskRow(t, Loc[t.StateKey ?? "Session_Unknown"])).ToArray();
+                _cachedTaskSource = source;
+                _cachedTaskLanguage = lang;
+            }
+            return _cachedScheduledTaskRows;
+        }
+    }
 
     public string ScheduledTaskDetails
     {
@@ -33,38 +66,68 @@ public partial class MainViewModel
         }
     }
 
-    public RelayCommand RefreshScheduledTasksCommand => field ??= new RelayCommand(async _ => await RefreshScheduledTasksAsync());
-    public RelayCommand ToggleScheduledTaskCommand => field ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: false));
-    public RelayCommand RestoreScheduledTaskCommand => field ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: true));
+    public RelayCommand RefreshScheduledTasksCommand => field ??= new RelayCommand(async _ => await RefreshScheduledTasksAsync(), _ => !IsReadingTasks);
+    public RelayCommand ToggleScheduledTaskCommand => field ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: false), _ => CanToggleTask);
+    public RelayCommand RestoreScheduledTaskCommand => field ??= new RelayCommand(async _ => await ChangeScheduledTaskAsync(restore: true), _ => CanRestoreTask);
 
-    private void SetReadingTasks(bool value) { _readingTasks = value; Notify(nameof(CanToggleTask), nameof(CanRestoreTask)); }
+    private void NotifyReadingTasksChanged()
+    {
+        Notify(nameof(CanToggleTask), nameof(CanRestoreTask));
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
+    }
 
     private async Task ChangeScheduledTaskAsync(bool restore)
     {
-        if (_readingTasks || SelectedTask is not { Task: { IsProtected: false } task }) return;
-        SetReadingTasks(true); ScheduledTaskError = null;
-        try { if (restore) await ScheduledTasks.RestoreAsync(task.Path); else await ScheduledTasks.SetEnabledAsync(task.Path, !task.Enabled); }
-        catch (Exception ex) { ScheduledTaskError = ex.Message; return; }
-        finally { SetReadingTasks(false); }
-        await RefreshScheduledTasksAsync();
+        if (SelectedTask is not { Task: { IsProtected: false } task }) return;
+        if (Interlocked.CompareExchange(ref _readingTasks, 1, 0) != 0) return;
+        NotifyReadingTasksChanged();
+        RunOnUI(() => ScheduledTaskError = null);
+        try
+        {
+            if (restore) await ScheduledTasks.RestoreAsync(task.Path).ConfigureAwait(false);
+            else await ScheduledTasks.SetEnabledAsync(task.Path, !task.Enabled).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            RunOnUI(() => ScheduledTaskError = ex.Message);
+            return;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _readingTasks, 0);
+            NotifyReadingTasksChanged();
+        }
+        await RefreshScheduledTasksAsync().ConfigureAwait(false);
         ReloadRecoveryLedgers();
     }
 
     private async Task RefreshScheduledTasksAsync()
     {
-        if (_readingTasks) return;
+        if (Interlocked.CompareExchange(ref _readingTasks, 1, 0) != 0) return;
         string? previousPath = SelectedTask?.Path;
-        SetReadingTasks(true); ScheduledTaskError = null;
+        NotifyReadingTasksChanged();
+        RunOnUI(() => ScheduledTaskError = null);
         try
         {
-            _scheduledTasks = await ScheduledTasks.ReadAsync();
-            _taskManagementElevated = ScheduledTasks.CanManageWithBroker();
-            Notify(nameof(ScheduledTaskRows), nameof(IsTaskBrokerUacRequired));
-            SelectedTask = previousPath == null
-                ? null
-                : ScheduledTaskRows.FirstOrDefault(r => string.Equals(r.Path, previousPath, StringComparison.OrdinalIgnoreCase));
+            var tasks = await ScheduledTasks.ReadAsync().ConfigureAwait(false);
+            var canManage = ScheduledTasks.CanManageWithBroker();
+            RunOnUI(() =>
+            {
+                _scheduledTasks = tasks;
+                _cachedTaskSource = null;
+                _taskManagementElevated = canManage;
+                var rows = ScheduledTaskRows;
+                Notify(nameof(ScheduledTaskRows), nameof(IsTaskBrokerUacRequired));
+                SelectedTask = previousPath == null
+                    ? null
+                    : rows.FirstOrDefault(r => string.Equals(r.Path, previousPath, StringComparison.OrdinalIgnoreCase));
+            });
         }
-        catch (Exception ex) { ScheduledTaskError = ex.Message; }
-        finally { SetReadingTasks(false); }
+        catch (Exception ex) { RunOnUI(() => ScheduledTaskError = ex.Message); }
+        finally
+        {
+            Interlocked.Exchange(ref _readingTasks, 0);
+            NotifyReadingTasksChanged();
+        }
     }
 }

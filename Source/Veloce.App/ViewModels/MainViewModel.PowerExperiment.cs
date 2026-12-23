@@ -20,7 +20,7 @@ public partial class MainViewModel
         set
         {
             if (SetProperty(ref field, value))
-                CommandManager.InvalidateRequerySuggested();
+                PostToUI(CommandManager.InvalidateRequerySuggested);
         }
     }
     private string? _experimentPowerStatus;
@@ -32,7 +32,7 @@ public partial class MainViewModel
     {
         _experimentPreview = preview;
         OnPropertyChanged(nameof(CanConfirmExperiment));
-        CommandManager.InvalidateRequerySuggested();
+        PostToUI(CommandManager.InvalidateRequerySuggested);
     }
 
     public ICommand LoadExperimentPowerPlansCommand => field ??= new RelayCommand(_ =>
@@ -42,7 +42,7 @@ public partial class MainViewModel
         if (SelectedCaptureSessionId is { } sid && _gameDetectionEngine?.GetActiveTarget(sid) is { } target &&
             Guid.TryParse(target.Profile.PowerPlanGuid, out var pref) && ExperimentPowerPlans.Any(p => p.Id == pref))
         { SelectedExperimentPowerPlan = pref; }
-        CommandManager.InvalidateRequerySuggested();
+        PostToUI(CommandManager.InvalidateRequerySuggested);
     });
 
     public ICommand ApplyExperimentPowerPlanCommand => field ??= new RelayCommand(_ => PreviewExperimentPowerPlan(),

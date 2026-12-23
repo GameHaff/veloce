@@ -2,29 +2,31 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <!-- Segmented Control Header & Actions -->
-<Grid Grid.Row="0" Margin="0,0,0,12" Visibility="{Binding IsShowingSnapshotList, Converter={StaticResource BoolToVis}}">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Margin="0,0,12,0">
-<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Snapshots_Subtitle], Mode=OneWay, FallbackValue='Review stored settings and available restore actions.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,10" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}"/>
-<Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="4" HorizontalAlignment="Left">
+<StackPanel Grid.Row="0" Margin="0,0,0,10" Visibility="{Binding IsShowingSnapshotList, Converter={StaticResource BoolToVis}}">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Snapshots_Subtitle], Mode=OneWay, FallbackValue='Review stored settings and available restore actions.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}"/>
+<WrapPanel VerticalAlignment="Center">
+<Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="4" Margin="0,0,12,6" VerticalAlignment="Center">
 <WrapPanel>
-<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding HistoryLabels.Snapshots}" Command="{Binding ShowRawSnapshotsCommand}" AutomationProperties.AutomationId="Snapshots.RawList" IsEnabled="{Binding IsShowingRawSnapshots, Converter={StaticResource InvertBool}}" Margin="0,0,4,0"/>
-<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding HistoryLabels.Title}" Command="{Binding ShowSessionHistoryCommand}" AutomationProperties.AutomationId="Snapshots.SessionHistory" IsEnabled="{Binding IsShowingSessionHistory, Converter={StaticResource InvertBool}}" Margin="0,0,4,0"/>
-<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Snapshots_Tab_ChangeLedger], Mode=OneWay}" Command="{Binding ShowChangeLedgerCommand}" AutomationProperties.AutomationId="Snapshots.ChangeLedger" IsEnabled="{Binding IsShowingChangeLedger, Converter={StaticResource InvertBool}}" Margin="0,0,4,0"/>
-<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Snapshots_Tab_LegacyBackups], Mode=OneWay}" Command="{Binding ShowLegacyBackupsCommand}" AutomationProperties.AutomationId="Snapshots.LegacyBackups" IsEnabled="{Binding IsShowingLegacyBackups, Converter={StaticResource InvertBool}}"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding HistoryLabels.Snapshots}" Command="{Binding ShowRawSnapshotsCommand}" AutomationProperties.AutomationId="Snapshots.RawList" IsEnabled="{Binding IsShowingRawSnapshots, Converter={StaticResource InvertBool}}" Margin="0,2,4,2"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding HistoryLabels.Title}" Command="{Binding ShowSessionHistoryCommand}" AutomationProperties.AutomationId="Snapshots.SessionHistory" IsEnabled="{Binding IsShowingSessionHistory, Converter={StaticResource InvertBool}}" Margin="0,2,4,2"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Snapshots_Tab_ChangeLedger], Mode=OneWay}" Command="{Binding ShowChangeLedgerCommand}" AutomationProperties.AutomationId="Snapshots.ChangeLedger" IsEnabled="{Binding IsShowingChangeLedger, Converter={StaticResource InvertBool}}" Margin="0,2,4,2"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Snapshots_Tab_LegacyBackups], Mode=OneWay}" Command="{Binding ShowLegacyBackupsCommand}" AutomationProperties.AutomationId="Snapshots.LegacyBackups" IsEnabled="{Binding IsShowingLegacyBackups, Converter={StaticResource InvertBool}}" Margin="0,2,0,2"/>
 </WrapPanel>
 </Border>
+<WrapPanel VerticalAlignment="Center" Margin="0,0,0,6">
+<controls:ConfirmButton Prompt="{Binding Loc[RestorePoint_ConfirmCreate], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Command="{Binding CreateManualRestorePointCommand}" MinHeight="34" Padding="14,0" Margin="0,2,8,2">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconShieldCheck}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[RestorePoint_CreateBtn], Mode=OneWay}" VerticalAlignment="Center"/>
 </StackPanel>
-<StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-<WrapPanel HorizontalAlignment="Right">
-<controls:ConfirmButton Prompt="{Binding Loc[RestorePoint_ConfirmCreate], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[RestorePoint_CreateBtn], Mode=OneWay}" Command="{Binding CreateManualRestorePointCommand}" MinHeight="34" Padding="14,0" Margin="0,0,8,0"/>
-<controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreAllBtn], Mode=OneWay, FallbackValue='RESTORE ALL'}" Command="{Binding RestoreAllSnapshotsCommand}" MinHeight="34" Padding="14,0" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}"/>
+</controls:ConfirmButton>
+<controls:ConfirmButton Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding Loc[Snapshots_RestoreAllBtn], Mode=OneWay, FallbackValue='RESTORE ALL'}" Command="{Binding RestoreAllSnapshotsCommand}" MinHeight="34" Padding="14,0" Margin="0,2,0,2" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}"/>
 </WrapPanel>
-<TextBlock Text="{Binding RestorePointBannerMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" HorizontalAlignment="Right" Visibility="{Binding HasRestorePointBanner, Converter={StaticResource BoolToVis}}"/>
+</WrapPanel>
+<TextBlock Text="{Binding RestorePointBannerMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasRestorePointBanner, Converter={StaticResource BoolToVis}}"/>
 </StackPanel>
-</Grid>
 <!-- Raw Snapshots -->
-<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}">
+<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsShowingRawSnapshots, Converter={StaticResource BoolToVis}}">
 <StackPanel Margin="0,0,4,12">
 <!-- Amber Inline Warning Banner for Corrupt Snapshots -->
 <Border Background="{DynamicResource WarningBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" ClipToBounds="True" Margin="0,0,0,10" Visibility="{Binding HasUnreadableSnapshots, Converter={StaticResource BoolToVis}}">
@@ -43,7 +45,7 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel Grid.Column="0">
 <WrapPanel Margin="0,0,0,4">
-<TextBlock Text="{Binding GameName}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
+<TextBlock Text="{Binding GameName}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,2"/>
 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="6,2">
 <TextBlock Text="{Binding Id, StringFormat={}{0:N}}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
 </Border>
@@ -52,7 +54,7 @@
 <TextBlock Text="{Binding ResultDisplay}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 <ItemsControl ItemsSource="{Binding ChangedItems}" Margin="0,4,0,0">
 <ItemsControl.ItemTemplate><DataTemplate>
-<TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2"><Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding BeforeValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" → "/><Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" "/><Run Text="{Binding RestoreError, Mode=OneWay}"/></TextBlock>
+<TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2"><Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding BeforeValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" → "/><Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" "/><Run Text="{Binding RestoreError, Mode=OneWay}"/></TextBlock>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>
 </StackPanel>
@@ -70,11 +72,11 @@
 <Grid Grid.Row="1" Visibility="{Binding IsShowingSessionHistory, Converter={StaticResource BoolToVis}}">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <WrapPanel Margin="0,0,0,12">
-<StackPanel Width="240" Margin="0,0,12,6">
+<StackPanel Width="220" Margin="0,0,12,6">
 <TextBlock Text="{Binding HistoryLabels.Search}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
 <TextBox Text="{Binding SessionHistoryQuery, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding HistoryLabels.Search}" AutomationProperties.AutomationId="Snapshots.SessionSearch"/>
 </StackPanel>
-<StackPanel Width="245" Margin="0,0,0,6">
+<StackPanel Width="220" Margin="0,0,0,6">
 <TextBlock Text="{Binding HistoryLabels.Filter}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
 <ComboBox ItemsSource="{Binding SessionHistoryFilterOptions}" SelectedValue="{Binding SessionHistoryFilter}" SelectedValuePath="Id" DisplayMemberPath="Label" AutomationProperties.Name="{Binding HistoryLabels.Filter}"/>
 </StackPanel>
@@ -102,7 +104,7 @@
 </Grid>
 <!-- Change Ledger -->
 <Grid Grid.Row="1" Visibility="{Binding IsShowingChangeLedger, Converter={StaticResource BoolToVis}}">
-<ScrollViewer VerticalScrollBarVisibility="Auto">
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="0,0,4,12">
 <TextBlock Text="{Binding Loc[Snapshots_ChangeLedger_Empty], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding IsChangeLedgerEmpty, Converter={StaticResource BoolToVis}}"/>
 <ItemsControl ItemsSource="{Binding ChangeHistoryEntries}">
@@ -110,11 +112,11 @@
 <Border Style="{StaticResource SurfaceCard}" Margin="0,0,0,8" Padding="14,12">
 <StackPanel>
 <WrapPanel Margin="0,0,0,4">
-<TextBlock Text="{Binding TargetName}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,0">
+<TextBlock Text="{Binding TargetName}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,2"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,2">
 <TextBlock Text="{Binding SourceCategory}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium"/>
 </Border>
-<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2">
+<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,0,2">
 <TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource BadgeKeepTextBrush}" FontSize="12" FontWeight="Medium"/>
 </Border>
 </WrapPanel>
@@ -130,7 +132,7 @@
 </Grid>
 <!-- Legacy Backups -->
 <Grid Grid.Row="1" Visibility="{Binding IsShowingLegacyBackups, Converter={StaticResource BoolToVis}}">
-<ScrollViewer VerticalScrollBarVisibility="Auto">
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="0,0,4,12">
 <TextBlock Text="{Binding Loc[Snapshots_LegacyBackups_Empty], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding IsLegacyBackupsEmpty, Converter={StaticResource BoolToVis}}"/>
 <ItemsControl ItemsSource="{Binding LegacyBackupEntries}">
@@ -140,7 +142,7 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel Grid.Column="0" Margin="0,0,12,0">
 <WrapPanel Margin="0,0,0,4">
-<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
+<TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,2"/>
 <Border Background="{DynamicResource BadgeOptionalBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2">
 <TextBlock Text="{Binding BackupType}" Foreground="{DynamicResource BadgeOptionalTextBrush}" FontSize="12" FontWeight="Medium"/>
 </Border>
@@ -161,7 +163,7 @@
 </ScrollViewer>
 </Grid>
 <!-- Session Details -->
-<ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto" Visibility="{Binding IsShowingSession, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSessionVisibilityChanged">
+<ScrollViewer Grid.RowSpan="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsShowingSession, Converter={StaticResource BoolToVis}}" IsVisibleChanged="OnSessionVisibilityChanged">
 <StackPanel Margin="0,0,4,12">
 <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12" Content="{Binding SessionDetailsBackLabel}" Command="{Binding CloseSessionDetailsCommand}"/>
 <Border Style="{StaticResource SurfaceCard}">

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Veloce.Core.Configuration;
@@ -14,6 +15,8 @@ public partial class MainViewModel
     private DispatcherTimer? _monitoringSchedule;
     private GameMonitoringPolicy _appliedMonitoringPolicy;
     private int? _monitoringModeIndex;
+    private string? _monitoringStartText;
+    private string? _monitoringEndText;
 
     public GameMonitoringText MonitoringText => new(Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase));
 
@@ -30,19 +33,53 @@ public partial class MainViewModel
     }
 
     public bool MonitoringUsesSchedule => MonitoringModeIndex == (int)GameMonitoringMode.Scheduled;
-    public string MonitoringStartText { get => field ?? Config.MonitoringStart.ToString("HH:mm", CultureInfo.InvariantCulture); set { if (SetProperty(ref field, value)) RefreshUnsavedSettingsState(); } }
-    public string MonitoringEndText { get => field ?? Config.MonitoringEnd.ToString("HH:mm", CultureInfo.InvariantCulture); set { if (SetProperty(ref field, value)) RefreshUnsavedSettingsState(); } }
+    public string MonitoringStartText
+    {
+        get => _monitoringStartText ?? Config.MonitoringStart.ToString("HH:mm", CultureInfo.InvariantCulture);
+        set { if (SetProperty(ref _monitoringStartText, value)) RefreshUnsavedSettingsState(); }
+    }
+    public string MonitoringEndText
+    {
+        get => _monitoringEndText ?? Config.MonitoringEnd.ToString("HH:mm", CultureInfo.InvariantCulture);
+        set { if (SetProperty(ref _monitoringEndText, value)) RefreshUnsavedSettingsState(); }
+    }
 
     public ICommand LaunchMonitoredGameCommand => field ??= new RelayCommand<GameProfile>(LaunchMonitoredGame,
         profile => !App.IsSafeMode && _gameDetectionEngine != null && profile is { IsEnabled: true, IsExecutableFound: true });
+
+    private void SyncMonitoringSettingsFromConfig()
+    {
+        _monitoringModeIndex = null;
+        _monitoringStartText = null;
+        _monitoringEndText = null;
+        Notify(nameof(MonitoringModeIndex), nameof(MonitoringUsesSchedule), nameof(MonitoringStartText), nameof(MonitoringEndText));
+    }
+
+    private void StopMonitoringSchedule()
+    {
+        if (_monitoringSchedule == null) return;
+        _monitoringSchedule.Stop();
+        _monitoringSchedule.Tick -= OnMonitoringScheduleTick;
+        _monitoringSchedule = null;
+    }
+
+    private void OnMonitoringScheduleTick(object? sender, EventArgs e)
+    {
+        if (_disposed || IsShuttingDown)
+        {
+            StopMonitoringSchedule();
+            return;
+        }
+        RefreshScheduledDiscovery();
+    }
 
     private bool TryPrepareMonitoringSettings()
     {
         if (MonitoringUsesSchedule)
         {
             string[] formats = ["HH:mm", "H:mm"];
-            if (!TimeOnly.TryParseExact(MonitoringStartText.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
-                !TimeOnly.TryParseExact(MonitoringEndText.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) ||
+            if (!TimeOnly.TryParseExact((MonitoringStartText ?? string.Empty).Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
+                !TimeOnly.TryParseExact((MonitoringEndText ?? string.Empty).Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var end) ||
                 start == end)
             { ShowError(MonitoringText["Title"], MonitoringText["InvalidTime"], MonitoringText["TimeHelp"]); return false; }
             (Config.MonitoringStart, Config.MonitoringEnd) = (start, end);
@@ -53,16 +90,23 @@ public partial class MainViewModel
 
     private void ApplyMonitoringSettings()
     {
-        _monitoringSchedule?.Stop();
         _appliedMonitoringPolicy = new(Config.MonitoringMode, Config.MonitoringStart, Config.MonitoringEnd);
         RefreshScheduledDiscovery();
-        if (App.IsSafeMode || _gameDetectionEngine == null || _appliedMonitoringPolicy.Mode != GameMonitoringMode.Scheduled) return;
-        if (_monitoringSchedule == null)
+        RunOnUI(() =>
         {
-            _monitoringSchedule = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
-            _monitoringSchedule.Tick += (_, _) => RefreshScheduledDiscovery();
-        }
-        _monitoringSchedule.Start();
+            StopMonitoringSchedule();
+            if (_disposed || IsShuttingDown || App.IsSafeMode || _gameDetectionEngine == null || _appliedMonitoringPolicy.Mode != GameMonitoringMode.Scheduled) return;
+            var disp = Application.Current?.Dispatcher;
+            if (disp != null && (disp.HasShutdownStarted || disp.HasShutdownFinished)) return;
+            _monitoringSchedule = disp != null
+                ? new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, OnMonitoringScheduleTick, disp)
+                : new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+            if (disp == null)
+            {
+                _monitoringSchedule.Tick += OnMonitoringScheduleTick;
+                _monitoringSchedule.Start();
+            }
+        });
     }
 
     private void RefreshScheduledDiscovery() => _gameDetectionEngine?.SetDiscoveryEnabled(
@@ -77,7 +121,7 @@ public partial class MainViewModel
             var file = Path.GetFullPath(profile.ExecutablePath);
             process = Process.Start(new ProcessStartInfo(file)
             {
-                Arguments = profile.LaunchArguments ?? string.Empty, WorkingDirectory = Path.GetDirectoryName(file)!, UseShellExecute = true
+                Arguments = profile.LaunchArguments ?? string.Empty, WorkingDirectory = Path.GetDirectoryName(file) ?? string.Empty, UseShellExecute = true
             });
             if (process == null || !_gameDetectionEngine.TrackLaunchedGame(profile, process))
             { ShowError(MonitoringText["Title"], MonitoringText["CouldNotWatch"], MonitoringText["HandoffHelp"]); return; }

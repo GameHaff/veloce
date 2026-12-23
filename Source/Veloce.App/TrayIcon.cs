@@ -17,6 +17,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Func<bool> _isVisible;
     private IntPtr _window;
     private IconData _data;
+    private bool _disposed;
 
     public TrayIcon(Action open, Action hide, Action exit, Func<bool> isVisible)
     {
@@ -28,7 +29,8 @@ internal sealed class TrayIcon : IDisposable
             // Hidden top-level windows receive Explorer broadcasts, unlike a message-only window.
             _window = CreateWindowEx(0x80, TrayWindowClass, "Veloce notification icon", 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, _module, IntPtr.Zero);
             if (_window == IntPtr.Zero) throw new Win32Exception();
-            if (ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out var icon, 1) != 1 || icon == IntPtr.Zero)
+            string? exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath) || ExtractIconEx(exePath, 0, IntPtr.Zero, out var icon, 1) != 1 || icon == IntPtr.Zero)
                 throw new InvalidOperationException("Could not load the Veloce executable icon.");
             _data = new IconData
             {
@@ -43,14 +45,14 @@ internal sealed class TrayIcon : IDisposable
 
     private bool RegisterIcon() => ShellNotifyIcon(AddIcon, ref _data) && ShellNotifyIcon(SetVersion, ref _data);
 
-    public void ShowNotification(string title, string message) { if (_data.Icon != IntPtr.Zero && !string.IsNullOrWhiteSpace(message)) { var balloon = _data with { Flags = _data.Flags | InfoFlag, InfoFlags = InfoIconFlag, InfoTitle = TrimForNotify(title, 63), Info = TrimForNotify(message, 255) }; ShellNotifyIcon(ModifyIcon, ref balloon); } }
+    public void ShowNotification(string title, string message) { if (!_disposed && _data.Icon != IntPtr.Zero && !string.IsNullOrWhiteSpace(message)) { var balloon = _data with { Flags = _data.Flags | InfoFlag, InfoFlags = InfoIconFlag, InfoTitle = TrimForNotify(title, 63), Info = TrimForNotify(message, 255) }; ShellNotifyIcon(ModifyIcon, ref balloon); } }
     internal static string TrimForNotify(string? text, int maxLen) => string.IsNullOrWhiteSpace(text) || maxLen <= 0 ? string.Empty : text.Trim() is var s && s.Length <= maxLen ? s : maxLen == 1 ? s[..1] : s[..(maxLen - 1)] + "…";
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam)
     {
         if (message == _taskbarCreated && message != 0)
         {
-            if (_data.Icon != IntPtr.Zero) RegisterIcon();
+            if (!_disposed && _data.Icon != IntPtr.Zero) RegisterIcon();
             return IntPtr.Zero;
         }
         if (message == CallbackMessage && (uint)(lParam.ToInt64() & 0xFFFF0000) >> 16 == IconId)
@@ -88,6 +90,8 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         if (_data.Icon != IntPtr.Zero) { ShellNotifyIcon(DeleteIcon, ref _data); DestroyIcon(_data.Icon); _data.Icon = IntPtr.Zero; }
         if (_window != IntPtr.Zero) { DestroyWindow(_window); _window = IntPtr.Zero; }
         UnregisterClass(TrayWindowClass, _module);

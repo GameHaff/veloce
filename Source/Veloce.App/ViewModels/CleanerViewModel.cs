@@ -30,7 +30,7 @@ public class CleanerViewModel : ViewModelBase
     public async Task ScanCleanerAsync()
     {
         if (System.Threading.Interlocked.CompareExchange(ref _isOperating, 1, 0) != 0) return;
-        CommandManager.InvalidateRequerySuggested();
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
         SetBusyAction(true, Loc["Cleaner_Title"]);
         CleanerStage = CleanerStage.Scanning;
         try
@@ -47,6 +47,7 @@ public class CleanerViewModel : ViewModelBase
         }
         finally
         {
+            if (CleanerStage == CleanerStage.Scanning) CleanerStage = CleanerStage.ReadyToScan;
             System.Threading.Interlocked.Exchange(ref _isOperating, 0);
             SetBusyAction(false, string.Empty);
             RunOnUI(CommandManager.InvalidateRequerySuggested);
@@ -58,8 +59,8 @@ public class CleanerViewModel : ViewModelBase
         var targets = CleanerResults.Where(r => r.IsSelected).ToList();
         if (targets.Count == 0) return;
         if (System.Threading.Interlocked.CompareExchange(ref _isOperating, 1, 0) != 0) return;
-        CommandManager.InvalidateRequerySuggested();
-        SetBusyAction(true, Loc["Cleaner_Btn_Clean"]);
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
+        SetBusyAction(true, Loc["Cleaner_Cleaning"]);
         try
         {
             var report = await _cleanerEngine.CleanSelectedAsync(targets.Select(t => t.CategoryName));
@@ -85,11 +86,15 @@ public class CleanerViewModel : ViewModelBase
         UpdateCleanableTotal();
     }
 
-    private void UpdateCleanableTotal() => CleanableBytesFormatted = FormatBytes(CleanerResults.Where(r => r.IsSelected).Sum(r => r.BytesTotal));
+    private void UpdateCleanableTotal()
+    {
+        CleanableBytesFormatted = FormatBytes(CleanerResults.Where(r => r.IsSelected).Sum(r => r.BytesTotal));
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
+    }
 
     private static string FormatBytes(long bytes) => bytes switch
     {
-        0 => "0 MB",
+        <= 0 => "0 MB",
         < 1024 * 1024 => "< 1 MB",
         _ => (bytes / 1048576.0) is var mb && mb < 1000 ? $"{mb:F1} MB" : $"{bytes / (1048576.0 * 1024.0):F2} GB"
     };

@@ -24,7 +24,7 @@ public partial class MainViewModel
     {
         string target = _boostEngine?.Optimizers.FirstOrDefault(c => c.Id == item.Category)?.Name ?? item.TargetName;
         string original = ConflictValueDisplay(item.Category, item.BeforeValue), observed = ConflictValueDisplay(item.Category, item.RestoreConflictValue);
-        return new(snapshotId, index, target, item.Category, item.RestoreConflictValue!, original,
+        return new(snapshotId, index, target, item.Category, item.RestoreConflictValue ?? string.Empty, original,
             ConflictValueDisplay(item.Category, item.AfterActualValue), observed,
             string.Format(Loc["Conflict_RestorePrompt"], target, observed, original), string.Format(Loc["Conflict_KeepPrompt"], target, observed));
     }
@@ -44,7 +44,11 @@ public partial class MainViewModel
         var snapshot = snapshots.FirstOrDefault(c => c.Id == row.SnapshotId);
         if (snapshot == null || row.ItemIndex < 0 || row.ItemIndex >= snapshot.Items.Count || snapshot.Items[row.ItemIndex].Category != row.Category) return;
 
-        if (_gameSessions.Values.Any(g => !g.Ended) || (!keepCurrentValue && snapshots.Any(o => o.Id != snapshot.Id && o.IsActive && o.Items.Any(i => i.NeedsRestore && i.Category == row.Category))))
+        bool hasActiveSession;
+        lock (_sessionStateLock)
+            hasActiveSession = _gameSessions.Values.Any(g => !g.Ended);
+
+        if (hasActiveSession || (!keepCurrentValue && snapshots.Any(o => o.Id != snapshot.Id && o.IsActive && o.Items.Any(i => i.NeedsRestore && i.Category == row.Category))))
         { ShowError(Loc["Conflict_Title"], Loc["Conflict_Blocked"], string.Empty); return; }
 
         await RunBusyAsync(async () =>

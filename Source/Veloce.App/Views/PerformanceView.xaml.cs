@@ -7,12 +7,27 @@ public partial class PerformanceView : UserControl
 {
     private bool? compactLayout;
 
-    public PerformanceView() => InitializeComponent();
+    public PerformanceView()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e) => ApplyResponsiveLayout(ActualWidth);
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) => compactLayout = null;
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (CaptureControlCard == null || CaptureResultsCard == null || !e.WidthChanged) return;
-        bool compact = e.NewSize.Width < 740;
+        if (!e.WidthChanged) return;
+        ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        if (CaptureControlCard == null || CaptureResultsCard == null || !double.IsFinite(width) || width <= 0) return;
+        bool compact = width < 740;
         if (compactLayout == compact) return;
         compactLayout = compact;
         if (compact)

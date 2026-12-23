@@ -20,6 +20,8 @@
 <RowDefinition Height="Auto"/>
 <RowDefinition Height="Auto"/>
 <RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
 </Grid.RowDefinitions>
 <!-- Row 0: Hero (8 cols) -->
 <Border x:Name="Hero" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="8" Style="{StaticResource SurfaceCard}" Background="{DynamicResource HeroBrush}" Margin="0,0,12,12" MinHeight="176" ClipToBounds="True">
@@ -35,15 +37,7 @@
 <StackPanel Grid.Column="1">
 <TextBlock Text="{Binding DashboardFlow.Title}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
 <TextBlock Text="{Binding DashboardFlow.NextStep}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="13"/>
-<TextBlock Text="{Binding LiveFrameDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap">
-<TextBlock.Style>
-<Style TargetType="TextBlock">
-<Style.Triggers>
-<DataTrigger Binding="{Binding LiveFrameDisplay}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-</Style.Triggers>
-</Style>
-</TextBlock.Style>
-</TextBlock>
+<TextBlock Text="{Binding LiveFrameDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding LiveFrameDisplay, Converter={StaticResource StringToVis}}"/>
 <UniformGrid Columns="3" Margin="0,12,0,0">
 <Border Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
 <Border.Style>
@@ -133,10 +127,11 @@
 <!-- CPU Card -->
 <Border Style="{StaticResource SurfaceCard}" Margin="0,0,12,0" Padding="16">
 <StackPanel>
-<DockPanel>
-<TextBlock DockPanel.Dock="Right" Text="{Binding CpuClockGhz, StringFormat={}{0:F1} GHz, TargetNullValue=—}" ToolTip="{Binding Loc[Ui_CpuClock], Mode=OneWay}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
-<TextBlock Text="CPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-</DockPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="CPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding CpuClockGhz, StringFormat={}{0:F1} GHz, TargetNullValue=—}" ToolTip="{Binding Loc[Ui_CpuClock], Mode=OneWay}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
 <TextBlock Text="{Binding DashboardCpuUsage, StringFormat={}{0:F0}%, TargetNullValue=—}" Margin="0,6,0,8">
 <TextBlock.Style>
 <Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
@@ -163,10 +158,11 @@
 <!-- RAM Card -->
 <Border Style="{StaticResource SurfaceCard}" Margin="0,0,12,0" Padding="16">
 <StackPanel>
-<DockPanel>
-<TextBlock DockPanel.Dock="Right" Text="{Binding RamDetails}" ToolTip="{Binding RamDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="170"/>
-<TextBlock Text="{Binding Loc[Dash_Metric_Ram_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-</DockPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="{Binding Loc[Dash_Metric_Ram_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding RamDetails}" ToolTip="{Binding RamDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
 <TextBlock Text="{Binding RamUsage, StringFormat={}{0:F0}%}" Margin="0,6,0,8">
 <TextBlock.Style>
 <Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
@@ -193,10 +189,11 @@
 <!-- GPU Card -->
 <Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="16">
 <StackPanel>
-<DockPanel>
-<TextBlock DockPanel.Dock="Right" Text="{Binding GpuDetails}" ToolTip="{Binding GpuDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="170"/>
-<TextBlock Text="GPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-</DockPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="GPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding GpuDetails}" ToolTip="{Binding GpuDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
 <TextBlock Text="{Binding DashboardGpuUsage, StringFormat={}{0:F0}%, TargetNullValue=—}" Margin="0,6,0,8">
 <TextBlock.Style>
 <Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
@@ -226,11 +223,16 @@
 <Border x:Name="GamesPanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="8" Style="{StaticResource SurfaceCard}" Margin="0,0,12,12" MinHeight="148">
 <StackPanel>
 <DockPanel Margin="0,0,0,12">
-<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Games_AddGame], Mode=OneWay}" Command="{Binding AddGameCommand}" Padding="10,4" MinHeight="30" FontSize="12"/>
-<StackPanel Orientation="Horizontal">
-<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
-<TextBlock Text="{Binding Loc[Ui_DashboardGames], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding AddGameCommand}" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconPlus}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Games_AddGame], Mode=OneWay}" VerticalAlignment="Center"/>
 </StackPanel>
+</Button>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock Text="{Binding Loc[Ui_DashboardGames], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+</DockPanel>
 </DockPanel>
 <TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
 <TextBlock.Style>
@@ -261,7 +263,7 @@
 </Style>
 </Button.Style>
 <StackPanel>
-<Border Background="{DynamicResource HeroBrush}" Width="40" Height="40" CornerRadius="8" HorizontalAlignment="Left" Margin="0,0,0,8">
+<Border Background="{DynamicResource HeroBrush}" Width="40" Height="40" CornerRadius="{StaticResource ControlRadius}" HorizontalAlignment="Left" Margin="0,0,0,8">
 <Grid>
 <TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="18" HorizontalAlignment="Center" Foreground="{DynamicResource AccentVioletBrush}"/>
 <Image Source="{Binding ExecutablePath, Converter={StaticResource GameArtwork}}" Width="26" Height="26"/>
@@ -305,11 +307,11 @@
 <Border x:Name="Restore" Grid.Row="2" Grid.Column="8" Grid.ColumnSpan="4" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" MinHeight="148">
 <StackPanel>
 <DockPanel Margin="0,0,0,12">
-<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewChanges], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Snapshots" Padding="10,4" MinHeight="30" FontSize="12"/>
-<StackPanel Orientation="Horizontal">
-<TextBlock Style="{StaticResource LineIcon}" Text="&#xE72B;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewChanges], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Snapshots" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0"/>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE72B;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
 <TextBlock Text="{Binding Loc[Ui_RestoreStatus], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-</StackPanel>
+</DockPanel>
 </DockPanel>
 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10" Margin="0,0,0,8">
 <TextBlock Text="{Binding DashboardRestoreStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -330,11 +332,11 @@
 <Border x:Name="Activity" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="12" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12">
 <StackPanel>
 <DockPanel Margin="0,0,0,8">
-<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewAllActivity], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Logs" Padding="10,4" MinHeight="30" FontSize="12"/>
-<StackPanel Orientation="Horizontal">
-<TextBlock Style="{StaticResource LineIcon}" Text="&#xE81C;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewAllActivity], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Logs" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0"/>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE81C;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
 <TextBlock Text="{Binding Loc[Dash_RecentActivity], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-</StackPanel>
+</DockPanel>
 </DockPanel>
 <TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
 <ItemsControl ItemsSource="{Binding DashboardActivity}">

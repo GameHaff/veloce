@@ -27,8 +27,15 @@ public partial class MainViewModel
     private ActiveGameSession? _activeGameSession { get { lock (_sessionStateLock) return _gameSessions.Values.FirstOrDefault(); } }
     private string? _sessionDetailsId;
 
-    public SnapshotRecord? LastGameSession => Snapshots.Where(s => s.GameSession?.EndedAt != null).MaxBy(s => s.GameSession!.EndedAt);
-    public SnapshotRecord? SessionDetails => Snapshots.FirstOrDefault(s => s.Id == _sessionDetailsId);
+    public SnapshotRecord? LastGameSession
+    {
+        get { lock (_snapshotsLock) return Snapshots.Where(s => s.GameSession?.EndedAt != null).MaxBy(s => s.GameSession!.EndedAt); }
+    }
+
+    public SnapshotRecord? SessionDetails
+    {
+        get { lock (_snapshotsLock) return Snapshots.FirstOrDefault(s => s.Id == _sessionDetailsId); }
+    }
     public bool IsShowingSession => SessionDetails != null;
     public bool IsShowingSnapshotList => !IsShowingSession;
     public bool HasLastGameSession => LastGameSession != null;

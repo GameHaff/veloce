@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -7,10 +8,14 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Veloce.App.Cli;
+using Veloce.App.Converters;
 using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
@@ -31,7 +36,7 @@ public partial class App : Application
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWaitHandle;
     private TrayIcon? _trayIcon;
-    private bool _windowStylesLoaded, _hidingMainWindow, _exiting, _shutdownComplete, _windowWasMaximized;
+    private bool _windowStylesLoaded, _hidingMainWindow, _exiting, _shutdownComplete, _windowWasMaximized, _userPreferenceSubscribed;
     private Rect? _windowBounds;
     public static bool IsSafeMode { get; set; }
 
@@ -55,27 +60,76 @@ public partial class App : Application
         return !theme.Equals("System", StringComparison.OrdinalIgnoreCase) || !IsSystemLightTheme();
     }
 
-    internal static void ApplyTitleBarTheme(Window? window)
+    internal static void ApplyTitleBarTheme(Window? window) => ApplyTitleBarTheme(window, IsDarkThemeActive());
+
+    private static void ApplyTitleBarTheme(Window? window, bool isDark)
     {
         if (window == null) return;
-        try { IntPtr hwnd = new WindowInteropHelper(window).Handle; if (hwnd != IntPtr.Zero) { int dark = IsDarkThemeActive() ? 1 : 0; DwmSetWindowAttribute(hwnd, Environment.OSVersion.Version.Build >= 18985 ? DWMWA_USE_IMMERSIVE_DARK_MODE : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref dark, sizeof(int)); } } catch { }
+        try { IntPtr hwnd = new WindowInteropHelper(window).Handle; if (hwnd != IntPtr.Zero) { int dark = isDark ? 1 : 0; DwmSetWindowAttribute(hwnd, Environment.OSVersion.Version.Build >= 18985 ? DWMWA_USE_IMMERSIVE_DARK_MODE : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref dark, sizeof(int)); } } catch { }
     }
 
-    public static void ApplyTheme(string themeMode)
+    public static void ApplyTheme(string? themeMode)
     {
         try
         {
             if (Current is not { } app) return;
-            bool useLight = themeMode.Equals("Light", StringComparison.OrdinalIgnoreCase) || (themeMode.Equals("System", StringComparison.OrdinalIgnoreCase) && IsSystemLightTheme());
+            string mode = string.IsNullOrWhiteSpace(themeMode) ? "Dark" : themeMode;
+            bool useLight = mode.Equals("Light", StringComparison.OrdinalIgnoreCase) || (mode.Equals("System", StringComparison.OrdinalIgnoreCase) && IsSystemLightTheme());
             string dictName = useLight ? "Colors.Light.xaml" : "Colors.Dark.xaml";
+            var next = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/{dictName}", UriKind.Absolute) };
             var dicts = app.Resources.MergedDictionaries;
-            if (dicts.FirstOrDefault(d => d.Source != null && d.Source.OriginalString.Contains("Colors.")) is { } old) dicts.Remove(old);
-            dicts.Insert(0, new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/{dictName}", UriKind.Absolute) });
+            int existingIndex = -1;
+            for (int i = 0; i < dicts.Count; i++)
+            {
+                if (dicts[i].Source != null && dicts[i].Source.OriginalString.Contains("Colors.", StringComparison.OrdinalIgnoreCase))
+                {
+                    existingIndex = i;
+                    break;
+                }
+            }
+            if (existingIndex >= 0) dicts[existingIndex] = next;
+            else dicts.Insert(0, next);
             Logger.Info($"Applied theme: {dictName}", "App");
-            Logger.Info($"[ThemeSnapshot] Mode={themeMode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
-            foreach (Window w in app.Windows) if (w is MainWindow mw) mw.ApplyTitleBarTheme(); else ApplyTitleBarTheme(w);
+            Logger.Info($"[ThemeSnapshot] Mode={mode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
+            foreach (Window w in app.Windows)
+            {
+                ApplyTitleBarTheme(w, !useLight);
+                RefreshThemeAwareBindings(w);
+            }
         }
         catch (Exception ex) { Logger.Error($"Failed to apply theme {themeMode}: {ex.Message}", "App"); }
+    }
+
+    private static void RefreshThemeAwareBindings(DependencyObject root)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            var localValues = current.GetLocalValueEnumerator();
+            while (localValues.MoveNext())
+            {
+                var entry = localValues.Current;
+                if (BindingOperations.GetBindingExpression(current, entry.Property) is { ParentBinding.Converter: IThemeAwareConverter } expr)
+                    expr.UpdateTarget();
+            }
+
+            if (current is Visual || current is Visual3D)
+            {
+                int count = VisualTreeHelper.GetChildrenCount(current);
+                for (int i = 0; i < count; i++)
+                    stack.Push(VisualTreeHelper.GetChild(current, i));
+            }
+        }
+    }
+
+    private void OnSystemUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (_exiting || e.Category != UserPreferenceCategory.General) return;
+        if (!string.Equals(ConfigurationManager.Current.Theme, "System", StringComparison.OrdinalIgnoreCase)) return;
+        if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => { if (!_exiting) ApplyTheme("System"); }));
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -168,6 +222,11 @@ public partial class App : Application
             {
                 ApplyTheme(ConfigurationManager.Current.Theme);
                 Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Theme.xaml", UriKind.Absolute) });
+                if (!_userPreferenceSubscribed)
+                {
+                    SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+                    _userPreferenceSubscribed = true;
+                }
                 _windowStylesLoaded = true;
             }
             if (MainWindow == null)
@@ -268,6 +327,11 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true; Logger.Info("Veloce Application Shutting Down.", "App");
+        if (_userPreferenceSubscribed)
+        {
+            SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+            _userPreferenceSubscribed = false;
+        }
         try { _showWindowWaitHandle?.Unregister(null); } catch { }
         _showWindowWaitHandle = null;
         _showWindowEvent?.Dispose(); _showWindowEvent = null;

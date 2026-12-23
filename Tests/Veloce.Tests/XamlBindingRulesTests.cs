@@ -97,6 +97,7 @@ namespace Veloce.Tests
             foreach (string globalFile in new[]
                      {
                          Path.Combine(appDir, "App.xaml"),
+                         Path.Combine(appDir, "Themes", "Icons.xaml"),
                          Path.Combine(appDir, "Themes", "Theme.xaml"),
                          Path.Combine(appDir, "Themes", "Colors.Dark.xaml"),
                          Path.Combine(appDir, "Themes", "Colors.Light.xaml")

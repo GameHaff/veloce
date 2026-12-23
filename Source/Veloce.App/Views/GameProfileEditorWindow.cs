@@ -24,15 +24,17 @@ internal sealed class GameProfileEditorWindow : Window
         AutomationProperties.SetAutomationId(this, "GameProfile.Editor");
         FontFamily = owner.FontFamily; Icon = owner.Icon;
         SizeToContent = SizeToContent.Height;
-        Width = Math.Min(520, Math.Max(360, owner.ActualWidth - 24));
-        MaxHeight = Math.Max(260, owner.ActualHeight - 20);
+        double ownerWidth = double.IsFinite(owner.ActualWidth) && owner.ActualWidth > 0 ? owner.ActualWidth : 760;
+        double ownerHeight = double.IsFinite(owner.ActualHeight) && owner.ActualHeight > 0 ? owner.ActualHeight : 500;
+        Width = Math.Min(520, Math.Max(360, ownerWidth - 24));
+        MaxHeight = Math.Max(260, ownerHeight - 20);
         ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "BgMainBrush");
         SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         SourceInitialized += (_, _) => App.ApplyTitleBarTheme(this);
 
         var body = new StackPanel { Margin = new Thickness(20) };
-        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body };
+        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = body };
         body.Children.Add(new TextBlock { Text = gameName, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
 
         string boostLabel = loc["Games_AutoBoost"], restoreLabel = loc["Settings_AutoRestore"],
@@ -75,6 +77,7 @@ internal sealed class GameProfileEditorWindow : Window
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         var cancel = new Button { IsCancel = true, Content = loc["Common_Cancel"], Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         var save = new Button { IsDefault = true, Content = loc["Common_Save"] };
         save.SetResourceReference(StyleProperty, "PrimaryButton");
         AutomationProperties.SetAutomationId(save, "GameProfile.Save");
@@ -96,7 +99,7 @@ internal sealed class GameProfileEditorWindow : Window
             Add(restoreLabel, original.AutoRestore, draft.AutoRestore, Enabled);
             Add(mouseAccelLabel, original.DisableMouseAcceleration, draft.DisableMouseAcceleration, Enabled);
             Add(priorityLabel, original.Priority, draft.Priority, v => priorities.FirstOrDefault(o => o.Value == v)?.Label ?? v.ToString());
-            Add(powerLabel, original.PowerPlanGuid, draft.PowerPlanGuid, v => powerOptions.First(o => o.Value == v).Label);
+            Add(powerLabel, original.PowerPlanGuid, draft.PowerPlanGuid, v => powerOptions.FirstOrDefault(o => o.Value == v)?.Label ?? v);
             preview.Text = changes.Count == 0 ? Text("변경 사항 없음", "No changes") : string.Join(Environment.NewLine, changes);
             save.IsEnabled = changes.Count != 0;
         }
@@ -112,6 +115,7 @@ internal sealed class GameProfileEditorWindow : Window
     private static CheckBox AddToggle(Panel body, string label, bool value, string id)
     {
         var box = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 10, 0, 0) };
+        box.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         AutomationProperties.SetAutomationId(box, id);
         body.Children.Add(box);
         return box;
@@ -122,6 +126,7 @@ internal sealed class GameProfileEditorWindow : Window
         var caption = new Label { Content = label, Margin = new Thickness(0, 10, 0, 0) };
         caption.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         var box = new ComboBox { ItemsSource = options, DisplayMemberPath = nameof(Option<T>.Label), SelectedItem = options.FirstOrDefault(o => EqualityComparer<T>.Default.Equals(o.Value, selection)) };
+        box.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         caption.Target = box;
         AutomationProperties.SetAutomationId(box, id);
         AutomationProperties.SetName(box, label);

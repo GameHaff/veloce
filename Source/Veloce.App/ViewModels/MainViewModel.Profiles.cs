@@ -22,7 +22,10 @@ public partial class MainViewModel
         var editor = new GameProfileEditorWindow(owner, profile.Name, original, PowerPlanOptimizer.EnumerateAllSchemes(),
             candidate =>
             {
-                if (_gameSessions.Values.Any(session => session.Session.ProfileId == profile.Id))
+                bool activeForProfile;
+                lock (_sessionStateLock)
+                    activeForProfile = _gameSessions.Values.Any(session => session.Session.ProfileId == profile.Id);
+                if (activeForProfile)
                     return korean ? "게임을 종료한 뒤 프로필을 저장하세요." : "End the game session before saving this profile.";
 
                 return repository.TryUpdateSettings(profile.Id, original, candidate) switch

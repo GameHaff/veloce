@@ -6,11 +6,12 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Border Grid.Column="0" Background="{DynamicResource AccentOrangeBrush}"/>
 <StackPanel Grid.Column="1" Margin="14,12">
-<StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,0,6,0"/>
-<TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_Title], Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="13" FontWeight="SemiBold"/>
-</StackPanel>
-<TextBlock Text="{Binding Target}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,6"/>
+<Grid Margin="0,0,0,4">
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE7BA;" FontSize="14" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,0,6,0" VerticalAlignment="Top"/>
+<TextBlock Grid.Column="1" Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_Title], Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+</Grid>
+<TextBlock Text="{Binding Target}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,6"/>
 <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Session_Before], Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Original, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/></TextBlock>
 <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Session_Applied], Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Applied, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/></TextBlock>
 <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ItemsControl}, Path=DataContext.Loc[Conflict_LastObserved], Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Observed, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/></TextBlock>

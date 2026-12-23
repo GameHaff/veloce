@@ -44,6 +44,12 @@
 <Color x:Key="BadgeUnknownText">#9CA3AF</Color>
 <Color x:Key="BadgeElevatedBg">#2E210F</Color>
 <Color x:Key="BadgeElevatedText">#F59E0B</Color>
+<Color x:Key="AccentVioletColor">#818CF8</Color>
+<Color x:Key="OnBrandColor">#FFFFFF</Color>
+<Color x:Key="RiskSafeBgColor">#15803D</Color>
+<Color x:Key="RiskAdvancedBgColor">#B45309</Color>
+<Color x:Key="RiskExperimentalBgColor">#B91C1C</Color>
+<Color x:Key="RiskUnknownBgColor">#475569</Color>
 <SolidColorBrush x:Key="BgMainBrush" Color="{StaticResource BgMainColor}"/>
 <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}"/>
 <SolidColorBrush x:Key="BgCardBrush" Color="{StaticResource BgCardColor}"/>
@@ -89,8 +95,12 @@
 <SolidColorBrush x:Key="BadgeElevatedBgBrush" Color="{StaticResource BadgeElevatedBg}"/>
 <SolidColorBrush x:Key="BadgeElevatedTextBrush" Color="{StaticResource BadgeElevatedText}"/>
 <SolidColorBrush x:Key="TransparentBrush" Color="Transparent"/>
-<SolidColorBrush x:Key="AccentVioletBrush" Color="#818CF8"/>
-<SolidColorBrush x:Key="OnBrandBrush" Color="#FFFFFF"/>
+<SolidColorBrush x:Key="AccentVioletBrush" Color="{StaticResource AccentVioletColor}"/>
+<SolidColorBrush x:Key="OnBrandBrush" Color="{StaticResource OnBrandColor}"/>
+<SolidColorBrush x:Key="RiskSafeBgBrush" Color="{StaticResource RiskSafeBgColor}"/>
+<SolidColorBrush x:Key="RiskAdvancedBgBrush" Color="{StaticResource RiskAdvancedBgColor}"/>
+<SolidColorBrush x:Key="RiskExperimentalBgBrush" Color="{StaticResource RiskExperimentalBgColor}"/>
+<SolidColorBrush x:Key="RiskUnknownBgBrush" Color="{StaticResource RiskUnknownBgColor}"/>
 <LinearGradientBrush x:Key="BrandGradientBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#2563EB" Offset="0"/><GradientStop Color="#1D4ED8" Offset="1"/></LinearGradientBrush>
 <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#171C28" Offset="0"/><GradientStop Color="#12151D" Offset="1"/></LinearGradientBrush>
 </ResourceDictionary>

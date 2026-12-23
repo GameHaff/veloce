@@ -1,6 +1,6 @@
 <UserControl x:Class="Veloce.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls">
-<ScrollViewer VerticalScrollBarVisibility="Auto">
-<StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Margin="0,0,0,24">
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Margin="0,0,4,24">
 <!-- Slim Action Toolbar (Title unified into 56px top header) -->
 <Grid Margin="0,0,0,14">
 <Grid.ColumnDefinitions>
@@ -80,7 +80,7 @@
 <TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE9D9;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,2,14,0" VerticalAlignment="Top"/>
 <StackPanel Grid.Column="1">
 <Label x:Name="MonitoringModeLabel" Target="{Binding ElementName=MonitoringModeSelector}" Content="{Binding MonitoringText[Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Padding="0,0,0,6"/>
-<ComboBox x:Name="MonitoringModeSelector" SelectedIndex="{Binding MonitoringModeIndex, Mode=TwoWay}" HorizontalAlignment="Left" MinWidth="220" AutomationProperties.AutomationId="Monitoring.Mode" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringModeLabel}">
+<ComboBox x:Name="MonitoringModeSelector" SelectedIndex="{Binding MonitoringModeIndex, Mode=TwoWay}" HorizontalAlignment="Left" MinWidth="180" MaxWidth="360" AutomationProperties.AutomationId="Monitoring.Mode" AutomationProperties.LabeledBy="{Binding ElementName=MonitoringModeLabel}">
 <ComboBoxItem Content="{Binding MonitoringText[Always], Mode=OneWay}"/>
 <ComboBoxItem Content="{Binding MonitoringText[Scheduled], Mode=OneWay}"/>
 <ComboBoxItem Content="{Binding MonitoringText[LaunchOnly], Mode=OneWay}"/>
@@ -197,7 +197,7 @@
 <TextBlock Text="{Binding Loc[Ui_About], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="14"/>
 <WrapPanel Margin="0,3,0,0">
 <TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,0,12,0"/>
-<TextBlock Text="{Binding DeploymentDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12"/>
+<TextBlock Text="{Binding DeploymentDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 </WrapPanel>
 </StackPanel>
 </Grid>

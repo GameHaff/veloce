@@ -16,13 +16,14 @@ public class DebloatViewModel : ViewModelBase
 {
     private readonly DebloatManager _debloatManager = new();
     private string _currentDebloatFilter = "All";
+    private int _isScanning;
     public LocalizationManager Loc => LocalizationManager.Instance;
     public ObservableCollection<AppxPackageItem> DebloatPackages { get; } = [];
     public ObservableCollection<DebloatHistoryRecord> DebloatHistory { get; } = [];
     public ICollectionView DebloatItemsView { get; }
 
     public string DebloatLastUpdated { get; set => SetProperty(ref field, value); } = "-";
-    public string DebloatSearchQuery { get; set { if (SetProperty(ref field, value)) { DebloatItemsView.Refresh(); UpdateDebloatSearchResultText(); } } } = string.Empty;
+    public string DebloatSearchQuery { get; set { if (SetProperty(ref field, value)) RunOnUI(() => { DebloatItemsView.Refresh(); UpdateDebloatSearchResultText(); }); } } = string.Empty;
     public string DebloatSearchResultText { get; set => SetProperty(ref field, value); } = string.Empty;
     public string CurrentDebloatFilter => _currentDebloatFilter;
     public bool IsShowingDebloatHistory => _currentDebloatFilter.Equals("History", StringComparison.OrdinalIgnoreCase);
@@ -37,20 +38,23 @@ public class DebloatViewModel : ViewModelBase
     {
         DebloatItemsView = CollectionViewSource.GetDefaultView(DebloatPackages);
         DebloatItemsView.Filter = FilterDebloatItem;
-        RefreshDebloatCommand = new RelayCommand(async _ => await RefreshDebloatAsync());
+        RefreshDebloatCommand = new RelayCommand(async _ => await RefreshDebloatAsync(), _ => System.Threading.Volatile.Read(ref _isScanning) == 0);
         SetDebloatFilterCommand = new RelayCommand(param =>
         {
             if (param is not string filter) return;
             _currentDebloatFilter = filter;
             if (IsShowingDebloatHistory) RefreshHistory();
-            DebloatItemsView.Refresh();
-            UpdateDebloatSearchResultText();
-            Notify(nameof(CurrentDebloatFilter), nameof(IsShowingDebloatHistory), nameof(IsShowingDebloatPackages), nameof(IsDebloatHistoryEmpty));
+            RunOnUI(() =>
+            {
+                DebloatItemsView.Refresh();
+                UpdateDebloatSearchResultText();
+                Notify(nameof(CurrentDebloatFilter), nameof(IsShowingDebloatHistory), nameof(IsShowingDebloatPackages), nameof(IsDebloatHistoryEmpty));
+            });
         });
         RefreshHistory();
     }
 
-    public void RefreshLocalizedText() => UpdateDebloatSearchResultText();
+    public void RefreshLocalizedText() => RunOnUI(UpdateDebloatSearchResultText);
 
     private bool FilterDebloatItem(object obj)
     {
@@ -68,9 +72,9 @@ public class DebloatViewModel : ViewModelBase
         if (!matchFilter) return false;
         if (string.IsNullOrWhiteSpace(DebloatSearchQuery)) return true;
         string q = DebloatSearchQuery.Trim();
-        return item.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               item.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               item.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase);
+        return item.Name?.Contains(q, StringComparison.OrdinalIgnoreCase) == true ||
+               item.Category?.Contains(q, StringComparison.OrdinalIgnoreCase) == true ||
+               item.Publisher?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private void UpdateDebloatSearchResultText()
@@ -93,6 +97,8 @@ public class DebloatViewModel : ViewModelBase
 
     public async Task RefreshDebloatAsync()
     {
+        if (System.Threading.Interlocked.CompareExchange(ref _isScanning, 1, 0) != 0) return;
+        RunOnUI(CommandManager.InvalidateRequerySuggested);
         SetBusyAction(true, Loc["Debloat_Title"]);
         try
         {
@@ -110,7 +116,12 @@ public class DebloatViewModel : ViewModelBase
                 DebloatLastUpdated = DateTime.Now.ToString("HH:mm");
             });
         }
-        finally { SetBusyAction(false, string.Empty); }
+        finally
+        {
+            System.Threading.Interlocked.Exchange(ref _isScanning, 0);
+            SetBusyAction(false, string.Empty);
+            RunOnUI(CommandManager.InvalidateRequerySuggested);
+        }
     }
 
     public Task<DebloatRemovalState> RemoveDebloatPackageAsync(AppxPackageItem package) => RemoveDebloatPackageCoreAsync(package, false);

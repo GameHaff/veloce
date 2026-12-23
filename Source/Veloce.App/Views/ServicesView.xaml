@@ -5,25 +5,32 @@
 <Grid Grid.Row="0" Margin="0,0,0,12">
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Services_Subtitle], Mode=OneWay, FallbackValue='실행 중인 서비스와 기능을 확인하고 필요할 때만 직접 관리할 수 있습니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,0,8,0" VerticalAlignment="Center">
+<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding ServicesLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Services_ScanBtn], Mode=OneWay, FallbackValue='새로고침'}" Command="{Binding RefreshServicesCommand}" MinHeight="34" Padding="14,0"/>
+<Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshServicesCommand}" MinHeight="34" Padding="14,0" Margin="0,2,0,2">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconSearch}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Services_ScanBtn], Mode=OneWay, FallbackValue='새로고침'}" VerticalAlignment="Center"/>
 </StackPanel>
-</Grid>
-<!-- Search & Filter Chip Bar -->
-<Grid Grid.Row="1" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-<TextBox Style="{StaticResource DarkTextBox}" Text="{Binding ServicesSearchQuery, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" Padding="10,6" Tag="{Binding Loc[Services_SearchPlaceholder], Mode=OneWay, FallbackValue='서비스 이름 또는 설명 검색...'}" VerticalAlignment="Center"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay, FallbackValue='전체'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=All, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="All" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Services_Filter_Running], Mode=OneWay, FallbackValue='실행 중'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Running, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Running" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Services_Filter_Stopped], Mode=OneWay, FallbackValue='중지됨'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Stopped, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Stopped" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Services_Filter_Optimizable], Mode=OneWay, FallbackValue='관리 가능'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Optimizable, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Optimizable" Margin="0,0,6,0"/>
-<RadioButton Content="{Binding Loc[Debloat_Filter_Protected], Mode=OneWay, FallbackValue='보호됨'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Protected, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Protected"/>
+</Button>
 </WrapPanel>
 </Grid>
+<!-- Search & Filter Chip Bar -->
+<StackPanel Grid.Row="1" Margin="0,0,0,10">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBox Grid.Column="0" Style="{StaticResource DarkTextBox}" Text="{Binding ServicesSearchQuery, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" Padding="10,6" Tag="{Binding Loc[Services_SearchPlaceholder], Mode=OneWay, FallbackValue='서비스 이름 또는 설명 검색...'}" VerticalAlignment="Center"/>
+</Grid>
+<WrapPanel Margin="0,8,0,0">
+<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay, FallbackValue='전체'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=All, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="All" Margin="0,0,6,4"/>
+<RadioButton Content="{Binding Loc[Services_Filter_Running], Mode=OneWay, FallbackValue='실행 중'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Running, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Running" Margin="0,0,6,4"/>
+<RadioButton Content="{Binding Loc[Services_Filter_Stopped], Mode=OneWay, FallbackValue='중지됨'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Stopped, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Stopped" Margin="0,0,6,4"/>
+<RadioButton Content="{Binding Loc[Services_Filter_Optimizable], Mode=OneWay, FallbackValue='관리 가능'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Optimizable, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Optimizable" Margin="0,0,6,4"/>
+<RadioButton Content="{Binding Loc[Debloat_Filter_Protected], Mode=OneWay, FallbackValue='보호됨'}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding ServicesFilter, Converter={StaticResource StringEquals}, ConverterParameter=Protected, Mode=OneWay}" Command="{Binding SetServicesFilterCommand}" CommandParameter="Protected" Margin="0,0,0,4"/>
+</WrapPanel>
+</StackPanel>
 <!-- Virtualized Unified 48px+ List Rows -->
 <ListBox Grid.Row="2" ItemsSource="{Binding FilteredServices}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemContainerStyle>
@@ -47,28 +54,44 @@
 <DataTemplate>
 <Border Style="{StaticResource SurfaceCard}" MinHeight="48" Margin="0,0,0,6" Padding="14,10">
 <Grid>
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" VerticalAlignment="Center">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
 <WrapPanel>
-<TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,2"/>
-<TextBlock Text="{Binding ServiceName}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" Margin="0,0,8,2"/>
-<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,2" Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}">
-<TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="Medium"/>
+<TextBlock Text="{Binding DisplayName}" ToolTip="{Binding DisplayName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,2" VerticalAlignment="Center"/>
+<TextBlock Text="{Binding ServiceName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" Margin="0,0,8,2"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,2" VerticalAlignment="Center">
+<TextBlock Text="{Binding StatusDisplay}" FontSize="12" FontWeight="Medium">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding IsRunning}" Value="True">
+<Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+</DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
 </Border>
-<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BadgeKeepTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,2" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}">
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,6,2" VerticalAlignment="Center" Visibility="{Binding RequiresElevation, Converter={StaticResource BoolToVis}}">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconShieldCheck}" Stroke="{DynamicResource BadgeElevatedTextBrush}" Margin="0,0,5,0"/>
+<TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+<Border Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource BadgeKeepTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,0,2" VerticalAlignment="Center" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}">
 <TextBlock Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_BackupBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeKeepTextBrush}" FontSize="12" FontWeight="Medium"/>
 </Border>
 </WrapPanel>
 <TextBlock Text="{Binding RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
 </StackPanel>
-<Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="12,0" VerticalAlignment="Center">
-<TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="12" FontWeight="Medium"/>
-</Border>
-<Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay, FallbackValue='자세히'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center"/>
-<StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}" IsEnabled="{Binding IsProtected, Converter={StaticResource InvertBool}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StopServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,6,0"/>
-<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Start], Mode=OneWay, FallbackValue='시작'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StartServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0"/>
-<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_ConfirmRestoreBackup], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_RestoreBackup], Mode=OneWay}" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="6,0,0,0"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay, FallbackValue='자세히'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0"/>
+<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}" IsEnabled="{Binding IsProtected, Converter={StaticResource InvertBool}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StopServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0"/>
+<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Start], Mode=OneWay, FallbackValue='시작'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StartServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0"/>
+</StackPanel>
+<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_ConfirmRestoreBackup], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_RestoreBackup], Mode=OneWay}" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,6,0,0" HorizontalAlignment="Right"/>
 </StackPanel>
 </Grid>
 </Border>

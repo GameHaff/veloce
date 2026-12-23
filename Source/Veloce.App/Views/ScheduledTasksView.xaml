@@ -7,17 +7,20 @@
 <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Toggle], Mode=OneWay}" Command="{Binding ToggleScheduledTaskCommand}" IsEnabled="{Binding CanToggleTask}" Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,6"/>
 <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Restore], Mode=OneWay}" Command="{Binding RestoreScheduledTaskCommand}" IsEnabled="{Binding CanRestoreTask}" Prompt="{Binding Loc[Task_ConfirmRestore], Mode=OneWay}" Margin="0,0,8,6"/>
 <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,4" Margin="0,0,0,6" VerticalAlignment="Center" Visibility="{Binding IsTaskBrokerUacRequired, Converter={StaticResource BoolToVis}}">
-<TextBlock Text="{Binding Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="Medium"/>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconShieldCheck}" Stroke="{DynamicResource BadgeElevatedTextBrush}" Margin="0,0,5,0"/>
+<TextBlock Text="{Binding Loc[Opt_UacBadge], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+</StackPanel>
 </Border>
 </WrapPanel>
-<TextBlock Text="{Binding ScheduledTaskError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,4,0,0"/>
+<TextBlock Text="{Binding ScheduledTaskError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentOrangeBrush}" Margin="0,4,0,0" Visibility="{Binding ScheduledTaskError, Converter={StaticResource StringToVis}}"/>
 </StackPanel>
 <!-- Bottom Details Panel -->
-<Border DockPanel.Dock="Bottom" Style="{StaticResource SurfaceCard}" Background="{DynamicResource SurfaceBrush}" Margin="0,10,0,0" Padding="14,10">
+<Border DockPanel.Dock="Bottom" Style="{StaticResource SurfaceCard}" Background="{DynamicResource SurfaceBrush}" Margin="0,10,0,0" Padding="14,10" Visibility="{Binding ScheduledTaskDetails, Converter={StaticResource StringToVis}}">
 <TextBlock Text="{Binding ScheduledTaskDetails}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 </Border>
 <!-- Unified 48px+ List Rows -->
-<ListBox ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+<ListBox ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemContainerStyle>
 <Style TargetType="ListBoxItem">
 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

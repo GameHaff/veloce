@@ -103,7 +103,7 @@ public partial class MainViewModel
     }
 
     private static bool ConfirmPrompt(string message, string title, MessageBoxImage icon) =>
-        (Application.Current?.MainWindow is { } owner ? MessageBox.Show(owner, message, title, MessageBoxButton.YesNo, icon) : MessageBox.Show(message, title, MessageBoxButton.YesNo, icon)) == MessageBoxResult.Yes;
+        (Application.Current?.MainWindow is { IsLoaded: true } owner ? MessageBox.Show(owner, message, title, MessageBoxButton.YesNo, icon) : MessageBox.Show(message, title, MessageBoxButton.YesNo, icon)) == MessageBoxResult.Yes;
 
     public Task RestoreServiceWithConflictCheckAsync(WindowsServiceItem? service) => service == null || _serviceManager == null ? Task.CompletedTask : RunBusyAsync(async () =>
     {
@@ -155,6 +155,8 @@ public partial class MainViewModel
             if (!ConfirmPrompt(string.Format(Loc["Settings_Preset_ConfirmImport"], PresetService.FormatPreviewSummary(preview)), Loc["Settings_Preset_Title"], MessageBoxImage.Question)) return;
             var updatedGames = PresetService.ApplyImport(preview, Config, games, g => _gameRepo?.AddOrUpdateProfile(g));
             ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); UpdateTelemetryDemand();
+            SyncMonitoringSettingsFromConfig();
+            if (!App.IsSafeMode) ApplyMonitoringSettings();
             Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset)); _ = RefreshOptimizerStatesAsync();
             CaptureSavedSettingsSnapshot();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");

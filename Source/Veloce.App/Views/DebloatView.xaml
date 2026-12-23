@@ -5,21 +5,23 @@
 <Grid Grid.Row="0" Margin="0,0,0,12">
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Debloat_Subtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<StackPanel Orientation="Horizontal" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,0,8,0" VerticalAlignment="Center">
+<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding DebloatLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Debloat_ScanBtn], Mode=OneWay}" Command="{Binding RefreshDebloatCommand}" MinHeight="34" Padding="14,0"/>
-</StackPanel>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Debloat_ScanBtn], Mode=OneWay}" Command="{Binding RefreshDebloatCommand}" MinHeight="34" Padding="14,0" Margin="0,2,0,2"/>
+</WrapPanel>
 </Grid>
 <!-- Search & Filter Chip Bar -->
-<Grid Grid.Row="1" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-<Grid Grid.Column="0">
-<TextBox Style="{StaticResource DarkTextBox}" Text="{Binding DebloatSearchQuery, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" Padding="10,6,74,6" Tag="{Binding Loc[Debloat_SearchPlaceholder], Mode=OneWay}" VerticalAlignment="Center"/>
-<TextBlock Text="{Binding DebloatSearchResultText}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
+<StackPanel Grid.Row="1" Margin="0,0,0,10">
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBox Grid.Column="0" Style="{StaticResource DarkTextBox}" Text="{Binding DebloatSearchQuery, UpdateSourceTrigger=PropertyChanged}" MinHeight="34" Padding="10,6" Tag="{Binding Loc[Debloat_SearchPlaceholder], Mode=OneWay}" VerticalAlignment="Center"/>
+<Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding DebloatSearchResultText, Converter={StaticResource StringToVis}}">
+<TextBlock Text="{Binding DebloatSearchResultText}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12"/>
+</Border>
 </Grid>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+<WrapPanel Margin="0,8,0,0">
 <RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding CurrentDebloatFilter, Converter={StaticResource StringEquals}, ConverterParameter=All, Mode=OneWay}" Command="{Binding SetDebloatFilterCommand}" CommandParameter="All" Margin="0,0,6,4"/>
 <RadioButton Content="{Binding Loc[Debloat_Filter_Removal], Mode=OneWay}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding CurrentDebloatFilter, Converter={StaticResource StringEquals}, ConverterParameter='Consider Removal', Mode=OneWay}" Command="{Binding SetDebloatFilterCommand}" CommandParameter="Consider Removal" Margin="0,0,6,4"/>
 <RadioButton Content="{Binding Loc[Debloat_Filter_Keep], Mode=OneWay}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding CurrentDebloatFilter, Converter={StaticResource StringEquals}, ConverterParameter='Keep Recommended', Mode=OneWay}" Command="{Binding SetDebloatFilterCommand}" CommandParameter="Keep Recommended" Margin="0,0,6,4"/>
@@ -28,7 +30,7 @@
 <RadioButton Content="{Binding Loc[Debloat_Filter_Review], Mode=OneWay}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding CurrentDebloatFilter, Converter={StaticResource StringEquals}, ConverterParameter='Needs Review', Mode=OneWay}" Command="{Binding SetDebloatFilterCommand}" CommandParameter="Needs Review" Margin="0,0,6,4"/>
 <RadioButton Content="{Binding Loc[Debloat_Filter_History], Mode=OneWay}" Style="{StaticResource FilterChipButton}" IsChecked="{Binding CurrentDebloatFilter, Converter={StaticResource StringEquals}, ConverterParameter=History, Mode=OneWay}" Command="{Binding SetDebloatFilterCommand}" CommandParameter="History" Margin="0,0,0,4"/>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Virtualized Unified 48px+ Package Rows -->
 <ListBox Grid.Row="2" Visibility="{Binding IsShowingDebloatPackages, Converter={StaticResource BoolToVis}}" ItemsSource="{Binding DebloatItemsView}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemContainerStyle>
@@ -52,19 +54,46 @@
 <DataTemplate>
 <Border Style="{StaticResource SurfaceCard}" MinHeight="48" Margin="0,0,0,6" Padding="14,10">
 <Grid>
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" VerticalAlignment="Center">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
 <WrapPanel>
-<TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
-<TextBlock Text="{Binding Category}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+<TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,2" VerticalAlignment="Center"/>
+<TextBlock Text="{Binding Category}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,0,8,2" VerticalAlignment="Center"/>
+<Border CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,0,2" VerticalAlignment="Center" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+<Border.Style>
+<Style TargetType="Border">
+<Setter Property="Background" Value="{DynamicResource BadgeUnknownBgBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Protected"><Setter Property="Background" Value="{DynamicResource BadgeProtectedBgBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Keep"><Setter Property="Background" Value="{DynamicResource BadgeKeepBgBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Optional"><Setter Property="Background" Value="{DynamicResource BadgeOptionalBgBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Remove"><Setter Property="Background" Value="{DynamicResource BadgeRemovalBgBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="RemoveConsidered"><Setter Property="Background" Value="{DynamicResource BadgeRemovalBgBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</Border.Style>
+<TextBlock Text="{Binding RecommendationText}" FontSize="12" FontWeight="Medium">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Foreground" Value="{DynamicResource BadgeUnknownTextBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Protected"><Setter Property="Foreground" Value="{DynamicResource BadgeProtectedTextBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Keep"><Setter Property="Foreground" Value="{DynamicResource BadgeKeepTextBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Optional"><Setter Property="Foreground" Value="{DynamicResource BadgeOptionalTextBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="Remove"><Setter Property="Foreground" Value="{DynamicResource BadgeRemovalTextBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RecommendationCode}" Value="RemoveConsidered"><Setter Property="Foreground" Value="{DynamicResource BadgeRemovalTextBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+</Border>
 </WrapPanel>
 <TextBlock Text="{Binding RoleDescription}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
 </StackPanel>
-<Border Grid.Column="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,3" Margin="12,0" VerticalAlignment="Center" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Background="{Binding RecommendationText, Converter={StaticResource StatusBgConverter}}">
-<TextBlock Text="{Binding RecommendationText}" Foreground="{Binding RecommendationText, Converter={StaticResource StatusTextConverter}}" FontSize="12" FontWeight="Medium"/>
-</Border>
-<Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay, FallbackValue='자세히'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center"/>
-<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding Path=DataContext.Loc[Ui_ConfirmRemoveApp], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Grid.Column="3" Style="{StaticResource DangerButton}" Content="{Binding Path=DataContext.Loc[Debloat_RemoveBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" IsEnabled="{Binding IsRemovable}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RemoveDebloatPackageCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay, FallbackValue='자세히'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0" VerticalAlignment="Center"/>
+<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding Path=DataContext.Loc[Ui_ConfirmRemoveApp], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource DangerButton}" Content="{Binding Path=DataContext.Loc[Debloat_RemoveBtn], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" IsEnabled="{Binding IsRemovable}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RemoveDebloatPackageCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" VerticalAlignment="Center"/>
+</StackPanel>
 </Grid>
 </Border>
 </DataTemplate>
@@ -72,29 +101,26 @@
 </ListBox>
 <!-- Removal History -->
 <Grid Grid.Row="2" Visibility="{Binding IsShowingDebloatHistory, Converter={StaticResource BoolToVis}}">
-<ScrollViewer VerticalScrollBarVisibility="Auto">
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="0,0,4,12">
 <TextBlock Text="{Binding Loc[Debloat_History_Empty], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="{Binding IsDebloatHistoryEmpty, Converter={StaticResource BoolToVis}}"/>
 <ItemsControl ItemsSource="{Binding DebloatHistory}">
 <ItemsControl.ItemTemplate><DataTemplate>
 <Border Style="{StaticResource SurfaceCard}" MinHeight="48" Margin="0,0,0,6" Padding="14,10">
-<Grid>
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+<StackPanel>
 <WrapPanel>
-<TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0"/>
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2">
+<TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,2" VerticalAlignment="Center"/>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" Margin="0,0,0,2" VerticalAlignment="Center">
 <TextBlock Text="{Binding VerificationState}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" FontWeight="Medium"/>
 </Border>
 </WrapPanel>
-<TextBlock Text="{Binding PackageFullName}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+<TextBlock Text="{Binding PackageFullName}" ToolTip="{Binding PackageFullName}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
 <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Debloat_RemovedAtLabel], Mode=OneWay}"/><Run Text="{Binding RemovedAtLocal, Mode=OneWay}"/></TextBlock>
+<WrapPanel HorizontalAlignment="Right" Margin="0,8,0,0">
+<Button Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Debloat_Btn_ReRegister], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ReRegisterDebloatCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,6,4"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Debloat_Btn_StoreRecover], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDebloatStoreCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,0,4"/>
+</WrapPanel>
 </StackPanel>
-<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-<Button Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Debloat_Btn_ReRegister], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.ReRegisterDebloatCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,0,6,0"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Debloat_Btn_StoreRecover], Mode=OneWay}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDebloatStoreCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0"/>
-</StackPanel>
-</Grid>
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>

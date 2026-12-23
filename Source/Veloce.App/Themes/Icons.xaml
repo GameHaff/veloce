@@ -1,0 +1,17 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Lucide-style 24x24 ViewBox vector icon geometries (StrokeThickness=1.75, Round caps/joins) -->
+    <StreamGeometry x:Key="IconInfoLightbulb">M15,14 C15.2,13 15.7,12.3 16.5,11.5 C17.5,10.6 18,9.3 18,8 A6,6 0 1 0 6,8 C6,9 6.2,10.2 7.5,11.5 C8.2,12.2 8.8,13 9,14 M9,18 H15 M10,22 H14</StreamGeometry>
+    <StreamGeometry x:Key="IconAlertTriangle">M10.29,3.86 L1.82,18 A2,2 0 0 0 3.53,21 H20.47 A2,2 0 0 0 22.18,18 L13.71,3.86 A2,2 0 0 0 10.29,3.86 Z M12,9 V13 M12,17 H12.01</StreamGeometry>
+    <StreamGeometry x:Key="IconTarget">M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 Z M12,6 A6,6 0 1 0 12,18 A6,6 0 1 0 12,6 Z M12,10 A2,2 0 1 0 12,14 A2,2 0 1 0 12,10 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconShieldCheck">M20,13 C20,18 16.5,20.5 12.34,21.95 A1,1 0 0 1 11.66,21.95 C7.5,20.5 4,18 4,13 V6 A1,1 0 0 1 5,5 C7,5 9.5,3.8 11.24,2.28 A1.17,1.17 0 0 1 12.76,2.28 C14.51,3.81 17,5 19,5 A1,1 0 0 1 20,6 Z M9,12 L11,14 L15,10</StreamGeometry>
+    <StreamGeometry x:Key="IconWrench">M14.7,6.3 A1,1 0 0 0 14.7,7.7 L16.3,9.3 A1,1 0 0 0 17.7,9.3 L21.47,5.53 A6,6 0 0 1 13.53,13.47 L6.62,20.38 A2.12,2.12 0 0 1 3.62,17.38 L10.53,10.47 A6,6 0 0 1 18.47,2.53 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconSearch">M11,3 A8,8 0 1 0 11,19 A8,8 0 1 0 11,3 Z M21,21 L16.65,16.65</StreamGeometry>
+    <StreamGeometry x:Key="IconSparkles">M12,3 L13.8,8.2 L19,10 L13.8,11.8 L12,17 L10.2,11.8 L5,10 L10.2,8.2 Z M19,3 V7 M17,5 H21 M5,17 V20 M3.5,18.5 H6.5</StreamGeometry>
+    <StreamGeometry x:Key="IconTrashClean">M3,6 H21 M19,6 V20 A2,2 0 0 1 17,22 H7 A2,2 0 0 1 5,20 V6 M8,6 V4 A2,2 0 0 1 10,2 H14 A2,2 0 0 1 16,4 V6 M10,11 V17 M14,11 V17</StreamGeometry>
+    <StreamGeometry x:Key="IconZap">M13,2 L3,14 H12 L11,22 L21,10 H12 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconRotateCcw">M3,12 A9,9 0 1 0 6,5.3 L3,8 M3,3 V8 H8</StreamGeometry>
+    <StreamGeometry x:Key="IconPlus">M12,5 V19 M5,12 H19</StreamGeometry>
+    <StreamGeometry x:Key="IconCheck">M20,6 L9,17 L4,12</StreamGeometry>
+    <StreamGeometry x:Key="IconClose">M18,6 L6,18 M6,6 L18,18</StreamGeometry>
+</ResourceDictionary>

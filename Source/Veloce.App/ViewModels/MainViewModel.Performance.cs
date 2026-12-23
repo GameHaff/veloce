@@ -29,11 +29,25 @@ public partial class MainViewModel
     private BoostBenchmark _boostBenchmark = new();
     private string? _boostBenchmarkIssue, _presentMonPath, _captureMessage, _captureError;
     private readonly List<CaptureHardwareSample> _captureHardware = [];
+    private readonly object _captureHardwareLock = new();
+    private const int MaxCaptureHardwareSamples = 7200;
     private bool _collectCaptureHardware, _graphicsLoaded;
     private volatile bool _telemetryVisible;
     private SessionPerformanceSummary? _selectedSessionPerformance;
     private IReadOnlyList<DxgiAdapterInfo> _graphicsAdapters = [];
     private readonly FrameCaptureStore _frameCaptureStore = new(Veloce.Core.Storage.VeloceDataPaths.PerformanceDirectory);
+
+    private void RecordCaptureHardwareSample(CaptureHardwareSample sample)
+    {
+        if (!_collectCaptureHardware) return;
+        lock (_captureHardwareLock)
+        {
+            if (!_collectCaptureHardware) return;
+            if (_captureHardware.Count >= MaxCaptureHardwareSamples)
+                _captureHardware.RemoveAt(0);
+            _captureHardware.Add(sample);
+        }
+    }
 
     public sealed record CaptureTarget(string SessionId, string Label);
     public IReadOnlyList<CaptureTarget> CaptureTargets { get; private set; } = [];
@@ -93,11 +107,23 @@ public partial class MainViewModel
         get
         {
             var pts = new PointCollection();
-            if (_latestCapture is not { Frames.Length: > 1 } capture) return pts;
-            var frames = capture.Frames;
-            double origin = frames[0].TimeSeconds, duration = Math.Max(0.001, frames[^1].TimeSeconds - origin), max = frames.Max(f => f.DisplayIntervalMs);
-            if (max <= 0) return pts;
-            foreach (var bucket in frames.Chunk((int)Math.Ceiling(frames.Length / 300d))) { var longest = bucket.MaxBy(f => f.DisplayIntervalMs)!; pts.Add(new Point(600 * (longest.TimeSeconds - origin) / duration, 132 * (1 - longest.DisplayIntervalMs / max))); }
+            if (_latestCapture is not { Frames.Length: > 1 } capture) { pts.Freeze(); return pts; }
+            var frames = capture.Frames.Where(f => double.IsFinite(f.TimeSeconds) && double.IsFinite(f.DisplayIntervalMs) && f.DisplayIntervalMs > 0).ToArray();
+            if (frames.Length < 2) { pts.Freeze(); return pts; }
+            double origin = frames[0].TimeSeconds;
+            double duration = frames[^1].TimeSeconds - origin;
+            if (!double.IsFinite(duration) || duration < 0.001) duration = 0.001;
+            double max = frames.Max(f => f.DisplayIntervalMs);
+            if (!double.IsFinite(max) || max <= 0) { pts.Freeze(); return pts; }
+            int chunkSize = Math.Max(1, (int)Math.Ceiling(frames.Length / 300d));
+            foreach (var bucket in frames.Chunk(chunkSize))
+            {
+                var longest = bucket.MaxBy(f => f.DisplayIntervalMs)!;
+                double x = Math.Clamp(600.0 * (longest.TimeSeconds - origin) / duration, 0.0, 600.0);
+                double y = Math.Clamp(132.0 * (1.0 - (longest.DisplayIntervalMs / max)), 0.0, 132.0);
+                if (double.IsFinite(x) && double.IsFinite(y))
+                    pts.Add(new Point(x, y));
+            }
             pts.Freeze();
             return pts;
         }
@@ -128,7 +154,7 @@ public partial class MainViewModel
         m.Baseline.Mean, m.Baseline.Minimum, m.Baseline.Maximum, m.Boosted.Mean, m.Boosted.Minimum, m.Boosted.Maximum, FormatDelta(m.Delta),
         Loc[m.Direction switch { BoostBenchmarkDirection.Higher => "Bench_Higher", BoostBenchmarkDirection.Lower => "Bench_Lower", _ => "Bench_Unclear" }]);
 
-    private void UpdateBoostBenchmark(string? issue = null) { _boostBenchmarkIssue = issue; Notify(nameof(BoostBenchmarkStatus), nameof(BoostBenchmarkResultDisplay)); CommandManager.InvalidateRequerySuggested(); }
+    private void UpdateBoostBenchmark(string? issue = null) { _boostBenchmarkIssue = issue; Notify(nameof(BoostBenchmarkStatus), nameof(BoostBenchmarkResultDisplay)); PostToUI(CommandManager.InvalidateRequerySuggested); }
     private string FormatLow(double? fps) => fps?.ToString("F1") ?? Loc["Session_Unknown"];
     private string FormatDelta(double? v) => v?.ToString("+0.0;-0.0;0.0") ?? Loc["Session_Unknown"];
 
@@ -181,8 +207,9 @@ public partial class MainViewModel
         }
 
         using var cancellation = new CancellationTokenSource();
-        _captureCancellation = cancellation; _captureHardware.Clear(); _collectCaptureHardware = true;
-        UpdateTelemetryDemand(); OnPropertyChanged(nameof(IsCapturingFrames)); CommandManager.InvalidateRequerySuggested();
+        _captureCancellation = cancellation;
+        lock (_captureHardwareLock) { _captureHardware.Clear(); _collectCaptureHardware = true; }
+        UpdateTelemetryDemand(); OnPropertyChanged(nameof(IsCapturingFrames)); PostToUI(CommandManager.InvalidateRequerySuggested);
         FrameStatistics = null; ShowCaptureStatus("Perf_WaitingForFrames");
         try
         {
@@ -210,7 +237,12 @@ public partial class MainViewModel
                 new Progress<FrameStatistics?>(stats => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) FrameStatistics = stats; }),
                 cancellation.Token, startingSubmissionCapture: () => phase.Report("Perf_InProgressSubmitted"),
                 firstFrame: m => phase.Report(m == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"), expectedStartTime: live.StartTime);
-            _collectCaptureHardware = false;
+            CaptureHardwareSample[] capturedHardware;
+            lock (_captureHardwareLock)
+            {
+                _collectCaptureHardware = false;
+                capturedHardware = _captureHardware.Where(s => s.Time >= captured.StartedAt).ToArray();
+            }
 
             var curOpt = benchmarkTrial ? ReadBenchmarkOptimization(active, trialPhase) : ReadAppliedOptimization();
             bool unstable = curOpt == null || !optimization.SequenceEqual(curOpt, StringComparer.Ordinal);
@@ -220,7 +252,7 @@ public partial class MainViewModel
                 unstable |= Interlocked.Read(ref _optimizationOperationVersion) != optVer || live.HasExited || !binary.Exists || binary.Length != conditions.ExecutableSize || binary.LastWriteTimeUtc != conditions.ExecutableModifiedUtc ||
                     environment == null || environment != ReadCaptureEnvironment() || powerPlan == Guid.Empty || powerPlan != PowerPlanOptimizer.GetActiveSchemeGuid() || (trialPhase == BoostBenchmarkPhase.Boosted && !optimization[0].EndsWith(powerPlan.ToString("D"), StringComparison.OrdinalIgnoreCase));
             }
-            var capture = captured with { ExperimentId = benchmarkTrial ? _boostBenchmark.ExperimentId : null, TrialNumber = benchmarkTrial ? _boostBenchmark.CompletedTrials + 1 : null, Conditions = conditions with { ChangedDuringCapture = unstable }, Hardware = _captureHardware.Where(s => s.Time >= captured.StartedAt).ToArray() };
+            var capture = captured with { ExperimentId = benchmarkTrial ? _boostBenchmark.ExperimentId : null, TrialNumber = benchmarkTrial ? _boostBenchmark.CompletedTrials + 1 : null, Conditions = conditions with { ChangedDuringCapture = unstable }, Hardware = capturedHardware };
             await _frameCaptureStore.SaveAsync(capture);
             if (benchmarkTrial) { var outcome = _boostBenchmark.Accept(capture); UpdateBoostBenchmark(outcome == BoostBenchmarkAcceptance.Accepted ? null : $"Bench_{outcome}"); }
             _latestCapture = capture; _comparison = null; FrameStatistics = capture.Statistics;
@@ -233,7 +265,13 @@ public partial class MainViewModel
         }
         catch (OperationCanceledException) { ShowCaptureStatus(cancellation.IsCancellationRequested ? "Perf_Cancelled" : "Perf_Error"); await RestoreExperimentPowerPlansAsync(); }
         catch (Exception ex) { ShowCaptureStatus("Perf_Error", ex.Message); await RestoreExperimentPowerPlansAsync(); }
-        finally { if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null; _captureTask = null; _collectCaptureHardware = false; RefreshCaptureTargets(); UpdateTelemetryDemand(); Notify(nameof(IsCapturingFrames), nameof(LiveFrameDisplay)); CommandManager.InvalidateRequerySuggested(); }
+        finally
+        {
+            if (ReferenceEquals(_captureCancellation, cancellation)) _captureCancellation = null;
+            _captureTask = null;
+            lock (_captureHardwareLock) { _collectCaptureHardware = false; _captureHardware.Clear(); }
+            RefreshCaptureTargets(); UpdateTelemetryDemand(); Notify(nameof(IsCapturingFrames), nameof(LiveFrameDisplay)); PostToUI(CommandManager.InvalidateRequerySuggested);
+        }
     }
 
     internal static List<string> ReadDisplayDriverFingerprints(IEnumerable<string> subKeyNames, Func<string, (string? DeviceId, string? Version)> readSubKey) =>

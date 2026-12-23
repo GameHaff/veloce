@@ -21,23 +21,40 @@ public partial class CleanerView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Unloaded += (_, _) => DetachCleaner();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        AttachCleaner(DataContext);
+        ScheduleRebuildCategoryBar();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) => DetachCleaner();
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        DetachCleaner();
-        if (e.NewValue is MainViewModel main)
-            _observedCleaner = main.CleanerVM;
-        else if (e.NewValue is CleanerViewModel cleaner)
-            _observedCleaner = cleaner;
+        AttachCleaner(e.NewValue);
+        ScheduleRebuildCategoryBar();
+    }
 
+    private void AttachCleaner(object? dataContext)
+    {
+        var next = dataContext switch
+        {
+            MainViewModel main => main.CleanerVM,
+            CleanerViewModel cleaner => cleaner,
+            _ => null
+        };
+        if (ReferenceEquals(_observedCleaner, next)) return;
+        DetachCleaner();
+        _observedCleaner = next;
         if (_observedCleaner != null)
         {
             _observedCleaner.CleanerResults.CollectionChanged += OnResultsChanged;
             _observedCleaner.PropertyChanged += OnCleanerPropertyChanged;
         }
-        RebuildCategoryBar();
     }
 
     private void DetachCleaner()
@@ -48,35 +65,50 @@ public partial class CleanerView : UserControl
         _observedCleaner = null;
     }
 
-    private void OnResultsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildCategoryBar();
+    private void OnResultsChanged(object? sender, NotifyCollectionChangedEventArgs e) => ScheduleRebuildCategoryBar();
 
     private void OnCleanerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(CleanerViewModel.CleanableBytesFormatted))
-            RebuildCategoryBar();
+            ScheduleRebuildCategoryBar();
+    }
+
+    private void ScheduleRebuildCategoryBar()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(RebuildCategoryBar);
+            return;
+        }
+        RebuildCategoryBar();
     }
 
     private void RebuildCategoryBar()
     {
-        if (CategoryBarGrid == null) return;
+        if (CategoryBarGrid == null || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         CategoryBarGrid.Children.Clear();
         CategoryBarGrid.ColumnDefinitions.Clear();
         if (_observedCleaner == null) return;
 
-        var items = _observedCleaner.CleanerResults.Where(r => r.IsSelected && r.BytesTotal > 0).ToArray();
+        var items = _observedCleaner.CleanerResults.Where(r => r != null && r.IsSelected && r.BytesTotal > 0).ToArray();
         if (items.Length == 0) return;
 
+        int colIndex = 0;
         for (int i = 0; i < items.Length; i++)
         {
-            CategoryBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(items[i].BytesTotal, GridUnitType.Star) });
+            double weight = items[i].BytesTotal;
+            if (!double.IsFinite(weight) || weight <= 0) continue;
+            CategoryBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(weight, GridUnitType.Star) });
             var segment = new Border
             {
                 ToolTip = $"{items[i].DisplayName}: {items[i].SizeDisplay}",
                 Margin = i < items.Length - 1 ? new Thickness(0, 0, 1, 0) : new Thickness(0)
             };
-            segment.SetResourceReference(Border.BackgroundProperty, SegmentBrushKeys[i % SegmentBrushKeys.Length]);
-            Grid.SetColumn(segment, i);
+            segment.SetResourceReference(Border.BackgroundProperty, SegmentBrushKeys[colIndex % SegmentBrushKeys.Length]);
+            Grid.SetColumn(segment, colIndex);
             CategoryBarGrid.Children.Add(segment);
+            colIndex++;
         }
     }
 }

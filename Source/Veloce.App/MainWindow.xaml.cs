@@ -5,19 +5,25 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
+using Veloce.Core.Logging;
 
 namespace Veloce.App;
 
 public partial class MainWindow : Window
 {
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_DONOTROUND = 1;
     private const int DWMWCP_ROUND = 2;
+    private const int SM_CXSIZEFRAME = 32;
+    private const int SM_CYSIZEFRAME = 33;
+    private const int SM_CXPADDEDBORDER = 92;
     private const double SidebarExpandedWidth = 232;
     private const double SidebarCollapsedWidth = 60;
     private static readonly Duration OverlayDuration = TimeSpan.FromMilliseconds(180);
@@ -61,11 +67,16 @@ public partial class MainWindow : Window
     private sealed record SearchResult(string Title, string? Page, string Icon, string Category, string Shortcut, string? Game = null);
 
     private MainViewModel? _subscribedViewModel;
+    private IInputElement? _previousFocusElement;
     private int _drawerAnimVersion;
     private int _paletteAnimVersion;
+    private bool _isClosed;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
 
     public MainWindow() : this(new MainViewModel()) { }
 
@@ -75,45 +86,143 @@ public partial class MainWindow : Window
         DataContext = model;
         _subscribedViewModel = model;
         model.PropertyChanged += OnViewModelPropertyChanged;
-        AnimateDrawer(model.IsDrawerOpen, instant: true);
+        LocalizationManager.Instance.LanguageChanged += OnLanguageChanged;
+        AnimateDrawer(model.IsDrawerOpen && model.SelectedDrawerItem != null, instant: true);
 
         var workArea = SystemParameters.WorkArea;
-        Width = Math.Max(MinWidth, Math.Min(Width, workArea.Width));
-        Height = Math.Max(MinHeight, Math.Min(Height, workArea.Height));
-        StateChanged += (_, _) =>
+        if (workArea.Width > 0 && workArea.Height > 0)
         {
-            UpdateTelemetryVisibility();
-            bool max = WindowState == WindowState.Maximized;
-            MaximizeButton.Content = max ? "\uE923" : "\uE922";
-            string label = LocalizationManager.Instance[max ? "Ui_RestoreWindow" : "Ui_Maximize"];
-            MaximizeButton.ToolTip = label;
-            AutomationProperties.SetName(MaximizeButton, label);
-        };
-        IsVisibleChanged += (_, _) => UpdateTelemetryVisibility();
-        Activated += (_, _) => UpdateActiveChromeTone(true);
-        Deactivated += (_, _) => UpdateActiveChromeTone(false);
-        SourceInitialized += (_, _) =>
+            Width = Math.Max(MinWidth, Math.Min(Width, workArea.Width));
+            Height = Math.Max(MinHeight, Math.Min(Height, workArea.Height));
+        }
+
+        StateChanged += OnWindowStateChanged;
+        IsVisibleChanged += OnWindowIsVisibleChanged;
+        Activated += OnWindowActivated;
+        Deactivated += OnWindowDeactivated;
+        SourceInitialized += OnWindowSourceInitialized;
+        Closed += OnWindowClosed;
+
+        UpdateMaximizeButtonState();
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (_isClosed) return;
+        UpdateTelemetryVisibility();
+        UpdateMaximizeButtonState();
+        UpdateMaximizedLayout();
+        ApplyWindowCornerPreference();
+    }
+
+    private void OnWindowIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_isClosed) return;
+        UpdateTelemetryVisibility();
+    }
+
+    private void OnWindowActivated(object? sender, EventArgs e) => UpdateActiveChromeTone(true);
+
+    private void OnWindowDeactivated(object? sender, EventArgs e) => UpdateActiveChromeTone(false);
+
+    private void OnWindowSourceInitialized(object? sender, EventArgs e)
+    {
+        if (_isClosed) return;
+        ApplyTitleBarTheme();
+        ApplyWindowCornerPreference();
+        UpdateMaximizedLayout();
+        UpdateMaximizeButtonState();
+        UpdateActiveChromeTone(IsActive);
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        _isClosed = true;
+        _drawerAnimVersion++;
+        _paletteAnimVersion++;
+        _previousFocusElement = null;
+
+        DetailDrawer?.BeginAnimation(OpacityProperty, null);
+        DetailDrawerTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+        CommandPaletteBackdrop?.BeginAnimation(OpacityProperty, null);
+        CommandPaletteDialog?.BeginAnimation(OpacityProperty, null);
+        CommandPaletteTranslate?.BeginAnimation(TranslateTransform.YProperty, null);
+
+        StateChanged -= OnWindowStateChanged;
+        IsVisibleChanged -= OnWindowIsVisibleChanged;
+        Activated -= OnWindowActivated;
+        Deactivated -= OnWindowDeactivated;
+        SourceInitialized -= OnWindowSourceInitialized;
+        Closed -= OnWindowClosed;
+        LocalizationManager.Instance.LanguageChanged -= OnLanguageChanged;
+
+        if (_subscribedViewModel != null)
         {
-            ApplyTitleBarTheme();
-            ApplyWindowCornerPreference();
-            UpdateActiveChromeTone(IsActive);
-        };
-        Closed += (_, _) =>
+            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _subscribedViewModel = null;
+        }
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_isClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        void Apply()
         {
-            if (_subscribedViewModel != null)
-            {
-                _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-                _subscribedViewModel = null;
-            }
-        };
+            if (_isClosed) return;
+            UpdateMaximizeButtonState();
+            if (IsCommandPaletteOpen) UpdateCommandPaletteResults();
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.BeginInvoke(Apply);
+    }
+
+    private void UpdateMaximizeButtonState()
+    {
+        if (MaximizeButton == null) return;
+        bool max = WindowState == WindowState.Maximized;
+        MaximizeButton.Content = max ? "\uE923" : "\uE922";
+        string label = LocalizationManager.Instance[max ? "Ui_RestoreWindow" : "Ui_Maximize"];
+        MaximizeButton.ToolTip = label;
+        AutomationProperties.SetName(MaximizeButton, label);
+    }
+
+    private void UpdateMaximizedLayout()
+    {
+        if (RootLayoutGrid == null) return;
+        if (WindowState != WindowState.Maximized)
+        {
+            RootLayoutGrid.Margin = new Thickness(0);
+            return;
+        }
+
+        double padX = 7.0;
+        double padY = 7.0;
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+            int padded = GetSystemMetrics(SM_CXPADDEDBORDER);
+            int frameX = GetSystemMetrics(SM_CXSIZEFRAME) + padded;
+            int frameY = GetSystemMetrics(SM_CYSIZEFRAME) + padded;
+            if (frameX > 0) padX = Math.Clamp(frameX / scaleX, 4.0, 16.0);
+            if (frameY > 0) padY = Math.Clamp(frameY / scaleY, 4.0, 16.0);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Logger.Warning($"GetSystemMetrics unavailable: {ex.Message}", "MainWindow");
+        }
+        RootLayoutGrid.Margin = new Thickness(padX, padY, padX, padY);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.IsDrawerOpen) && sender is MainViewModel vm)
+        if (_isClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if ((e.PropertyName == nameof(MainViewModel.IsDrawerOpen) || e.PropertyName == nameof(MainViewModel.SelectedDrawerItem)) && sender is MainViewModel vm)
         {
-            if (Dispatcher.CheckAccess()) AnimateDrawer(vm.IsDrawerOpen);
-            else Dispatcher.BeginInvoke(() => AnimateDrawer(vm.IsDrawerOpen));
+            bool shouldOpen = vm.IsDrawerOpen && vm.SelectedDrawerItem != null;
+            if (Dispatcher.CheckAccess()) AnimateDrawer(shouldOpen);
+            else Dispatcher.BeginInvoke(() => { if (!_isClosed) AnimateDrawer(vm.IsDrawerOpen && vm.SelectedDrawerItem != null); });
         }
     }
 
@@ -122,7 +231,7 @@ public partial class MainWindow : Window
 
     private void AnimateDrawer(bool open, bool instant = false)
     {
-        if (DetailDrawer == null || DetailDrawerTranslate == null) return;
+        if (_isClosed || DetailDrawer == null || DetailDrawerTranslate == null) return;
         int version = ++_drawerAnimVersion;
         var duration = GetTransitionDuration(instant);
         var ease = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn };
@@ -145,7 +254,7 @@ public partial class MainWindow : Window
         {
             fade.Completed += (_, _) =>
             {
-                if (version == _drawerAnimVersion && _subscribedViewModel?.IsDrawerOpen != true)
+                if (!_isClosed && version == _drawerAnimVersion && _subscribedViewModel?.IsDrawerOpen != true)
                     DetailDrawer.Visibility = Visibility.Collapsed;
             };
         }
@@ -155,23 +264,27 @@ public partial class MainWindow : Window
 
     private void UpdateActiveChromeTone(bool isActive)
     {
+        if (_isClosed) return;
         double opacity = isActive ? 1.0 : 0.75;
         if (HeaderBarContent != null) HeaderBarContent.Opacity = opacity;
-        if (WindowControlButtons != null) WindowControlButtons.Opacity = opacity;
+        if (SidebarHeaderContent != null) SidebarHeaderContent.Opacity = opacity;
         if (SidebarNavScroll != null) SidebarNavScroll.Opacity = opacity;
     }
 
     private void ApplyWindowCornerPreference()
     {
+        if (_isClosed || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
         try
         {
-            if (Environment.OSVersion.Version.Build < 22000) return;
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            int preference = DWMWCP_ROUND;
+            int preference = WindowState == WindowState.Maximized ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
         }
-        catch { }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Logger.Warning($"DWM corner preference unavailable: {ex.Message}", "MainWindow");
+        }
     }
 
     private void ToggleSidebarClick(object sender, RoutedEventArgs e)
@@ -182,29 +295,68 @@ public partial class MainWindow : Window
 
     private void UpdateTelemetryVisibility() { if (DataContext is MainViewModel model) model.SetTelemetryVisibility(IsVisible && WindowState != WindowState.Minimized); }
 
+    private bool IsTextInputFocused(DependencyObject? source)
+    {
+        for (var current = source; current != null; current = GetVisualOrLogicalParent(current))
+        {
+            if (ReferenceEquals(current, CommandPaletteInput)) return false;
+            if (current is TextBoxBase tb && !tb.IsReadOnly) return true;
+            if (current is PasswordBox) return true;
+            if (current is ComboBox cb && (cb.IsDropDownOpen || cb.IsEditable)) return true;
+            if (current is ComboBoxItem) return true;
+        }
+        return false;
+    }
+
+    private static bool IsOpenComboBoxFocused(DependencyObject? source)
+    {
+        for (var current = source; current != null; current = GetVisualOrLogicalParent(current))
+        {
+            if (current is ComboBox { IsDropDownOpen: true }) return true;
+            if (current is ComboBoxItem) return true;
+        }
+        return false;
+    }
+
+    private static DependencyObject? GetVisualOrLogicalParent(DependencyObject obj) =>
+        obj is Visual or System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(obj) ?? LogicalTreeHelper.GetParent(obj)
+            : LogicalTreeHelper.GetParent(obj);
+
+    private bool IsDescendantOfOverlay(DependencyObject? element)
+    {
+        for (var current = element; current != null; current = GetVisualOrLogicalParent(current))
+            if (ReferenceEquals(current, CommandPaletteOverlay)) return true;
+        return false;
+    }
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
+        Key effectiveKey = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
+        var focusSource = e.OriginalSource as DependencyObject ?? Keyboard.FocusedElement as DependencyObject;
+
+        if (effectiveKey == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
         {
+            if (!IsCommandPaletteOpen && IsTextInputFocused(focusSource)) return;
             OpenCommandPalette();
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape)
+        else if (effectiveKey == Key.Escape)
         {
             if (IsCommandPaletteOpen)
             {
-                CloseCommandPalette();
+                CloseCommandPalette(restoreFocus: true);
                 e.Handled = true;
             }
-            else if (DataContext is MainViewModel { IsDrawerOpen: true } vm && vm.CloseDrawerCommand.CanExecute(null))
+            else if (!IsOpenComboBoxFocused(focusSource) && DataContext is MainViewModel { IsDrawerOpen: true } vm && vm.CloseDrawerCommand.CanExecute(null))
             {
                 vm.CloseDrawerCommand.Execute(null);
                 e.Handled = true;
             }
         }
-        else if (e.Key == Key.Enter && Keyboard.FocusedElement is RadioButton { Command: { } cmd } btn && cmd.CanExecute(btn.CommandParameter))
+        else if (!IsCommandPaletteOpen && effectiveKey == Key.Enter && Keyboard.FocusedElement is RadioButton { Command: { } cmd } btn && cmd.CanExecute(btn.CommandParameter))
         {
-            btn.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            btn.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
             cmd.Execute(btn.CommandParameter);
             e.Handled = true;
         }
@@ -212,11 +364,15 @@ public partial class MainWindow : Window
 
     private void OpenCommandPaletteClick(object sender, RoutedEventArgs e) => OpenCommandPalette();
 
-    private void CommandPaletteBackdropClick(object sender, MouseButtonEventArgs e) => CloseCommandPalette();
+    private void CommandPaletteBackdropClick(object sender, MouseButtonEventArgs e)
+    {
+        CloseCommandPalette(restoreFocus: true);
+        e.Handled = true;
+    }
 
     private void OpenCommandPalette()
     {
-        if (CommandPaletteOverlay == null || CommandPaletteInput == null || CommandPaletteDialog == null || CommandPaletteBackdrop == null || CommandPaletteTranslate == null) return;
+        if (_isClosed || CommandPaletteOverlay == null || CommandPaletteInput == null || CommandPaletteDialog == null || CommandPaletteBackdrop == null || CommandPaletteTranslate == null) return;
         if (IsCommandPaletteOpen)
         {
             CommandPaletteInput.Focus();
@@ -224,11 +380,17 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (Keyboard.FocusedElement is DependencyObject focused && !IsDescendantOfOverlay(focused))
+            _previousFocusElement = Keyboard.FocusedElement;
+        else
+            _previousFocusElement = null;
+
         int version = ++_paletteAnimVersion;
         IsCommandPaletteOpen = true;
         CommandPaletteOverlay.Visibility = Visibility.Visible;
+        bool wasEmpty = CommandPaletteInput.Text.Length == 0;
         CommandPaletteInput.Clear();
-        UpdateCommandPaletteResults();
+        if (wasEmpty) UpdateCommandPaletteResults();
 
         var duration = GetTransitionDuration();
         if (duration.TimeSpan == TimeSpan.Zero)
@@ -250,7 +412,7 @@ public partial class MainWindow : Window
 
         Dispatcher.BeginInvoke(() =>
         {
-            if (version == _paletteAnimVersion && IsCommandPaletteOpen)
+            if (!_isClosed && version == _paletteAnimVersion && IsCommandPaletteOpen)
             {
                 CommandPaletteInput.Focus();
                 CommandPaletteInput.SelectAll();
@@ -258,11 +420,13 @@ public partial class MainWindow : Window
         });
     }
 
-    private void CloseCommandPalette()
+    private void CloseCommandPalette(bool restoreFocus = false)
     {
-        if (CommandPaletteOverlay == null || CommandPaletteDialog == null || CommandPaletteBackdrop == null || CommandPaletteTranslate == null || !IsCommandPaletteOpen) return;
+        if (_isClosed || CommandPaletteOverlay == null || CommandPaletteDialog == null || CommandPaletteBackdrop == null || CommandPaletteTranslate == null || !IsCommandPaletteOpen) return;
         int version = ++_paletteAnimVersion;
         IsCommandPaletteOpen = false;
+        var restoreTarget = restoreFocus ? _previousFocusElement : null;
+        _previousFocusElement = null;
 
         var duration = GetTransitionDuration();
         if (duration.TimeSpan == TimeSpan.Zero)
@@ -274,22 +438,29 @@ public partial class MainWindow : Window
             CommandPaletteDialog.Opacity = 0.0;
             CommandPaletteTranslate.Y = -12.0;
             CommandPaletteOverlay.Visibility = Visibility.Collapsed;
-            return;
+        }
+        else
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var fade = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+            fade.Completed += (_, _) =>
+            {
+                if (!_isClosed && version == _paletteAnimVersion && !IsCommandPaletteOpen)
+                    CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+            };
+            CommandPaletteBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, duration) { EasingFunction = ease });
+            CommandPaletteDialog.BeginAnimation(OpacityProperty, fade);
+            CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10.0, duration) { EasingFunction = ease });
         }
 
-        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-        var fade = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
-        fade.Completed += (_, _) =>
-        {
-            if (version == _paletteAnimVersion && !IsCommandPaletteOpen)
-                CommandPaletteOverlay.Visibility = Visibility.Collapsed;
-        };
-        CommandPaletteBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, duration) { EasingFunction = ease });
-        CommandPaletteDialog.BeginAnimation(OpacityProperty, fade);
-        CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10.0, duration) { EasingFunction = ease });
+        if (restoreTarget is UIElement { IsVisible: true, IsEnabled: true, Focusable: true } uiTarget)
+            uiTarget.Focus();
     }
 
-    private void CommandPaletteInputChanged(object sender, TextChangedEventArgs e) => UpdateCommandPaletteResults();
+    private void CommandPaletteInputChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsCommandPaletteOpen) UpdateCommandPaletteResults();
+    }
 
     private void UpdateCommandPaletteResults()
     {
@@ -306,39 +477,61 @@ public partial class MainWindow : Window
             .Select(p => new SearchResult(p.Title, p.Page, p.Icon, p.Category, "↵"));
 
         var gameResults = model.Games
-            .Where(g => query.Length == 0
-                || g.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-                || g.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Where(g => g != null && (query.Length == 0
+                || g.Name?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true
+                || g.ProcessName?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
             .Take(query.Length == 0 ? 5 : 8)
-            .Select(g => new SearchResult(g.Name, "Games", "\uE7FC", gamesCategory, "↵", g.Name));
+            .Select(g => new SearchResult(g.Name ?? string.Empty, "Games", "\uE7FC", gamesCategory, "↵", g.Name));
 
         var results = pageResults.Concat(gameResults).ToList();
         if (results.Count == 0)
-            results.Add(new SearchResult(model.Loc["Ui_NoSearchResults"], null, "\uE721", string.Empty, string.Empty));
+        {
+            CommandPaletteList.ItemsSource = Array.Empty<SearchResult>();
+            CommandPaletteList.SelectedIndex = -1;
+            CommandPaletteList.Visibility = Visibility.Collapsed;
+            if (CommandPaletteEmptyState != null) CommandPaletteEmptyState.Visibility = Visibility.Visible;
+            return;
+        }
 
+        if (CommandPaletteEmptyState != null) CommandPaletteEmptyState.Visibility = Visibility.Collapsed;
+        CommandPaletteList.Visibility = Visibility.Visible;
         CommandPaletteList.ItemsSource = results;
         CommandPaletteList.SelectedIndex = 0;
         if (CommandPaletteList.SelectedItem != null)
             CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
     }
 
+    private void MoveCommandPaletteSelection(int delta)
+    {
+        if (CommandPaletteList == null) return;
+        int count = CommandPaletteList.Items.Count;
+        if (count == 0) return;
+        int current = CommandPaletteList.SelectedIndex;
+        int next = current < 0
+            ? (delta > 0 ? 0 : count - 1)
+            : (current + delta + count) % count;
+        CommandPaletteList.SelectedIndex = next;
+        if (CommandPaletteList.SelectedItem != null)
+            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
+    }
+
     private void CommandPaletteInputKeyDown(object sender, KeyEventArgs e)
     {
-        if (CommandPaletteList == null || CommandPaletteList.Items.Count == 0) return;
-        if (e.Key is Key.Down or Key.Up)
+        if (e.Key == Key.Escape)
         {
-            CommandPaletteList.SelectedIndex = Math.Clamp(CommandPaletteList.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, CommandPaletteList.Items.Count - 1);
-            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
+            CloseCommandPalette(restoreFocus: true);
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Key.Enter)
+        if (e.Key == Key.Enter)
         {
             ChooseCommandPaletteResult();
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Key.Escape)
+        if (e.Key is Key.Down or Key.Up)
         {
-            CloseCommandPalette();
+            MoveCommandPaletteSelection(e.Key == Key.Down ? 1 : -1);
             e.Handled = true;
         }
     }
@@ -349,19 +542,21 @@ public partial class MainWindow : Window
         {
             CommandPaletteList.SelectedItem = item.Content;
             ChooseCommandPaletteResult();
+            e.Handled = true;
         }
     }
 
     private void CommandPaletteResultKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { ChooseCommandPaletteResult(); e.Handled = true; }
-        else if (e.Key == Key.Escape) { CloseCommandPalette(); e.Handled = true; }
+        else if (e.Key == Key.Escape) { CloseCommandPalette(restoreFocus: true); e.Handled = true; }
+        else if (e.Key is Key.Down or Key.Up) { MoveCommandPaletteSelection(e.Key == Key.Down ? 1 : -1); e.Handled = true; }
     }
 
     private void ChooseCommandPaletteResult()
     {
-        if (CommandPaletteList.SelectedItem is not SearchResult { Page: { } page } res || DataContext is not MainViewModel model) return;
-        CloseCommandPalette();
+        if (CommandPaletteList == null || CommandPaletteList.SelectedItem is not SearchResult { Page: { } page } res || DataContext is not MainViewModel model) return;
+        CloseCommandPalette(restoreFocus: false);
         if (res.Game is { } game) model.OpenGameSearch(game);
         else if (page == "Games") model.OpenGameSearch(string.Empty);
         else model.NavigateCommand.Execute(page);
@@ -370,5 +565,5 @@ public partial class MainWindow : Window
     private void MinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeClick(object sender, RoutedEventArgs e) { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }
     private void CloseClick(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
-    public void ApplyTitleBarTheme() => App.ApplyTitleBarTheme(this);
+    public void ApplyTitleBarTheme() { if (!_isClosed) App.ApplyTitleBarTheme(this); }
 }

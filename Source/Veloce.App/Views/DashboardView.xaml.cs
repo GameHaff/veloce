@@ -7,12 +7,27 @@ public partial class DashboardView : UserControl
 {
     private bool? compactLayout;
 
-    public DashboardView() => InitializeComponent();
+    public DashboardView()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e) => ApplyResponsiveLayout(ActualWidth);
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) => compactLayout = null;
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (Hero == null || Restore == null || TelemetryGrid == null || !e.WidthChanged) return;
-        var compact = e.NewSize.Width < 760;
+        if (!e.WidthChanged) return;
+        ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    private void ApplyResponsiveLayout(double width)
+    {
+        if (Hero == null || Restore == null || TelemetryGrid == null || !double.IsFinite(width) || width <= 0) return;
+        var compact = width < 760;
         if (compactLayout == compact) return;
         compactLayout = compact;
         if (compact)
@@ -25,8 +40,9 @@ public partial class DashboardView : UserControl
             Place(Activity, 5, 0, 12, false);
             Place(LastSession, 6, 0, 12, false);
             TelemetryGrid.Columns = 1;
-            foreach (FrameworkElement card in TelemetryGrid.Children)
-                card.Margin = new Thickness(0, 0, 0, 12);
+            for (int i = 0; i < TelemetryGrid.Children.Count; i++)
+                if (TelemetryGrid.Children[i] is FrameworkElement card)
+                    card.Margin = new Thickness(0, 0, 0, i < TelemetryGrid.Children.Count - 1 ? 12 : 0);
         }
         else
         {

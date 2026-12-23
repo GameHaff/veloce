@@ -48,15 +48,19 @@ public partial class MainViewModel
     public RelayCommand ShowRawSnapshotsCommand => field ??= new RelayCommand(_ => { _sessionHistorySelected = false; _snapshotActiveSubTab = "Raw"; RefreshSessionHistory(); });
     public RelayCommand<string> OpenHistorySessionCommand => field ??= new RelayCommand<string>(id => { if (id != null) SetSessionDetails(id); });
 
+    private void CancelSessionHistoryLoad() => TryIgnore(() => _historyLoad?.Cancel());
+
     private void RefreshSessionHistory()
     {
         NotifySnapshotSubTabsChanged();
         Notify(nameof(SessionHistoryHeader), nameof(SessionDetailsBackLabel), nameof(HistoryLabels), nameof(SessionHistoryEmptyMessage), nameof(SessionHistoryFilterOptions), nameof(SessionHistoryFilter));
-        TryIgnore(() => _historyLoad?.Cancel());
-        if (!_sessionHistorySelected || CurrentView != "Snapshots") { _historyPerformance.Clear(); UpdateSessionHistoryRows([]); return; }
+        CancelSessionHistoryLoad();
+        if (!_sessionHistorySelected || CurrentView != "Snapshots") { _historyPerformance = new(StringComparer.Ordinal); UpdateSessionHistoryRows([]); return; }
         if (!IsShowingSessionHistory) return;
         NotifySessionHistoryRows();
-        var ids = Snapshots.Where(s => s.GameSession?.EndedAt != null).Select(s => s.GameSession!.Id).Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToArray();
+        SnapshotRecord[] snapshotCopy;
+        lock (_snapshotsLock) snapshotCopy = [.. Snapshots];
+        var ids = snapshotCopy.Where(s => s.GameSession?.EndedAt != null).Select(s => s.GameSession!.Id).Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToArray();
         if (ids.Length != 0) _ = LoadHistoryPerformanceAsync(ids);
     }
 
@@ -77,16 +81,36 @@ public partial class MainViewModel
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
                 }
                 return results;
-            }, source.Token);
-            if (source.IsCancellationRequested) return;
-            _historyPerformance = summaries;
-            NotifySessionHistoryRows();
+            }, source.Token).ConfigureAwait(false);
+            if (source.IsCancellationRequested || _disposed || IsShuttingDown) return;
+            PostToUI(() =>
+            {
+                if (source.IsCancellationRequested || _disposed || IsShuttingDown) return;
+                _historyPerformance = summaries;
+                NotifySessionHistoryRows();
+            });
         }
         catch (OperationCanceledException) when (source.IsCancellationRequested) { }
-        finally { if (ReferenceEquals(_historyLoad, source)) { _historyLoad = null; OnPropertyChanged(nameof(SessionHistoryEmptyMessage)); } }
+        finally
+        {
+            PostToUI(() =>
+            {
+                if (ReferenceEquals(_historyLoad, source))
+                {
+                    _historyLoad = null;
+                    OnPropertyChanged(nameof(SessionHistoryEmptyMessage));
+                }
+            });
+        }
     }
 
-    private void NotifySessionHistoryRows() { if (IsShowingSessionHistory && CurrentView == "Snapshots") UpdateSessionHistoryRows(BuildHistoryRows(Snapshots, _historyPerformance, SessionHistoryQuery, SessionHistoryFilter)); }
+    private void NotifySessionHistoryRows()
+    {
+        if (!IsShowingSessionHistory || CurrentView != "Snapshots") return;
+        SnapshotRecord[] snapshotCopy;
+        lock (_snapshotsLock) snapshotCopy = [.. Snapshots];
+        UpdateSessionHistoryRows(BuildHistoryRows(snapshotCopy, _historyPerformance, SessionHistoryQuery, SessionHistoryFilter));
+    }
 
     private void UpdateSessionHistoryRows(IReadOnlyList<SessionHistoryRow> rows)
     {

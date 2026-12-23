@@ -11,15 +11,15 @@
 </StackPanel>
 </Grid>
 <!-- Severity Filter Chips -->
-<WrapPanel Grid.Row="1" Margin="0,0,0,12">
-<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay}" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" IsChecked="True" Tag="All" Checked="OnLevelFilterChecked" Margin="0,0,6,0"/>
-<RadioButton Content="INFO" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Info" Checked="OnLevelFilterChecked" Margin="0,0,6,0"/>
-<RadioButton Content="WARN" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Warn" Checked="OnLevelFilterChecked" Margin="0,0,6,0"/>
-<RadioButton Content="ERROR" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Error" Checked="OnLevelFilterChecked"/>
+<WrapPanel Grid.Row="1" Margin="0,0,0,8">
+<RadioButton Content="{Binding Loc[Debloat_Filter_All], Mode=OneWay}" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" IsChecked="True" Tag="All" Checked="OnLevelFilterChecked" Margin="0,0,6,4"/>
+<RadioButton Content="INFO" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Info" Checked="OnLevelFilterChecked" Margin="0,0,6,4"/>
+<RadioButton Content="WARN" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Warn" Checked="OnLevelFilterChecked" Margin="0,0,6,4"/>
+<RadioButton Content="ERROR" GroupName="LogSeverity" Style="{StaticResource FilterChipButton}" Tag="Error" Checked="OnLevelFilterChecked" Margin="0,0,0,4"/>
 </WrapPanel>
 <!-- Monospace Log Stream with Severity Dots -->
 <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Background="{DynamicResource BgInputBrush}" Padding="14,10" Margin="0">
-<ScrollViewer VerticalScrollBarVisibility="Auto">
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel>
 <TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
 <ItemsControl ItemsSource="{Binding RecentLogs}">
@@ -38,7 +38,7 @@
 </Style>
 </Ellipse.Style>
 </Ellipse>
-<TextBlock Grid.Column="1" Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+<TextBlock Grid.Column="1" Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
 </Grid>
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>

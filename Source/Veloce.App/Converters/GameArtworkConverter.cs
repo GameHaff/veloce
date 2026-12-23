@@ -44,7 +44,7 @@ public sealed class GameArtworkConverter : IValueConverter
 public sealed class ActiveGameConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
-        values.Length == 2 && values[0] is string id && values[1] is string active && id == active;
+        values.Length == 2 && values[0] is string id && !string.IsNullOrEmpty(id) && values[1] is string active && id == active;
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
