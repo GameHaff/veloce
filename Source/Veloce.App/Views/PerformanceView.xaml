@@ -107,6 +107,16 @@
 </StackPanel>
 <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableAutoPerformanceCapture, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Perf_AutoCaptureToggle], Mode=OneWay}"/>
 </Grid>
+<WrapPanel Margin="0,8,0,0" VerticalAlignment="Center" Visibility="{Binding EnableAutoPerformanceCapture, Converter={StaticResource BoolToVis}}">
+<TextBlock Text="{Binding Loc[Perf_AutoCaptureDelayLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,10,4"/>
+<Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="3" Margin="0,0,0,4">
+<StackPanel Orientation="Horizontal">
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Delay30s], Mode=OneWay}" Command="{Binding SetAutoCaptureDelayCommand}" CommandParameter="30" IsEnabled="{Binding IsAutoCaptureDelay30, Converter={StaticResource InvertBool}}" Padding="10,4" MinHeight="26" Margin="0,0,3,0"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Delay60s], Mode=OneWay}" Command="{Binding SetAutoCaptureDelayCommand}" CommandParameter="60" IsEnabled="{Binding IsAutoCaptureDelay60, Converter={StaticResource InvertBool}}" Padding="10,4" MinHeight="26" Margin="0,0,3,0"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Delay120s], Mode=OneWay}" Command="{Binding SetAutoCaptureDelayCommand}" CommandParameter="120" IsEnabled="{Binding IsAutoCaptureDelay120, Converter={StaticResource InvertBool}}" Padding="10,4" MinHeight="26"/>
+</StackPanel>
+</Border>
+</WrapPanel>
 </StackPanel>
 </Border>
 

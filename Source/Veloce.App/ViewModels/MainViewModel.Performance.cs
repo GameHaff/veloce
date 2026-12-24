@@ -225,9 +225,20 @@ public partial class MainViewModel
             if (Config.AutoCaptureDelaySeconds == clamped) return;
             Config.AutoCaptureDelaySeconds = clamped;
             ConfigurationManager.Save(Config);
-            Notify(nameof(AutoCaptureDelaySeconds), nameof(AutoCaptureHintText));
+            Notify(nameof(AutoCaptureDelaySeconds), nameof(AutoCaptureHintText), nameof(IsAutoCaptureDelay30), nameof(IsAutoCaptureDelay60), nameof(IsAutoCaptureDelay120));
         }
     }
+
+    public bool IsAutoCaptureDelay30 => AutoCaptureDelaySeconds == 30;
+    public bool IsAutoCaptureDelay60 => AutoCaptureDelaySeconds == 60;
+    public bool IsAutoCaptureDelay120 => AutoCaptureDelaySeconds == 120;
+
+    public RelayCommand SetAutoCaptureDelayCommand => field ??= new RelayCommand(p =>
+    {
+        if (p is int sec) AutoCaptureDelaySeconds = sec;
+        else if (int.TryParse(p?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+            AutoCaptureDelaySeconds = parsed;
+    });
 
     public string AutoCaptureHintText => string.Format(Loc[IsPresentMonReady ? "Perf_AutoCaptureHint" : "Perf_AutoCaptureNeedsTool"], AutoCaptureDelaySeconds);
 

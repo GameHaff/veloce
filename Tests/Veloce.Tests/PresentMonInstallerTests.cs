@@ -161,4 +161,33 @@ public sealed class PresentMonInstallerTests
         ConfigurationManager.Save(cfg);
         Assert.Equal(300, cfg.AutoCaptureDelaySeconds);
     }
+
+    [Fact]
+    public void MainViewModel_SetAutoCaptureDelayCommand_UpdatesConfigAndPresetFlags()
+    {
+        using var isolation = new TestDataIsolation("perf-delay-presets");
+        using var vm = new Veloce.App.ViewModels.MainViewModel(
+            new Veloce.Core.Snapshot.SnapshotEngine(isolation.SnapshotsDirectory),
+            null);
+
+        Assert.Equal(60, vm.AutoCaptureDelaySeconds);
+        Assert.True(vm.IsAutoCaptureDelay60);
+        Assert.False(vm.IsAutoCaptureDelay30);
+        Assert.False(vm.IsAutoCaptureDelay120);
+
+        vm.SetAutoCaptureDelayCommand.Execute("30");
+        Assert.Equal(30, vm.AutoCaptureDelaySeconds);
+        Assert.True(vm.IsAutoCaptureDelay30);
+        Assert.False(vm.IsAutoCaptureDelay60);
+        Assert.Contains("30", vm.AutoCaptureHintText);
+        Assert.Equal(30, ConfigurationManager.Load().AutoCaptureDelaySeconds);
+
+        vm.SetAutoCaptureDelayCommand.Execute("120");
+        Assert.Equal(120, vm.AutoCaptureDelaySeconds);
+        Assert.True(vm.IsAutoCaptureDelay120);
+        Assert.False(vm.IsAutoCaptureDelay30);
+
+        vm.SetAutoCaptureDelayCommand.Execute("invalid");
+        Assert.Equal(120, vm.AutoCaptureDelaySeconds);
+    }
 }

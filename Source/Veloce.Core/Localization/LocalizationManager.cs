@@ -732,6 +732,10 @@ public class LocalizationManager : INotifyPropertyChanged
         ("Perf_AutoCaptureNeedsTool", "게임 감지 {0}초 후 자동 기록합니다. (먼저 PresentMon 자동 설치 필요)", "Auto-records {0}s after game start (install PresentMon first)."),
         ("Perf_QuickStart", "30초 빠른 측정", "Quick 30s Capture"),
         ("Perf_NoTargetHint", "게임을 실행하면 자동으로 선택됩니다. 인게임 단축키로도 바로 측정할 수 있습니다.", "Running games are selected automatically, or press the in-game shortcut anytime."),
+        ("Perf_AutoCaptureDelayLabel", "측정 시작 지연", "Start delay"),
+        ("Perf_Delay30s", "30초", "30s"),
+        ("Perf_Delay60s", "60초", "60s"),
+        ("Perf_Delay120s", "120초", "120s"),
     ];
 
     private readonly Dictionary<string, Dictionary<string, string>> _strings = new(StringComparer.OrdinalIgnoreCase)
