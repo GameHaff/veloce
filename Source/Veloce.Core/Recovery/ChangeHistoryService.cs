@@ -76,7 +76,7 @@ public sealed class ChangeHistoryService
                         StatusDisplay = kr ? "백업 보유 (복원 가능)" : "Backed Up (Restorable)", CanRestore = true, RestoreReferenceId = task.Path
                     });
                 }
-                catch { }
+                catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to read scheduled task backup [{file}]: {ex.Message}", "ChangeHistory"); }
             }
         }
 
@@ -96,6 +96,6 @@ public sealed class ChangeHistoryService
     private static List<T> SafeReadList<T>(string path) where T : class
     {
         try { return (AtomicFileStore.ReadJsonOrDefault<List<T>>(path) ?? []).Where(x => x != null).ToList(); }
-        catch { return []; }
+        catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to read change history file [{path}]: {ex.Message}", "ChangeHistory"); return []; }
     }
 }

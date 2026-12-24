@@ -38,6 +38,6 @@ public sealed class RobloxScanner : IGameScanner
             }
             return [];
         }
-        catch { return []; }
+        catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Roblox scan failed: {ex.Message}", "GameDiscovery"); return []; }
     }, ct);
 }

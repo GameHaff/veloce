@@ -43,10 +43,10 @@ public class SteamScanner : IGameScanner
                         if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
                             list.Add(ExecutableCandidate.CreateProfile(name, primaryExe, gameFolder, "Steam"));
                     }
-                    catch { }
+                    catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to parse Steam manifest [{manifest}]: {ex.Message}", "GameDiscovery"); }
                 }
             }
-            catch { }
+            catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to scan Steam library [{lib}]: {ex.Message}", "GameDiscovery"); }
         }
     });
 
@@ -59,7 +59,7 @@ public class SteamScanner : IGameScanner
             using var hklm = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam");
             if (hklm?.GetValue("InstallPath") is string p64 && ExecutableCandidate.TryNormalizePath(p64) is { } norm64 && Directory.Exists(norm64)) return norm64;
         }
-        catch { }
+        catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to query Steam registry path: {ex.Message}", "GameDiscovery"); }
         const string def = @"C:\Program Files (x86)\Steam";
         return Directory.Exists(def) ? ExecutableCandidate.TryNormalizePath(def) : null;
     }
@@ -95,7 +95,7 @@ public class SteamScanner : IGameScanner
         string vdfPath = Path.Combine(normalizedSteam, "steamapps", "libraryfolders.vdf");
         if (!File.Exists(vdfPath)) return [normalizedSteam];
         try { return ParseLibraryPathsFromVdf(normalizedSteam, File.ReadAllText(vdfPath)).Where(Directory.Exists).ToList(); }
-        catch { return [normalizedSteam]; }
+        catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to read Steam libraryfolders.vdf [{vdfPath}]: {ex.Message}", "GameDiscovery"); return [normalizedSteam]; }
     }
 
     internal static (string Name, string InstallDir, bool IsInstalled) ParseManifest(string content)

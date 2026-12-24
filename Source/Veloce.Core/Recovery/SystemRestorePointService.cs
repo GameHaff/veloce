@@ -29,7 +29,7 @@ public sealed class SystemRestorePointService
         lock (HistoryLock)
         {
             try { return AtomicFileStore.ReadJsonOrDefault<List<RestorePointRecord>>(VeloceDataPaths.GetManagementBackupPath("restore-points.json")) ?? []; }
-            catch { return Array.Empty<RestorePointRecord>(); }
+            catch (Exception ex) { Logger.Warning($"Failed to read restore point history: {ex.Message}", "SystemRestorePoint"); return Array.Empty<RestorePointRecord>(); }
         }
     }
 

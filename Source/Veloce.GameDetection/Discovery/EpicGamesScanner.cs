@@ -27,7 +27,7 @@ public class EpicGamesScanner : IGameScanner
                 string Str(string p) => r.TryGetProperty(p, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? "" : "";
                 if (CreateProfile(Str("DisplayName"), Str("InstallLocation"), Str("LaunchExecutable")) is { } profile) list.Add(profile);
             }
-            catch { }
+            catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to parse Epic manifest [{file}]: {ex.Message}", "GameDiscovery"); }
         }
     });
 

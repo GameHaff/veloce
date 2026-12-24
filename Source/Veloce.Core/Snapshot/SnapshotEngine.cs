@@ -121,7 +121,8 @@ public class SnapshotEngine
                 foreach (var file in Directory.GetFiles(_snapshotDirectory, "*.json"))
                 {
                     bool readable = false;
-                    try { readable = IsValidSnapshot(JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(file)), file); } catch { }
+                    try { readable = IsValidSnapshot(JsonSerializer.Deserialize<SnapshotRecord>(File.ReadAllText(file)), file); }
+                    catch (Exception ex) { Logger.Warning($"Quarantining unreadable snapshot [{file}]: {ex.Message}", "SnapshotEngine"); }
                     if (readable) continue;
                     try { Directory.CreateDirectory(qDir); File.Move(file, Path.Combine(qDir, $"{Path.GetFileName(file)}.corrupt-{DateTime.UtcNow:yyyyMMddHHmmssfff}"), overwrite: true); quarantined++; }
                     catch (Exception ex) { remaining = true; Logger.Error($"Failed to quarantine unreadable snapshot [{file}]: {ex.Message}", "SnapshotEngine"); }

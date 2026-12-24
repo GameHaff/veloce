@@ -190,7 +190,7 @@ public class GameProfileRepository
                         File.Move(activePath, backup, true);
                         Logger.Info($"Backed up corrupt games file to: {backup}", "GameDetection");
                     }
-                    catch { }
+                    catch (Exception moveEx) { Logger.Warning($"Failed to back up corrupt games file [{activePath}]: {moveEx.Message}", "GameDetection"); }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
