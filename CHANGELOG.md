@@ -16,6 +16,10 @@ All notable changes to **Veloce** will be documented in this file.
 - VALORANT 감지를 수정하고 게임 헬퍼 실행 파일을 검색 결과에서 제외했습니다.
 - 창을 닫거나 최소화하면 시스템 트레이로 보내도록 했습니다.
 - 대시보드 상태 애니메이션과 목록 필터링 공유, 캡처 피드백, 세션 상세 표시, 테마 가독성을 개선했습니다.
+- **Obsidian Precision UI/UX 전면 리뉴얼 (Phase 1~4)**: 커스텀 `WindowChrome` 타이틀바·Win11 둥근 모서리, 확장/축소(232px↔60px) 사이드바, 12컬럼 Bento 대시보드 및 실시간 스파크라인, 2단 성능 측정 화면, 통합 Detail Drawer, Fluent 스타일 `SettingsCard`, 중앙 모달 `Ctrl+K` 커맨드 팔레트를 도입하고 다크/라이트 테마 토큰 대칭을 정비했습니다.
+- **통일된 벡터 아이콘 시스템 및 새 브랜드 아이콘**: 앱·로컬라이제이션 문자열의 잔존 이모지를 제거하고 Lucide 스타일 24×24 벡터 아이콘(`Themes/Icons.xaml`)과 새 Obsidian Glass-Metal Squircle 앱 아이콘(`Veloce.ico`, `BrandMark.xaml`)으로 교체했습니다.
+- **게임 성능 측정 편의성 개선**: PresentMon 2.6.0 x64 원클릭 자동 다운로드·SHA-256 검증·경로 영구 저장, 인게임 전역 단축키(`Ctrl+Shift+F10`), 게임 시작 시 자동 측정 및 시작 지연 프리셋(`30초/60초/120초`), 빠른 측정/고급 실험 2단 UI 분리를 추가했습니다.
+- **진단성·확장성·업데이트 알림**: 스냅샷 격리·변경 원장·복원 지점·게임 검색 경로의 조용한 실패에 경고 로그를 추가하고, 프리셋 스키마 마이그레이션(`v1 → v2`)과 GitHub Releases 기반 조용한 앱 내 업데이트 알림(자동 설치 없음)을 구현했습니다.
 
 ## [1.0.2] - 2026-08-19 (Game Discovery Engine)
 

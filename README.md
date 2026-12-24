@@ -1,6 +1,8 @@
 # Veloce (벨로체)
 
-Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션입니다. Veloce 2.0 개발 브랜치는 .NET 10을 사용합니다. [개발 현황](Docs/VELOCE_2_DEVELOPMENT.md) · [Windows 빌드 가이드](BUILD.md)
+Windows 게임 감지, 최적화 및 복원을 위한 C# WPF 애플리케이션입니다.
+
+> **현재 개발 상태**: 버전 `v2.0.0` (개발 중) · 활성 개발 브랜치 `feat/veloce-2.0-roadmap` · 런타임 `.NET 10` (WPF, Windows x64) · [변경 이력](CHANGELOG.md) · [개발 현황](Docs/VELOCE_2_DEVELOPMENT.md) · [Windows 빌드 가이드](BUILD.md)
 
 ## 설치
 
@@ -29,7 +31,7 @@ Inno Setup 기반 Windows 인스톨러로 설치할 수 있습니다. 기존 버
 
 ## 게임 성능과 세션
 
-게임 성능 화면에서 공식 PresentMon 2.6 Windows x64 콘솔 실행 파일을 선택해 측정할 수 있습니다. 표시 프레임과 제출 프레임은 각각 다른 지표로 보고하며, 서로 다른 지표로 수집한 두 세션은 비교하지 않습니다. 게임 장면과 해상도 등 비교 조건을 메모하고 한 측정을 기준으로 저장하면 다음 측정의 FPS, 프레임타임 및 시스템 사용량 변화를 확인할 수 있습니다. [측정 방식과 Windows 검증](Docs/VELOCE_2_DEVELOPMENT.md)
+게임 성능 화면은 **빠른 측정**과 **고급 실험(전원 계획·6회차 반복 비교)**의 2단 구조로 제공됩니다. 공식 PresentMon 2.6.0 Windows x64 콘솔 실행 파일을 원클릭 자동 다운로드(SHA-256 검증·경로 영구 저장)하거나 직접 선택해 측정할 수 있으며, 인게임 전역 단축키(`Ctrl+Shift+F10`)와 게임 시작 후 자동 측정(시작 지연 `30초/60초/120초` 프리셋)을 지원합니다. 표시 프레임과 제출 프레임은 각각 다른 지표로 보고하며, 서로 다른 지표로 수집한 두 세션은 비교하지 않습니다. [측정 방식과 Windows 검증](Docs/VELOCE_2_DEVELOPMENT.md)
 
 ## 🛡️ 3. 핵심 개발 철학 (Safety & Reversibility First)
 
