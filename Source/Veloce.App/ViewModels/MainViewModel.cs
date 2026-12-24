@@ -273,6 +273,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string ErrorTitle { get; set => SetProperty(ref field, value); } = "";
     public string ErrorSummary { get; set => SetProperty(ref field, value); } = "";
     public string ErrorDetails { get; set => SetProperty(ref field, value); } = "";
+    private CancellationTokenSource? _updateCheckCts;
+    public bool HasUpdateAvailable { get; private set => SetProperty(ref field, value); }
+    public string UpdateLatestVersion { get; private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(UpdateBannerMessage)); } } = "";
+    public string UpdateReleaseUrl { get; private set; } = "";
+    public string UpdateBannerMessage => string.IsNullOrEmpty(UpdateLatestVersion) ? string.Empty : string.Format(Loc["Update_AvailableBanner"], UpdateLatestVersion);
     public bool SettingsSavedNoticeVisible { get; set => SetProperty(ref field, value); }
     private (GameMonitoringMode Mode, TimeOnly Start, TimeOnly End, bool AutoRestore, bool Notifications, bool StartMinimized) _savedSettingsSnapshot;
     public bool HasUnsavedSettings { get; set => SetProperty(ref field, value); }
@@ -296,6 +301,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ICommand CloseSessionDetailsCommand => field ??= new RelayCommand(_ => SetSessionDetails(null));
     public ICommand DismissFirstRunCommand => field ??= new RelayCommand(_ => IsFirstRun = false);
     public ICommand DismissErrorCommand => field ??= new RelayCommand(_ => HasErrorMessage = false);
+    public ICommand DismissUpdateCommand => field ??= new RelayCommand(_ => HasUpdateAvailable = false);
+    public ICommand OpenUpdateReleaseCommand => field ??= new RelayCommand(_ => OpenUpdateReleasePage(), _ => !string.IsNullOrWhiteSpace(UpdateReleaseUrl));
     public ICommand OpenDrawerCommand => field ??= new RelayCommand(OpenItemDrawer);
     public ICommand CloseDrawerCommand => field ??= new RelayCommand(_ => IsDrawerOpen = false);
     public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
@@ -407,6 +414,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
             await RunOnUIAsync(() => { if (!_disposed && !IsShuttingDown) { _pageDataReady = true; _ = LoadPageDataAsync(CurrentView); } });
+            if (!App.IsSafeMode && !_disposed && !IsShuttingDown) _ = CheckForUpdatesAsync();
         }
         catch (Exception ex) { Logger.Error($"Subsystem initialization warning: {ex.Message}", "MainViewModel"); }
     }
@@ -696,7 +704,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             UpdateStatusDisplay();
             Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(CleanerFreedSummary),
                 nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
-                nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText));
+                nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
         });
     }
@@ -708,6 +716,37 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     internal Action<string, string>? NotifyUserAction { get; set; }
     private void NotifyIfEnabled(string title, string message) { if (Config.EnableNotifications && !string.IsNullOrWhiteSpace(message)) PostToUI(() => NotifyUserAction?.Invoke(title, message)); }
 
+    private async Task CheckForUpdatesAsync()
+    {
+        using var cts = new CancellationTokenSource();
+        _updateCheckCts = cts;
+        try
+        {
+            var result = await Veloce.Core.Updates.GitHubReleaseUpdateChecker.CheckForUpdateAsync(VersionDisplay, cts.Token).ConfigureAwait(false);
+            if (result == null || cts.IsCancellationRequested || _disposed || IsShuttingDown) return;
+            PostToUI(() =>
+            {
+                if (_disposed || IsShuttingDown) return;
+                UpdateLatestVersion = result.LatestVersion;
+                UpdateReleaseUrl = result.ReleaseUrl;
+                HasUpdateAvailable = true;
+                PostToUI(CommandManager.InvalidateRequerySuggested);
+            });
+        }
+        finally
+        {
+            if (ReferenceEquals(_updateCheckCts, cts)) _updateCheckCts = null;
+        }
+    }
+
+    private void OpenUpdateReleasePage()
+    {
+        if (string.IsNullOrWhiteSpace(UpdateReleaseUrl) || !UpdateReleaseUrl.StartsWith("https://github.com/GameHaff/veloce/", StringComparison.OrdinalIgnoreCase))
+            return;
+        try { using var _p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(UpdateReleaseUrl) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { AddLog(ex.Message); }
+    }
+
     private void OnLanguageChanged() => PostToUI(() =>
     {
         if (_disposed || IsShuttingDown) return;
@@ -716,7 +755,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
             nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary),
-            nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText));
+            nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
     });
 
@@ -739,6 +778,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         try { await StopActiveCaptureForShutdownAsync(captureTimeout).ConfigureAwait(false); } catch (Exception ex) { Logger.Error($"Shutdown capture stop error: {ex.Message}", "MainViewModel"); }
         TryIgnore(CancelAllAutoPerformanceCaptures);
         TryIgnore(CancelPresentMonInstall);
+        TryIgnore(() => _updateCheckCts?.Cancel());
         TryIgnore(CancelSessionHistoryLoad);
         TryIgnore(() => _discoveryCts?.Cancel());
         TryIgnore(() => { if (Preload.BackgroundPreloadManager.HasInstance) Preload.BackgroundPreloadManager.Instance.Cancel(); });
@@ -756,6 +796,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _disposed = true; Interlocked.Exchange(ref _shutdownStarted, 1);
         TryIgnore(CancelAllAutoPerformanceCaptures);
         TryIgnore(CancelPresentMonInstall);
+        TryIgnore(() => _updateCheckCts?.Cancel());
         TryIgnore(() => Loc.LanguageChanged -= OnLanguageChanged);
         TryIgnore(() => _stateMachine.StateChanged -= OnStateChanged);
         TryIgnore(() => { if (_hardwareEngine != null) { _hardwareEngine.TelemetryUpdated -= OnTelemetryUpdated; _hardwareEngine.Dispose(); } });

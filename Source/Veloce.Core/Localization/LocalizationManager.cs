@@ -736,6 +736,9 @@ public class LocalizationManager : INotifyPropertyChanged
         ("Perf_Delay30s", "30초", "30s"),
         ("Perf_Delay60s", "60초", "60s"),
         ("Perf_Delay120s", "120초", "120s"),
+        ("Update_AvailableBanner", "새 Veloce 버전({0})이 출시되었습니다.", "A new Veloce version ({0}) is available."),
+        ("Update_OpenReleaseBtn", "릴리스 보기", "View Release"),
+        ("Update_DismissBtn", "닫기", "Dismiss"),
     ];
 
     private readonly Dictionary<string, Dictionary<string, string>> _strings = new(StringComparer.OrdinalIgnoreCase)
