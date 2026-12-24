@@ -97,6 +97,46 @@ namespace Veloce.Tests
 
             Assert.Throws<InvalidDataException>(() =>
                 PresetService.PreviewImport(hugePath, new AppConfig(), Array.Empty<GameProfile>()));
+
+            string zeroSchemaPath = Path.Combine(isolation.RootDirectory, "zero-schema.veloce-preset.json");
+            File.WriteAllText(zeroSchemaPath, """{ "SchemaVersion": 0 }""");
+            Assert.Throws<InvalidDataException>(() =>
+                PresetService.PreviewImport(zeroSchemaPath, new AppConfig(), Array.Empty<GameProfile>()));
+        }
+
+        [Fact]
+        public void PresetImport_MigratesSchemaVersion1ToLatestAndPreservesSettings()
+        {
+            using var isolation = new TestDataIsolation("preset-migrate-v1");
+            string legacyPath = Path.Combine(isolation.RootDirectory, "legacy-v1.veloce-preset.json");
+            File.WriteAllText(legacyPath, """
+                {
+                  "SchemaVersion": 1,
+                  "AppVersion": "2.0.0",
+                  "PreferredDnsPreset": "Google",
+                  "Config": {
+                    "Theme": "Light",
+                    "EnableGameDvrOptimization": true,
+                    "PreferredDnsPreset": "Google",
+                    "AutoCaptureDelaySeconds": 0
+                  },
+                  "GameTemplates": []
+                }
+                """);
+
+            var targetConfig = new AppConfig { Theme = "Dark", PreferredDnsPreset = "Cloudflare" };
+            var preview = PresetService.PreviewImport(legacyPath, targetConfig, Array.Empty<GameProfile>());
+
+            Assert.Equal(1, preview.OriginalSchemaVersion);
+            Assert.True(preview.WasMigrated);
+            Assert.Equal(PresetService.SupportedSchemaVersion, preview.Package.SchemaVersion);
+            Assert.Equal(60, preview.Package.Config.AutoCaptureDelaySeconds);
+            Assert.Equal(string.Empty, preview.Package.Config.PresentMonPath);
+
+            PresetService.ApplyImport(preview, targetConfig, Array.Empty<GameProfile>());
+            Assert.Equal("Light", targetConfig.Theme);
+            Assert.Equal("Google", targetConfig.PreferredDnsPreset);
+            Assert.True(targetConfig.EnableGameDvrOptimization);
         }
 
         [Fact]

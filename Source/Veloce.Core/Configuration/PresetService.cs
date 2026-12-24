@@ -26,7 +26,7 @@ public sealed class GameProfileTemplate
 
 public sealed class VelocePresetPackage
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = PresetService.SupportedSchemaVersion;
     public DateTime ExportedAtUtc { get; set; } = DateTime.UtcNow;
     public string AppVersion { get; set; } = "2.0.0";
     public AppConfig Config { get; set; } = new();
@@ -42,12 +42,15 @@ public sealed class PresetImportPreview
     public VelocePresetPackage Package { get; init; } = new();
     public IReadOnlyList<PresetDiffItem> Changes { get; init; } = Array.Empty<PresetDiffItem>();
     public int MatchedGamesCount { get; init; }
+    public int OriginalSchemaVersion { get; init; } = PresetService.SupportedSchemaVersion;
+    public bool WasMigrated => OriginalSchemaVersion < PresetService.SupportedSchemaVersion;
     public bool HasChanges => Changes.Count > 0;
 }
 
 public static class PresetService
 {
-    public const int SupportedSchemaVersion = 1;
+    public const int MinimumSupportedSchemaVersion = 1;
+    public const int SupportedSchemaVersion = 2;
     public const long MaxPresetFileBytes = 1 * 1024 * 1024;
 
     private static readonly (string Name, Func<AppConfig, bool> Get, Action<AppConfig, bool> Set, string? OptimizerId)[] BoolSettings =
@@ -101,6 +104,32 @@ public static class PresetService
         AtomicFileStore.WriteJsonAtomic(Path.GetFullPath(destinationPath), CreatePackage(config, games));
     }
 
+    internal static void MigratePackage(VelocePresetPackage package)
+    {
+        if (package.SchemaVersion < MinimumSupportedSchemaVersion || package.SchemaVersion > SupportedSchemaVersion)
+            throw new InvalidDataException($"Unsupported preset SchemaVersion {package.SchemaVersion}. Supported range: {MinimumSupportedSchemaVersion}-{SupportedSchemaVersion}.");
+
+        package.Config ??= new AppConfig();
+        package.EnabledPersistentOptimizers ??= [];
+        package.GameTemplates ??= [];
+
+        while (package.SchemaVersion < SupportedSchemaVersion)
+        {
+            switch (package.SchemaVersion)
+            {
+                case 1:
+                    // v1 -> v2: initialize performance capture automation fields absent in v1 presets.
+                    package.Config.PresentMonPath = string.Empty;
+                    if (package.Config.AutoCaptureDelaySeconds <= 0)
+                        package.Config.AutoCaptureDelaySeconds = 60;
+                    package.SchemaVersion = 2;
+                    break;
+                default:
+                    throw new InvalidDataException($"No migration path from preset SchemaVersion {package.SchemaVersion}.");
+            }
+        }
+    }
+
     public static PresetImportPreview PreviewImport(string sourcePath, AppConfig currentConfig, IReadOnlyList<GameProfile> currentGames)
     {
         if (!PowerBrokerProtocol.IsSafeLocalFilePath(sourcePath) || PowerBrokerProtocol.HasReparsePointInPath(sourcePath))
@@ -109,8 +138,8 @@ public static class PresetService
         if (!info.Exists) throw new FileNotFoundException("Preset file was not found.", sourcePath);
         if (info.Length == 0 || info.Length > MaxPresetFileBytes) throw new InvalidDataException($"Preset file size must be between 1 byte and {MaxPresetFileBytes:N0} bytes.");
         var package = JsonSerializer.Deserialize<VelocePresetPackage>(File.ReadAllText(sourcePath)) ?? throw new InvalidDataException("Preset JSON is empty or malformed.");
-        if (package.SchemaVersion != SupportedSchemaVersion) throw new InvalidDataException($"Unsupported preset SchemaVersion {package.SchemaVersion}.");
-        package.Config ??= new AppConfig();
+        int originalVersion = package.SchemaVersion;
+        MigratePackage(package);
         NormalizePackage(package);
 
         var diffs = BoolSettings.Select(s => (s.Name, B: s.Get(currentConfig), A: s.Get(package.Config))).Where(x => x.B != x.A).Select(x => new PresetDiffItem(x.Name, x.B.ToString(), x.A.ToString())).ToList();
@@ -131,7 +160,7 @@ public static class PresetService
                     $"Boost={local.AutoBoost}, Restore={local.AutoRestore}, Priority={local.Priority}, PowerPlan={localPlan}, NoAccel={local.DisableMouseAcceleration}, Profile={local.ProfileType}",
                     $"Boost={template.AutoBoost}, Restore={template.AutoRestore}, Priority={template.Priority}, PowerPlan={template.PowerPlanGuid}, NoAccel={template.DisableMouseAcceleration}, Profile={template.ProfileType}"));
         }
-        return new PresetImportPreview { Package = package, Changes = diffs, MatchedGamesCount = matchedGames };
+        return new PresetImportPreview { Package = package, Changes = diffs, MatchedGamesCount = matchedGames, OriginalSchemaVersion = originalVersion };
     }
 
     public static IReadOnlyList<GameProfile> ApplyImport(PresetImportPreview preview, AppConfig targetConfig, IReadOnlyList<GameProfile> currentGames, Action<GameProfile>? persistUpdatedGame = null)
