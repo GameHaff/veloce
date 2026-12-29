@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Veloce.App.Controls;
 using Veloce.App.ViewModels;
 
 namespace Veloce.App.Views
@@ -17,6 +18,7 @@ namespace Veloce.App.Views
             {
                 vm.RefreshUnsavedSettingsState();
             }
+            Motion.PulseParentCard(sender as DependencyObject);
         }
     }
 }

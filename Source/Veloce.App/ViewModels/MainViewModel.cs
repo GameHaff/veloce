@@ -12,6 +12,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using Microsoft.Win32;
+using Veloce.App.Controls;
 using Veloce.Cleaner;
 using Veloce.Core.Configuration;
 using Veloce.Core.Localization;
@@ -295,6 +296,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         get => _selectedTheme;
         set { if (!string.IsNullOrWhiteSpace(value) && SetProperty(ref _selectedTheme, value)) { Config.Theme = value; ConfigurationManager.Save(Config); App.ApplyTheme(_selectedTheme); } }
     }
+    public string SelectedUiAnimationMode
+    {
+        get => MotionSettings.NormalizeMode(Config.UiAnimationMode);
+        set
+        {
+            string normalized = MotionSettings.NormalizeMode(value);
+            if (string.Equals(MotionSettings.NormalizeMode(Config.UiAnimationMode), normalized, StringComparison.Ordinal)) return;
+            Config.UiAnimationMode = normalized;
+            ConfigurationManager.Save(Config);
+            Motion.Settings.SetMode(normalized);
+            Notify(nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff));
+        }
+    }
+    public bool IsUiAnimationSystem => string.Equals(SelectedUiAnimationMode, "System", StringComparison.Ordinal);
+    public bool IsUiAnimationOn => string.Equals(SelectedUiAnimationMode, "On", StringComparison.Ordinal);
+    public bool IsUiAnimationOff => string.Equals(SelectedUiAnimationMode, "Off", StringComparison.Ordinal);
+    public bool IsKoreanLanguage => Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+    public bool IsEnglishLanguage => !IsKoreanLanguage;
 
     public ICommand NavigateCommand => field ??= new RelayCommand(p => { SetSessionDetails(null); CurrentView = p?.ToString() ?? "Dashboard"; });
     public ICommand OpenLastSessionCommand => field ??= new RelayCommand(_ => { SetSessionDetails(LastGameSession?.Id); CurrentView = "Snapshots"; });
@@ -344,6 +363,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ICommand ExportLogsCommand => field ??= new RelayCommand(_ => ExportLogs());
     public ICommand SaveSettingsCommand => field ??= new RelayCommand(_ => SaveSettings());
     public ICommand SwitchLanguageCommand => field ??= new RelayCommand(p => SwitchLanguage(p?.ToString() ?? "ko-KR"));
+    public ICommand SetUiAnimationModeCommand => field ??= new RelayCommand(p => SelectedUiAnimationMode = p?.ToString() ?? "System");
 
     public MainViewModel() : this(null, null) { }
 
@@ -351,6 +371,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         _snapshotEngine = snapshots; _boostEngine = boostEngine;
         if (!string.IsNullOrWhiteSpace(Config.Theme)) _selectedTheme = Config.Theme;
+        Motion.Settings.SetMode(Config.UiAnimationMode);
         RecentLogs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DashboardActivity));
         foreach (var (col, gate) in new (IEnumerable, object)[]
         {
@@ -704,7 +725,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             UpdateStatusDisplay();
             Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(CleanerFreedSummary),
                 nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
-                nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage));
+                nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage),
+                nameof(IsKoreanLanguage), nameof(IsEnglishLanguage));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
         });
     }

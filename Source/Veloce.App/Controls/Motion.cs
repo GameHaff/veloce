@@ -1,0 +1,525 @@
+using System;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace Veloce.App.Controls;
+
+public enum RevealMode
+{
+    Accordion,
+    SlideDown,
+    SlideUp,
+    Pop,
+    Fade
+}
+
+public sealed class MotionSettings : INotifyPropertyChanged
+{
+    private string _mode = "System";
+    private bool _systemAnimationsEnabled = ReadSystemAnimationsEnabled();
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Mode => _mode;
+
+    public bool SystemAnimationsEnabled => _systemAnimationsEnabled;
+
+    public bool IsEnabled =>
+        string.Equals(_mode, "On", StringComparison.OrdinalIgnoreCase)
+        || (!string.Equals(_mode, "Off", StringComparison.OrdinalIgnoreCase) && _systemAnimationsEnabled);
+
+    public static string NormalizeMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
+    {
+        "on" => "On",
+        "off" => "Off",
+        _ => "System"
+    };
+
+    public void SetMode(string? mode)
+    {
+        string normalized = NormalizeMode(mode);
+        bool prevEnabled = IsEnabled;
+        bool modeChanged = !string.Equals(_mode, normalized, StringComparison.Ordinal);
+        if (!modeChanged) return;
+
+        _mode = normalized;
+        OnPropertyChanged(nameof(Mode));
+        if (prevEnabled != IsEnabled)
+            OnPropertyChanged(nameof(IsEnabled));
+    }
+
+    public void RefreshSystemPreference()
+    {
+        bool next = ReadSystemAnimationsEnabled();
+        if (next == _systemAnimationsEnabled) return;
+
+        bool prevEnabled = IsEnabled;
+        _systemAnimationsEnabled = next;
+        OnPropertyChanged(nameof(SystemAnimationsEnabled));
+        if (prevEnabled != IsEnabled)
+            OnPropertyChanged(nameof(IsEnabled));
+    }
+
+    internal void SetSystemPreferenceForTest(bool enabled)
+    {
+        bool prevEnabled = IsEnabled;
+        bool sysChanged = _systemAnimationsEnabled != enabled;
+        _systemAnimationsEnabled = enabled;
+        if (sysChanged)
+            OnPropertyChanged(nameof(SystemAnimationsEnabled));
+        if (prevEnabled != IsEnabled)
+            OnPropertyChanged(nameof(IsEnabled));
+    }
+
+    private static bool ReadSystemAnimationsEnabled()
+    {
+        try { return SystemParameters.ClientAreaAnimation; }
+        catch { return true; }
+    }
+
+    private void OnPropertyChanged(string propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+
+public static class Motion
+{
+    public static MotionSettings Settings { get; } = new();
+
+    public static readonly TimeSpan DurationMicro = TimeSpan.FromMilliseconds(130);
+    public static readonly TimeSpan DurationFast = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan DurationNormal = TimeSpan.FromMilliseconds(175);
+    public static readonly TimeSpan DurationSidebar = TimeSpan.FromMilliseconds(200);
+
+    public static readonly IEasingFunction EaseOutCubic = Freeze(new CubicEase { EasingMode = EasingMode.EaseOut });
+    public static readonly IEasingFunction EaseInCubic = Freeze(new CubicEase { EasingMode = EasingMode.EaseIn });
+    public static readonly IEasingFunction EaseOutQuart = Freeze(new QuarticEase { EasingMode = EasingMode.EaseOut });
+
+    public static readonly DependencyProperty RevealProperty = DependencyProperty.RegisterAttached(
+        "Reveal",
+        typeof(bool?),
+        typeof(Motion),
+        new PropertyMetadata(null, OnRevealChanged));
+
+    public static readonly DependencyProperty RevealModeProperty = DependencyProperty.RegisterAttached(
+        "RevealMode",
+        typeof(RevealMode),
+        typeof(Motion),
+        new PropertyMetadata(RevealMode.Accordion));
+
+    private static readonly DependencyProperty RevealVersionProperty = DependencyProperty.RegisterAttached(
+        "RevealVersion",
+        typeof(int),
+        typeof(Motion),
+        new PropertyMetadata(0));
+
+    private static readonly DependencyProperty RevealHookedProperty = DependencyProperty.RegisterAttached(
+        "RevealHooked",
+        typeof(bool),
+        typeof(Motion),
+        new PropertyMetadata(false));
+
+    public static bool? GetReveal(DependencyObject element) => (bool?)element.GetValue(RevealProperty);
+    public static void SetReveal(DependencyObject element, bool? value) => element.SetValue(RevealProperty, value);
+
+    public static RevealMode GetRevealMode(DependencyObject element) => (RevealMode)element.GetValue(RevealModeProperty);
+    public static void SetRevealMode(DependencyObject element, RevealMode value) => element.SetValue(RevealModeProperty, value);
+
+    public static bool CanAnimate(FrameworkElement? element)
+    {
+        if (!Settings.IsEnabled || element == null) return false;
+        if (element.Dispatcher.HasShutdownStarted || element.Dispatcher.HasShutdownFinished) return false;
+        if (!element.IsLoaded) return false;
+        var window = Window.GetWindow(element);
+        return window == null || window.WindowState != WindowState.Minimized;
+    }
+
+    private static T Freeze<T>(T freezable) where T : Freezable
+    {
+        if (freezable.CanFreeze) freezable.Freeze();
+        return freezable;
+    }
+
+    private static void OnRevealChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement el || e.NewValue is not bool visible) return;
+        EnsureLifecycleHooks(el);
+
+        if (!el.IsLoaded || !CanAnimate(el))
+        {
+            ApplyRevealImmediate(el, visible);
+            return;
+        }
+
+        AnimateReveal(el, visible, GetRevealMode(el));
+    }
+
+    private static void EnsureLifecycleHooks(FrameworkElement el)
+    {
+        if ((bool)el.GetValue(RevealHookedProperty)) return;
+        el.SetValue(RevealHookedProperty, true);
+        el.Loaded += OnRevealElementLoaded;
+        el.Unloaded += OnRevealElementUnloaded;
+    }
+
+    private static void OnRevealElementLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement el && GetReveal(el) is bool visible)
+            ApplyRevealImmediate(el, visible);
+    }
+
+    private static void OnRevealElementUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement el) return;
+        int nextVersion = (int)el.GetValue(RevealVersionProperty) + 1;
+        el.SetValue(RevealVersionProperty, nextVersion);
+        ClearRevealAnimations(el);
+        if (GetReveal(el) is bool visible)
+            ApplyRevealImmediate(el, visible);
+    }
+
+    private static void ClearRevealAnimations(FrameworkElement el)
+    {
+        el.BeginAnimation(UIElement.OpacityProperty, null);
+        el.BeginAnimation(FrameworkElement.HeightProperty, null);
+        if (el.RenderTransform is TranslateTransform tt)
+        {
+            tt.BeginAnimation(TranslateTransform.XProperty, null);
+            tt.BeginAnimation(TranslateTransform.YProperty, null);
+        }
+        else if (el.RenderTransform is ScaleTransform st)
+        {
+            st.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            st.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        }
+        else if (el.RenderTransform is TransformGroup group)
+        {
+            foreach (var child in group.Children)
+            {
+                if (child is ScaleTransform gst)
+                {
+                    gst.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    gst.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                }
+                else if (child is TranslateTransform gtt)
+                {
+                    gtt.BeginAnimation(TranslateTransform.XProperty, null);
+                    gtt.BeginAnimation(TranslateTransform.YProperty, null);
+                }
+            }
+        }
+    }
+
+    private static void ApplyRevealImmediate(FrameworkElement el, bool visible)
+    {
+        int nextVersion = (int)el.GetValue(RevealVersionProperty) + 1;
+        el.SetValue(RevealVersionProperty, nextVersion);
+        ClearRevealAnimations(el);
+
+        el.Height = double.NaN;
+        el.Opacity = visible ? 1.0 : 0.0;
+        el.IsHitTestVisible = visible;
+        el.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+
+        if (el.RenderTransform is TranslateTransform tt)
+        {
+            tt.X = 0;
+            tt.Y = 0;
+        }
+        else if (el.RenderTransform is ScaleTransform st)
+        {
+            st.ScaleX = 1;
+            st.ScaleY = 1;
+        }
+        else if (el.RenderTransform is TransformGroup group)
+        {
+            foreach (var child in group.Children)
+            {
+                if (child is ScaleTransform gst) { gst.ScaleX = 1; gst.ScaleY = 1; }
+                else if (child is TranslateTransform gtt) { gtt.X = 0; gtt.Y = 0; }
+            }
+        }
+    }
+
+    private static TranslateTransform EnsureTranslateTransform(FrameworkElement el)
+    {
+        if (el.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+            return existing;
+        var created = new TranslateTransform();
+        el.RenderTransform = created;
+        return created;
+    }
+
+    private static (ScaleTransform Scale, TranslateTransform Translate) EnsurePopTransforms(FrameworkElement el)
+    {
+        el.RenderTransformOrigin = new Point(0.5, 0.5);
+        if (el.RenderTransform is TransformGroup group && !group.IsFrozen
+            && group.Children.Count >= 2
+            && group.Children[0] is ScaleTransform s && !s.IsFrozen
+            && group.Children[1] is TranslateTransform t && !t.IsFrozen)
+        {
+            return (s, t);
+        }
+
+        var scale = new ScaleTransform(1, 1);
+        var translate = new TranslateTransform(0, 0);
+        var nextGroup = new TransformGroup();
+        nextGroup.Children.Add(scale);
+        nextGroup.Children.Add(translate);
+        el.RenderTransform = nextGroup;
+        return (scale, translate);
+    }
+
+    private static void AnimateReveal(FrameworkElement el, bool visible, RevealMode mode)
+    {
+        int version = (int)el.GetValue(RevealVersionProperty) + 1;
+        el.SetValue(RevealVersionProperty, version);
+
+        if (visible)
+        {
+            el.Visibility = Visibility.Visible;
+            el.IsHitTestVisible = true;
+        }
+        else
+        {
+            el.IsHitTestVisible = false;
+        }
+
+        void OnCloseCompleted(object? _, EventArgs __)
+        {
+            if ((int)el.GetValue(RevealVersionProperty) != version) return;
+            if (GetReveal(el) == true) return;
+            el.BeginAnimation(FrameworkElement.HeightProperty, null);
+            el.Height = double.NaN;
+            el.Visibility = Visibility.Collapsed;
+        }
+
+        switch (mode)
+        {
+            case RevealMode.Accordion:
+                AnimateAccordion(el, visible, version, OnCloseCompleted);
+                break;
+
+            case RevealMode.SlideDown:
+                AnimateSlide(el, visible, enterOffsetY: -10, exitOffsetY: -8, OnCloseCompleted);
+                break;
+
+            case RevealMode.SlideUp:
+                AnimateSlide(el, visible, enterOffsetY: 10, exitOffsetY: 8, OnCloseCompleted);
+                break;
+
+            case RevealMode.Pop:
+                AnimatePop(el, visible, OnCloseCompleted);
+                break;
+
+            case RevealMode.Fade:
+                AnimateFade(el, visible, OnCloseCompleted);
+                break;
+        }
+    }
+
+    private static void AnimateAccordion(FrameworkElement el, bool visible, int version, EventHandler onCloseCompleted)
+    {
+        el.ClipToBounds = true;
+        var tt = EnsureTranslateTransform(el);
+
+        if (visible)
+        {
+            double startHeight = double.IsFinite(el.ActualHeight) && el.ActualHeight > 0 && el.Opacity > 0.05 ? el.ActualHeight : 0.0;
+            el.BeginAnimation(FrameworkElement.HeightProperty, null);
+            el.Height = double.NaN;
+
+            double measureWidth = ResolveMeasureWidth(el);
+            el.Measure(new Size(measureWidth, double.PositiveInfinity));
+            double desiredHeight = el.DesiredSize.Height - el.Margin.Top - el.Margin.Bottom;
+
+            if (double.IsFinite(desiredHeight) && desiredHeight > 0.5)
+            {
+                var heightAnim = new DoubleAnimation(startHeight, desiredHeight, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart };
+                heightAnim.Completed += (_, _) =>
+                {
+                    if ((int)el.GetValue(RevealVersionProperty) != version) return;
+                    if (GetReveal(el) != true) return;
+                    el.BeginAnimation(FrameworkElement.HeightProperty, null);
+                    el.Height = double.NaN;
+                };
+                el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
+            }
+
+            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic });
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart });
+        }
+        else
+        {
+            double startHeight = el.ActualHeight;
+            if (!double.IsFinite(startHeight) || startHeight <= 0.5)
+            {
+                ApplyRevealImmediate(el, false);
+                return;
+            }
+
+            var heightAnim = new DoubleAnimation(startHeight, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic };
+            heightAnim.Completed += onCloseCompleted;
+            el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
+            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = EaseInCubic });
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, -4.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic });
+        }
+    }
+
+    private static double ResolveMeasureWidth(FrameworkElement el)
+    {
+        if (el.ActualWidth > 0 && double.IsFinite(el.ActualWidth))
+            return el.ActualWidth;
+        if (el.Parent is FrameworkElement parent && parent.ActualWidth > 0 && double.IsFinite(parent.ActualWidth))
+        {
+            double available = parent.ActualWidth - el.Margin.Left - el.Margin.Right;
+            if (available > 0) return available;
+        }
+        return double.PositiveInfinity;
+    }
+
+    private static void AnimateSlide(FrameworkElement el, bool visible, double enterOffsetY, double exitOffsetY, EventHandler onCloseCompleted)
+    {
+        var tt = EnsureTranslateTransform(el);
+        if (visible)
+        {
+            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic });
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(enterOffsetY, 0.0, DurationNormal) { EasingFunction = EaseOutQuart });
+        }
+        else
+        {
+            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic };
+            fade.Completed += onCloseCompleted;
+            el.BeginAnimation(UIElement.OpacityProperty, fade);
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, exitOffsetY, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+        }
+    }
+
+    private static void AnimatePop(FrameworkElement el, bool visible, EventHandler onCloseCompleted)
+    {
+        var (scale, tt) = EnsurePopTransforms(el);
+        if (visible)
+        {
+            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart });
+            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(8.0, 0.0, DurationNormal) { EasingFunction = EaseOutQuart });
+        }
+        else
+        {
+            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic };
+            fade.Completed += onCloseCompleted;
+            el.BeginAnimation(UIElement.OpacityProperty, fade);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(4.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+        }
+    }
+
+    private static void AnimateFade(FrameworkElement el, bool visible, EventHandler onCloseCompleted)
+    {
+        if (visible)
+        {
+            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic });
+        }
+        else
+        {
+            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = EaseInCubic };
+            fade.Completed += onCloseCompleted;
+            el.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+    }
+
+    public static void PlayEntrance(FrameworkElement element, double offsetX = 0, double offsetY = 8, int durationMs = 170, double fromOpacity = 0.0)
+    {
+        if (!CanAnimate(element))
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            if (element.RenderTransform is TranslateTransform resetTt && !resetTt.IsFrozen)
+            {
+                resetTt.BeginAnimation(TranslateTransform.XProperty, null);
+                resetTt.BeginAnimation(TranslateTransform.YProperty, null);
+                resetTt.X = 0;
+                resetTt.Y = 0;
+            }
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(fromOpacity, 1.0, duration)
+        {
+            EasingFunction = EaseOutCubic,
+            FillBehavior = FillBehavior.Stop
+        });
+
+        if (offsetX != 0 || offsetY != 0)
+        {
+            var tt = EnsureTranslateTransform(element);
+            if (offsetX != 0)
+            {
+                tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(offsetX, 0.0, duration)
+                {
+                    EasingFunction = EaseOutQuart,
+                    FillBehavior = FillBehavior.Stop
+                });
+            }
+            if (offsetY != 0)
+            {
+                tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(offsetY, 0.0, duration)
+                {
+                    EasingFunction = EaseOutQuart,
+                    FillBehavior = FillBehavior.Stop
+                });
+            }
+        }
+    }
+
+    public static void PlayRefreshFade(FrameworkElement element, double fromOpacity = 0.72, int durationMs = 140)
+    {
+        if (!CanAnimate(element))
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            return;
+        }
+
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(durationMs))
+        {
+            EasingFunction = EaseOutCubic,
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    public static void PulseSubtleFeedback(FrameworkElement element)
+    {
+        if (!CanAnimate(element)) return;
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.86, 1.0, DurationFast)
+        {
+            EasingFunction = EaseOutCubic,
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    public static Border? FindParentCard(DependencyObject? source)
+    {
+        var cardStyle = Application.Current?.TryFindResource("SettingsCard") as Style;
+        for (var current = source; current != null; current = GetParent(current))
+        {
+            if (current is Border border && (cardStyle == null || ReferenceEquals(border.Style, cardStyle)))
+                return border;
+        }
+        return null;
+    }
+
+    public static void PulseParentCard(DependencyObject? source)
+    {
+        if (FindParentCard(source) is { } card)
+            PulseSubtleFeedback(card);
+    }
+
+    private static DependencyObject? GetParent(DependencyObject obj) =>
+        obj is Visual or System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(obj) ?? LogicalTreeHelper.GetParent(obj)
+            : LogicalTreeHelper.GetParent(obj);
+}

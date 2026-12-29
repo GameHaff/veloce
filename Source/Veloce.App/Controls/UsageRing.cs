@@ -1,18 +1,72 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Veloce.App.Controls;
 
 public sealed class UsageRing : FrameworkElement
 {
-    public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(double), typeof(UsageRing), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
+        nameof(Value),
+        typeof(double),
+        typeof(UsageRing),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender, OnValueChanged));
+
+    private static readonly DependencyProperty DisplayedValueProperty = DependencyProperty.Register(
+        "DisplayedValue",
+        typeof(double),
+        typeof(UsageRing),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty TrackProperty = DependencyProperty.Register(nameof(Track), typeof(Brush), typeof(UsageRing), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty AccentProperty = DependencyProperty.Register(nameof(Accent), typeof(Brush), typeof(UsageRing), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public UsageRing()
+    {
+        Unloaded += OnUnloaded;
+    }
 
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public Brush? Track { get => (Brush?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
     public Brush? Accent { get => (Brush?)GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
+
+    private double DisplayedValue
+    {
+        get => (double)GetValue(DisplayedValueProperty);
+        set => SetValue(DisplayedValueProperty, value);
+    }
+
+    private static double Sanitize(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0;
+
+    private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not UsageRing ring) return;
+        double target = Sanitize((double)e.NewValue);
+        if (!Motion.CanAnimate(ring))
+        {
+            ring.BeginAnimation(DisplayedValueProperty, null);
+            ring.DisplayedValue = target;
+            return;
+        }
+
+        double current = Sanitize(ring.DisplayedValue);
+        if (Math.Abs(current - target) < 0.05)
+        {
+            ring.BeginAnimation(DisplayedValueProperty, null);
+            ring.DisplayedValue = target;
+            return;
+        }
+
+        var anim = new DoubleAnimation(current, target, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutCubic };
+        ring.BeginAnimation(DisplayedValueProperty, anim);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        BeginAnimation(DisplayedValueProperty, null);
+        DisplayedValue = Sanitize(Value);
+    }
 
     protected override void OnRender(DrawingContext drawing)
     {
@@ -30,7 +84,7 @@ public sealed class UsageRing : FrameworkElement
         if (trackPen.CanFreeze) trackPen.Freeze();
         drawing.DrawEllipse(null, trackPen, center, r, r);
 
-        double pct = double.IsFinite(Value) ? Math.Clamp(Value, 0, 100) : 0;
+        double pct = Sanitize(DisplayedValue);
         if (pct <= 0) return;
 
         var accentBrush = Accent ?? (TryFindResource("AccentBlueBrush") as Brush) ?? Brushes.RoyalBlue;

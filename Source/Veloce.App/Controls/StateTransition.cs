@@ -13,7 +13,7 @@ public static class StateTransition
 
     internal static void FadeIn(FrameworkElement element)
     {
-        if (!element.IsVisible || !SystemParameters.ClientAreaAnimation || Window.GetWindow(element)?.WindowState == WindowState.Minimized) return;
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation { From = 0.65, To = 1, Duration = TimeSpan.FromMilliseconds(160), FillBehavior = FillBehavior.Stop });
+        if (!element.IsVisible || !Motion.CanAnimate(element)) return;
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation { From = 0.65, To = 1, Duration = TimeSpan.FromMilliseconds(160), EasingFunction = Motion.EaseOutCubic, FillBehavior = FillBehavior.Stop });
     }
 }

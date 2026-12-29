@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -10,6 +11,8 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using Veloce.App.Controls;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
 using Veloce.Core.Logging;
@@ -35,6 +38,42 @@ public partial class MainWindow : Window
     {
         get => (bool)GetValue(IsSidebarCollapsedProperty);
         set => SetValue(IsSidebarCollapsedProperty, value);
+    }
+
+    public static readonly DependencyProperty SidebarTextOpacityProperty =
+        DependencyProperty.Register(nameof(SidebarTextOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(1.0));
+
+    public double SidebarTextOpacity
+    {
+        get => (double)GetValue(SidebarTextOpacityProperty);
+        set => SetValue(SidebarTextOpacityProperty, value);
+    }
+
+    public static readonly DependencyProperty SidebarDividerOpacityProperty =
+        DependencyProperty.Register(nameof(SidebarDividerOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(0.0));
+
+    public double SidebarDividerOpacity
+    {
+        get => (double)GetValue(SidebarDividerOpacityProperty);
+        set => SetValue(SidebarDividerOpacityProperty, value);
+    }
+
+    public static readonly DependencyProperty SidebarTextOffsetXProperty =
+        DependencyProperty.Register(nameof(SidebarTextOffsetX), typeof(double), typeof(MainWindow), new PropertyMetadata(0.0, OnSidebarTextOffsetXChanged));
+
+    public double SidebarTextOffsetX
+    {
+        get => (double)GetValue(SidebarTextOffsetXProperty);
+        set => SetValue(SidebarTextOffsetXProperty, value);
+    }
+
+    private static void OnSidebarTextOffsetXChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MainWindow mw && e.NewValue is double x)
+        {
+            foreach (var tt in mw._sidebarTextTransforms)
+                tt.X = x;
+        }
     }
 
     public static readonly DependencyProperty IsCommandPaletteOpenProperty =
@@ -66,10 +105,14 @@ public partial class MainWindow : Window
 
     private sealed record SearchResult(string Title, string? Page, string Icon, string Category, string Shortcut, string? Game = null);
 
+    private readonly List<TranslateTransform> _sidebarTextTransforms = [];
     private MainViewModel? _subscribedViewModel;
     private IInputElement? _previousFocusElement;
     private int _drawerAnimVersion;
     private int _paletteAnimVersion;
+    private int _sidebarAnimVersion;
+    private int _pageAnimVersion;
+    private int _themeFadeVersion;
     private bool _isClosed;
 
     [DllImport("dwmapi.dll")]
@@ -83,10 +126,12 @@ public partial class MainWindow : Window
     internal MainWindow(MainViewModel model)
     {
         InitializeComponent();
+        CollectSidebarTextTransforms();
         DataContext = model;
         _subscribedViewModel = model;
         model.PropertyChanged += OnViewModelPropertyChanged;
         LocalizationManager.Instance.LanguageChanged += OnLanguageChanged;
+        AnimateSidebar(IsSidebarCollapsed, instant: true);
         AnimateDrawer(model.IsDrawerOpen && model.SelectedDrawerItem != null, instant: true);
 
         var workArea = SystemParameters.WorkArea;
@@ -104,6 +149,44 @@ public partial class MainWindow : Window
         Closed += OnWindowClosed;
 
         UpdateMaximizeButtonState();
+    }
+
+    private void CollectSidebarTextTransforms()
+    {
+        _sidebarTextTransforms.Clear();
+        var labelStyle = TryFindResource("SidebarLabelStyle") as Style;
+        var headerStyle = TryFindResource("SidebarGroupHeaderStyle") as Style;
+
+        void Attach(FrameworkElement el)
+        {
+            if (el.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+            {
+                _sidebarTextTransforms.Add(existing);
+                return;
+            }
+            var tt = new TranslateTransform(SidebarTextOffsetX, 0);
+            el.RenderTransform = tt;
+            _sidebarTextTransforms.Add(tt);
+        }
+
+        if (SidebarBrandPanel != null) Attach(SidebarBrandPanel);
+        if (SidebarStatusPanel != null) Attach(SidebarStatusPanel);
+
+        void Walk(DependencyObject? node)
+        {
+            if (node == null) return;
+            foreach (var child in LogicalTreeHelper.GetChildren(node))
+            {
+                if (child is not DependencyObject childObj) continue;
+                if (childObj is TextBlock tb && ((labelStyle != null && ReferenceEquals(tb.Style, labelStyle)) || (headerStyle != null && ReferenceEquals(tb.Style, headerStyle))))
+                    Attach(tb);
+                else
+                    Walk(childObj);
+            }
+        }
+
+        Walk(SidebarNavStack);
+        Walk(SidebarFooterStack);
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
@@ -140,6 +223,9 @@ public partial class MainWindow : Window
         _isClosed = true;
         _drawerAnimVersion++;
         _paletteAnimVersion++;
+        _sidebarAnimVersion++;
+        _pageAnimVersion++;
+        _themeFadeVersion++;
         _previousFocusElement = null;
 
         DetailDrawer?.BeginAnimation(OpacityProperty, null);
@@ -147,6 +233,23 @@ public partial class MainWindow : Window
         CommandPaletteBackdrop?.BeginAnimation(OpacityProperty, null);
         CommandPaletteDialog?.BeginAnimation(OpacityProperty, null);
         CommandPaletteTranslate?.BeginAnimation(TranslateTransform.YProperty, null);
+        SidebarShell?.BeginAnimation(WidthProperty, null);
+        SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        PageHost?.BeginAnimation(OpacityProperty, null);
+        PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, null);
+        PageTitleText?.BeginAnimation(OpacityProperty, null);
+        PageTitleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+        BeginAnimation(SidebarTextOpacityProperty, null);
+        BeginAnimation(SidebarDividerOpacityProperty, null);
+        BeginAnimation(SidebarTextOffsetXProperty, null);
+        if (ThemeCrossfadeOverlay != null)
+        {
+            ThemeCrossfadeOverlay.BeginAnimation(OpacityProperty, null);
+            ThemeCrossfadeOverlay.Source = null;
+            ThemeCrossfadeOverlay.Visibility = Visibility.Collapsed;
+        }
+        _sidebarTextTransforms.Clear();
 
         StateChanged -= OnWindowStateChanged;
         IsVisibleChanged -= OnWindowIsVisibleChanged;
@@ -171,6 +274,8 @@ public partial class MainWindow : Window
             if (_isClosed) return;
             UpdateMaximizeButtonState();
             if (IsCommandPaletteOpen) UpdateCommandPaletteResults();
+            if (PageHost != null) Motion.PlayRefreshFade(PageHost);
+            if (PageTitleText != null) Motion.PlayRefreshFade(PageTitleText);
         }
         if (Dispatcher.CheckAccess()) Apply();
         else Dispatcher.BeginInvoke(Apply);
@@ -218,6 +323,11 @@ public partial class MainWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_isClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (e.PropertyName == nameof(MainViewModel.CurrentView))
+        {
+            if (Dispatcher.CheckAccess()) AnimatePageEntrance();
+            else Dispatcher.BeginInvoke(() => { if (!_isClosed) AnimatePageEntrance(); });
+        }
         if ((e.PropertyName == nameof(MainViewModel.IsDrawerOpen) || e.PropertyName == nameof(MainViewModel.SelectedDrawerItem)) && sender is MainViewModel vm)
         {
             bool shouldOpen = vm.IsDrawerOpen && vm.SelectedDrawerItem != null;
@@ -227,14 +337,113 @@ public partial class MainWindow : Window
     }
 
     private static Duration GetTransitionDuration(bool instant = false) =>
-        instant || !SystemParameters.ClientAreaAnimation ? TimeSpan.Zero : OverlayDuration;
+        instant || !Motion.Settings.IsEnabled ? TimeSpan.Zero : OverlayDuration;
+
+    private void AnimatePageEntrance()
+    {
+        if (_isClosed || PageHost == null || PageTitleText == null) return;
+        int version = ++_pageAnimVersion;
+        if (!Motion.CanAnimate(PageHost))
+        {
+            PageHost.BeginAnimation(OpacityProperty, null);
+            PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, null);
+            if (PageHostTranslate != null) PageHostTranslate.Y = 0;
+            PageTitleText.BeginAnimation(OpacityProperty, null);
+            PageTitleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+            if (PageTitleTranslate != null) PageTitleTranslate.X = 0;
+            return;
+        }
+
+        if (version != _pageAnimVersion) return;
+        PageHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = Motion.EaseOutCubic,
+            FillBehavior = FillBehavior.Stop
+        });
+        PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(175))
+        {
+            EasingFunction = Motion.EaseOutQuart,
+            FillBehavior = FillBehavior.Stop
+        });
+        PageTitleText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(150))
+        {
+            EasingFunction = Motion.EaseOutCubic,
+            FillBehavior = FillBehavior.Stop
+        });
+        PageTitleTranslate?.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = Motion.EaseOutQuart,
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    internal void BeginThemeCrossfade()
+    {
+        if (_isClosed || ThemeCrossfadeOverlay == null || RootLayoutGrid == null) return;
+        if (!Motion.CanAnimate(RootLayoutGrid) || !IsVisible) return;
+
+        double width = RootLayoutGrid.ActualWidth;
+        double height = RootLayoutGrid.ActualHeight;
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width < 1 || height < 1) return;
+
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+            int pxW = Math.Max(1, (int)Math.Ceiling(width * scaleX));
+            int pxH = Math.Max(1, (int)Math.Ceiling(height * scaleY));
+
+            var rtb = new RenderTargetBitmap(pxW, pxH, 96.0 * scaleX, 96.0 * scaleY, PixelFormats.Pbgra32);
+            rtb.Render(RootLayoutGrid);
+            rtb.Freeze();
+
+            _themeFadeVersion++;
+            ThemeCrossfadeOverlay.BeginAnimation(OpacityProperty, null);
+            ThemeCrossfadeOverlay.Source = rtb;
+            ThemeCrossfadeOverlay.Opacity = 1.0;
+            ThemeCrossfadeOverlay.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warning($"Theme crossfade capture skipped: {ex.Message}", "MainWindow");
+            ThemeCrossfadeOverlay.Source = null;
+            ThemeCrossfadeOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    internal void CompleteThemeCrossfade()
+    {
+        if (_isClosed || ThemeCrossfadeOverlay == null || ThemeCrossfadeOverlay.Visibility != Visibility.Visible) return;
+        int version = ++_themeFadeVersion;
+
+        if (!Motion.Settings.IsEnabled)
+        {
+            ThemeCrossfadeOverlay.BeginAnimation(OpacityProperty, null);
+            ThemeCrossfadeOverlay.Source = null;
+            ThemeCrossfadeOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var fade = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(190)) { EasingFunction = Motion.EaseOutCubic };
+        fade.Completed += (_, _) =>
+        {
+            if (!_isClosed && version == _themeFadeVersion && ThemeCrossfadeOverlay != null)
+            {
+                ThemeCrossfadeOverlay.BeginAnimation(OpacityProperty, null);
+                ThemeCrossfadeOverlay.Source = null;
+                ThemeCrossfadeOverlay.Visibility = Visibility.Collapsed;
+            }
+        };
+        ThemeCrossfadeOverlay.BeginAnimation(OpacityProperty, fade);
+    }
 
     private void AnimateDrawer(bool open, bool instant = false)
     {
         if (_isClosed || DetailDrawer == null || DetailDrawerTranslate == null) return;
         int version = ++_drawerAnimVersion;
         var duration = GetTransitionDuration(instant);
-        var ease = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn };
+        var ease = open ? Motion.EaseOutCubic : Motion.EaseInCubic;
 
         if (open) DetailDrawer.Visibility = Visibility.Visible;
 
@@ -290,7 +499,71 @@ public partial class MainWindow : Window
     private void ToggleSidebarClick(object sender, RoutedEventArgs e)
     {
         IsSidebarCollapsed = !IsSidebarCollapsed;
-        SidebarColumn.Width = new GridLength(IsSidebarCollapsed ? SidebarCollapsedWidth : SidebarExpandedWidth);
+        AnimateSidebar(IsSidebarCollapsed);
+    }
+
+    private void AnimateSidebar(bool collapsed, bool instant = false)
+    {
+        if (_isClosed || SidebarShell == null) return;
+        int version = ++_sidebarAnimVersion;
+        double targetWidth = collapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
+        double targetTextOpacity = collapsed ? 0.0 : 1.0;
+        double targetDividerOpacity = collapsed ? 1.0 : 0.0;
+        double targetOffsetX = collapsed ? -6.0 : 0.0;
+
+        if (instant || !Motion.Settings.IsEnabled || !IsLoaded || WindowState == WindowState.Minimized)
+        {
+            SidebarShell.BeginAnimation(WidthProperty, null);
+            BeginAnimation(SidebarTextOpacityProperty, null);
+            BeginAnimation(SidebarDividerOpacityProperty, null);
+            BeginAnimation(SidebarTextOffsetXProperty, null);
+            SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            SidebarShell.Width = targetWidth;
+            SidebarTextOpacity = targetTextOpacity;
+            SidebarDividerOpacity = targetDividerOpacity;
+            SidebarTextOffsetX = targetOffsetX;
+            if (SidebarToggleScale != null)
+            {
+                SidebarToggleScale.ScaleX = 1.0;
+                SidebarToggleScale.ScaleY = 1.0;
+            }
+            return;
+        }
+
+        if (SidebarToggleScale != null)
+        {
+            var pressX = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(140), FillBehavior = FillBehavior.Stop };
+            pressX.KeyFrames.Add(new EasingDoubleKeyFrame(0.90, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(55)), Motion.EaseOutCubic));
+            pressX.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140)), Motion.EaseOutCubic));
+            var pressY = pressX.Clone();
+            SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleXProperty, pressX);
+            SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleYProperty, pressY);
+        }
+
+        var widthAnim = new DoubleAnimation(targetWidth, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart };
+        widthAnim.Completed += (_, _) =>
+        {
+            if (!_isClosed && version == _sidebarAnimVersion)
+            {
+                SidebarShell.Width = targetWidth;
+                SidebarShell.BeginAnimation(WidthProperty, null);
+            }
+        };
+        SidebarShell.BeginAnimation(WidthProperty, widthAnim);
+
+        if (collapsed)
+        {
+            BeginAnimation(SidebarTextOpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic });
+            BeginAnimation(SidebarTextOffsetXProperty, new DoubleAnimation(-6.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic });
+            BeginAnimation(SidebarDividerOpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = Motion.EaseOutCubic });
+        }
+        else
+        {
+            BeginAnimation(SidebarDividerOpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(80)) { EasingFunction = Motion.EaseInCubic });
+            BeginAnimation(SidebarTextOpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { BeginTime = TimeSpan.FromMilliseconds(50), EasingFunction = Motion.EaseOutCubic });
+            BeginAnimation(SidebarTextOffsetXProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(40), EasingFunction = Motion.EaseOutQuart });
+        }
     }
 
     private void UpdateTelemetryVisibility() { if (DataContext is MainViewModel model) model.SetTelemetryVisibility(IsVisible && WindowState != WindowState.Minimized); }

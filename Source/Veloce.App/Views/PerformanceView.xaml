@@ -1,4 +1,4 @@
-<UserControl x:Class="Veloce.App.Views.PerformanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" SizeChanged="OnSizeChanged">
+<UserControl x:Class="Veloce.App.Views.PerformanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls" SizeChanged="OnSizeChanged">
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="0,0,4,16">
 <!-- ARM64 notice + concise intro bar -->
@@ -107,7 +107,7 @@
 </StackPanel>
 <CheckBox Grid.Column="1" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding EnableAutoPerformanceCapture, Mode=TwoWay}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Loc[Perf_AutoCaptureToggle], Mode=OneWay}"/>
 </Grid>
-<WrapPanel Margin="0,8,0,0" VerticalAlignment="Center" Visibility="{Binding EnableAutoPerformanceCapture, Converter={StaticResource BoolToVis}}">
+<WrapPanel Margin="0,8,0,0" VerticalAlignment="Center" controls:Motion.Reveal="{Binding EnableAutoPerformanceCapture}" controls:Motion.RevealMode="Accordion">
 <TextBlock Text="{Binding Loc[Perf_AutoCaptureDelayLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,10,4"/>
 <Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="3" Margin="0,0,0,4">
 <StackPanel Orientation="Horizontal">

@@ -154,10 +154,10 @@ public partial class MainViewModel
             if (!preview.HasChanges) { PresetStatusMessage = Loc["Settings_Preset_NoChanges"]; return; }
             if (!ConfirmPrompt(string.Format(Loc["Settings_Preset_ConfirmImport"], PresetService.FormatPreviewSummary(preview)), Loc["Settings_Preset_Title"], MessageBoxImage.Question)) return;
             var updatedGames = PresetService.ApplyImport(preview, Config, games, g => _gameRepo?.AddOrUpdateProfile(g));
-            ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); UpdateTelemetryDemand();
+            ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); Veloce.App.Controls.Motion.Settings.SetMode(Config.UiAnimationMode); UpdateTelemetryDemand();
             SyncMonitoringSettingsFromConfig();
             if (!App.IsSafeMode) ApplyMonitoringSettings();
-            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset)); _ = RefreshOptimizerStatesAsync();
+            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset), nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff)); _ = RefreshOptimizerStatesAsync();
             CaptureSavedSettingsSnapshot();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");
         }

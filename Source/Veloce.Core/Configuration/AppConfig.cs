@@ -52,6 +52,7 @@ public class AppConfig
     public bool EnableCaptureHotkey { get; set; } = true;
     public bool EnableAutoPerformanceCapture { get; set; }
     public int AutoCaptureDelaySeconds { get; set; } = 60;
+    public string UiAnimationMode { get; set; } = "System";
 }
 
 public static class ConfigurationManager
@@ -125,6 +126,12 @@ public static class ConfigurationManager
         if (string.IsNullOrWhiteSpace(config.DefaultPowerPlanGuid)) config.DefaultPowerPlanGuid = GameProfile.KeepCurrentPowerPlan;
         config.AutoCaptureDelaySeconds = Math.Clamp(config.AutoCaptureDelaySeconds, 10, 300);
         config.PresentMonPath ??= string.Empty;
+        config.UiAnimationMode = config.UiAnimationMode?.Trim().ToLowerInvariant() switch
+        {
+            "on" => "On",
+            "off" => "Off",
+            _ => "System"
+        };
     }
 
     internal static AppConfig? ReadFile(string path) => JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path));

@@ -15,6 +15,7 @@ using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Veloce.App.Cli;
+using Veloce.App.Controls;
 using Veloce.App.Converters;
 using Veloce.App.ViewModels;
 using Veloce.Core.Configuration;
@@ -88,6 +89,13 @@ public partial class App : Application
                     break;
                 }
             }
+            bool themeChanged = existingIndex >= 0 && dicts[existingIndex].Source?.OriginalString.Contains(dictName, StringComparison.OrdinalIgnoreCase) != true;
+            var crossfadeTargets = themeChanged ? app.Windows.OfType<MainWindow>().ToList() : null;
+            if (crossfadeTargets != null)
+            {
+                foreach (var mw in crossfadeTargets) mw.BeginThemeCrossfade();
+            }
+
             if (existingIndex >= 0) dicts[existingIndex] = next;
             else dicts.Insert(0, next);
             Logger.Info($"Applied theme: {dictName}", "App");
@@ -96,6 +104,10 @@ public partial class App : Application
             {
                 ApplyTitleBarTheme(w, !useLight);
                 RefreshThemeAwareBindings(w);
+            }
+            if (crossfadeTargets != null)
+            {
+                foreach (var mw in crossfadeTargets) mw.CompleteThemeCrossfade();
             }
         }
         catch (Exception ex) { Logger.Error($"Failed to apply theme {themeMode}: {ex.Message}", "App"); }
@@ -127,7 +139,13 @@ public partial class App : Application
 
     private void OnSystemUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
-        if (_exiting || e.Category != UserPreferenceCategory.General) return;
+        if (_exiting) return;
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.VisualStyle)
+        {
+            if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+                Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => { if (!_exiting) Motion.Settings.RefreshSystemPreference(); }));
+        }
+        if (e.Category != UserPreferenceCategory.General) return;
         if (!string.Equals(ConfigurationManager.Current.Theme, "System", StringComparison.OrdinalIgnoreCase)) return;
         if (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
             Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => { if (!_exiting) ApplyTheme("System"); }));
@@ -154,7 +172,7 @@ public partial class App : Application
         if (IsSafeMode) { LogBoot("SAFE MODE ENABLED"); Logger.Warning("Veloce is running in SAFE MODE. Advanced hooks & automation are disabled.", "App"); }
 
         LogBoot("Configuration loading");
-        try { _ = ConfigurationManager.Current; } catch (Exception ex) { LogBoot($"Configuration error (recovered): {ex.Message}"); }
+        try { _ = ConfigurationManager.Current; Motion.Settings.SetMode(ConfigurationManager.Current.UiAnimationMode); } catch (Exception ex) { LogBoot($"Configuration error (recovered): {ex.Message}"); }
         LogBoot("Localization loading");
         try { var lang = ConfigurationManager.Current.Language; if (string.Equals(lang, "en-US", StringComparison.OrdinalIgnoreCase)) LocalizationManager.Instance.CurrentLanguage = "en-US"; else if (string.Equals(lang, "ko-KR", StringComparison.OrdinalIgnoreCase)) LocalizationManager.Instance.CurrentLanguage = "ko-KR"; }
         catch (Exception ex) { LogBoot($"Localization error (recovered): {ex.Message}"); }
