@@ -2,6 +2,12 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## [2.0.0-alpha.2] - 2026-12-30 (개발 중인 Veloce 2.0)
+
+- **알파/프리릴리즈 SemVer 업데이트 감지 및 설정 수동 확인 UI**: `GitHubReleaseUpdateChecker`에 SemVer 2.0 프리릴리즈 비교(`alpha.2 < alpha.10 < beta.1 < rc.1 < 2.0.0`)와 `/releases?per_page=15` 조회를 도입하고, 설정 정보 카드에 업데이트 채널 배지·**지금 업데이트 확인** 버튼·상태 피드백을 추가했습니다.
+- **PresentMon 2.6.0 x64 인스톨러 선택 설치(기본 체크) 동봉 및 앱 자동 인식**: Windows x64 Inno Setup 인스톨러에 공식 `PresentMon-2.6.0-x64.exe`(SHA-256 검증)와 MIT `LICENSE.txt`·`THIRD_PARTY.txt`를 기본 체크 항목으로 동봉하고, `{app}\Tools` 경로 자동 인식 및 CI 설치/미설치/제거 자동 검증을 추가했습니다.
+- **GitHub 소개(About/README) 전면 개편 및 PR #4 현행화**: 저장소 About 설명·토픽 및 `README.md`를 Veloce 2.0 알파 기준으로 개편했습니다.
+
 ## [2.0.0-alpha.1] - 2026-12-30 (개발 중인 Veloce 2.0)
 
 - 시스템 설정 변경 전 원래 값을 저장하고, 외부 변경으로 인한 복원 충돌을 표시합니다.
