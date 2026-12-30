@@ -150,7 +150,11 @@ jobs:
           $appVersion = ($appXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = '2.0.0.0' }
           elseif ($appVersion -match '^\d+\.\d+\.\d+$') { $appVersion = "$appVersion.0" }
-          & $compiler "/DAppVersion=$appVersion" Installer/Veloce.iss
+          $presentMonFile = ./Scripts/Ensure-PresentMon.ps1
+          if ([string]::IsNullOrWhiteSpace($presentMonFile) -or !(Test-Path -LiteralPath $presentMonFile)) {
+            throw 'Failed to prepare verified PresentMon 2.6.0 x64 binary for installer.'
+          }
+          & $compiler "/DAppVersion=$appVersion" "/DPresentMonFile=$presentMonFile" Installer/Veloce.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
           if (-not [string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
             $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing-installer.pfx'

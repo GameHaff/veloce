@@ -247,38 +247,24 @@ public partial class MainViewModel
 
     private string? ResolvePresentMonPath()
     {
-        static bool IsUsableFile(string? candidate)
-        {
-            if (string.IsNullOrWhiteSpace(candidate)) return false;
-            try
-            {
-                string full = Path.GetFullPath(candidate);
-                return File.Exists(full) && !PowerBrokerProtocol.HasReparsePointInPath(full);
-            }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                return false;
-            }
-        }
+        static bool IsSafePath(string full) => !PowerBrokerProtocol.HasReparsePointInPath(full);
 
-        string?[] candidates =
-        [
+        string? resolved = PresentMonInstaller.ResolveInstalledPath(
             _presentMonPath,
-            Config.PresentMonPath,
-            Path.Combine(VeloceDataPaths.ToolsDirectory, PresentMonInstaller.OfficialFileName),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, PresentMonInstaller.OfficialFileName)
-        ];
+            null,
+            null,
+            IsSafePath);
+        if (resolved != null)
+            return resolved;
 
-        foreach (var candidate in candidates)
-        {
-            if (IsUsableFile(candidate))
-            {
-                string full = Path.GetFullPath(candidate!);
-                _presentMonPath = full;
-                return full;
-            }
-        }
-        return null;
+        resolved = PresentMonInstaller.ResolveInstalledPath(
+            Config.PresentMonPath,
+            VeloceDataPaths.ToolsDirectory,
+            AppDomain.CurrentDomain.BaseDirectory,
+            IsSafePath);
+        if (resolved != null)
+            _presentMonPath = resolved;
+        return resolved;
     }
 
     private void PersistPresentMonPath(string? path)

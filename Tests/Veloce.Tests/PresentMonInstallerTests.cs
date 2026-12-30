@@ -190,4 +190,90 @@ public sealed class PresentMonInstallerTests
         vm.SetAutoCaptureDelayCommand.Execute("invalid");
         Assert.Equal(120, vm.AutoCaptureDelaySeconds);
     }
+
+    [Fact]
+    public void ResolveInstalledPath_FindsBundledToolsPath_WhenConfigAndUserToolsAreEmpty()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "veloce-pm-bundle-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string userTools = Path.Combine(tempDir, "user-tools");
+            string appBase = Path.Combine(tempDir, "app");
+            string bundledPath = Path.Combine(appBase, "Tools", PresentMonInstaller.OfficialFileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(bundledPath)!);
+            File.WriteAllText(bundledPath, "bundled");
+
+            string? resolved = PresentMonInstaller.ResolveInstalledPath(null, userTools, appBase);
+            Assert.Equal(Path.GetFullPath(bundledPath), resolved);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveInstalledPath_RespectsPriorityOrder_ConfiguredThenUserToolsThenBundledToolsThenAppRoot()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "veloce-pm-priority-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string configured = Path.Combine(tempDir, "custom", PresentMonInstaller.OfficialFileName);
+            string userTools = Path.Combine(tempDir, "user-tools");
+            string userToolFile = Path.Combine(userTools, PresentMonInstaller.OfficialFileName);
+            string appBase = Path.Combine(tempDir, "app");
+            string bundledToolsFile = Path.Combine(appBase, "Tools", PresentMonInstaller.OfficialFileName);
+            string appRootFile = Path.Combine(appBase, PresentMonInstaller.OfficialFileName);
+
+            foreach (string file in new[] { configured, userToolFile, bundledToolsFile, appRootFile })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "stub");
+            }
+
+            Assert.Equal(Path.GetFullPath(configured), PresentMonInstaller.ResolveInstalledPath(configured, userTools, appBase));
+            Assert.Equal(Path.GetFullPath(userToolFile), PresentMonInstaller.ResolveInstalledPath(null, userTools, appBase));
+            File.Delete(userToolFile);
+            Assert.Equal(Path.GetFullPath(bundledToolsFile), PresentMonInstaller.ResolveInstalledPath(null, userTools, appBase));
+            File.Delete(bundledToolsFile);
+            Assert.Equal(Path.GetFullPath(appRootFile), PresentMonInstaller.ResolveInstalledPath(null, userTools, appBase));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveInstalledPath_FallsBackToBundledTools_WhenConfiguredPathIsMissingOrUnsafe()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "veloce-pm-fallback-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string missing = Path.Combine(tempDir, "missing", PresentMonInstaller.OfficialFileName);
+            string unsafeFile = Path.Combine(tempDir, "unsafe", PresentMonInstaller.OfficialFileName);
+            string appBase = Path.Combine(tempDir, "app");
+            string bundledFile = Path.Combine(appBase, "Tools", PresentMonInstaller.OfficialFileName);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(unsafeFile)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(bundledFile)!);
+            File.WriteAllText(unsafeFile, "unsafe");
+            File.WriteAllText(bundledFile, "bundled");
+
+            Assert.Equal(
+                Path.GetFullPath(bundledFile),
+                PresentMonInstaller.ResolveInstalledPath(missing, null, appBase));
+            Assert.Equal(
+                Path.GetFullPath(bundledFile),
+                PresentMonInstaller.ResolveInstalledPath(
+                    unsafeFile,
+                    null,
+                    appBase,
+                    path => !string.Equals(path, Path.GetFullPath(unsafeFile), StringComparison.OrdinalIgnoreCase)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

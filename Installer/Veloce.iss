@@ -7,6 +7,9 @@
 #ifndef OutputDir
   #define OutputDir "..\Build\Installer"
 #endif
+#ifndef PresentMonFile
+  #define PresentMonFile "..\Build\ThirdParty\PresentMon-2.6.0-x64.exe"
+#endif
 
 [Setup]
 AppId={{D6C4BB10-30A7-4B8F-B0D8-E0B2DC5C0AA2}
@@ -38,12 +41,20 @@ RestartApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
+[CustomMessages]
+english.InstallPresentMonTask=Install Intel PresentMon 2.6.0 x64 (for in-game FPS & frametime metrics, MIT License)
+korean.InstallPresentMonTask=Intel PresentMon 2.6.0 x64 함께 설치 (게임 FPS·프레임타임 측정용, MIT 라이선스)
+
 [Tasks]
+Name: "presentmon"; Description: "{cm:InstallPresentMonTask}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\Veloce.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\Veloce.PowerBroker.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PresentMonFile}"; DestDir: "{app}\Tools"; DestName: "PresentMon-2.6.0-x64.exe"; Tasks: presentmon; Flags: ignoreversion
+Source: "ThirdParty\PresentMon\LICENSE.txt"; DestDir: "{app}\Licenses"; DestName: "PresentMon-LICENSE.txt"; Tasks: presentmon; Flags: ignoreversion
+Source: "ThirdParty\PresentMon\THIRD_PARTY.txt"; DestDir: "{app}\Licenses"; DestName: "PresentMon-THIRD_PARTY.txt"; Tasks: presentmon; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Veloce"; Filename: "{app}\Veloce.exe"

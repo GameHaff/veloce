@@ -73,7 +73,7 @@
 ### 게임 성능 측정 (PresentMon 통합)
 
 - **2단 구조 UI**: 일반 사용자를 위한 **빠른 측정**과 전원 계획·6회차 반복 비교를 위한 **고급 실험**을 분리해 제공합니다.
-- **간편 설치**: 공식 **PresentMon 2.6.0 Windows x64** 콘솔 실행 파일을 원클릭 자동 다운로드(SHA-256 검증·경로 영구 저장)하거나 직접 지정할 수 있습니다.
+- **간편 설치 & 자동 인식**: Windows x64 인스톨러에서 공식 **Intel PresentMon 2.6.0 x64**(MIT 라이선스, `LICENSE.txt`·`THIRD_PARTY.txt` 동봉)를 **기본 체크된 선택 항목**으로 함께 설치할 수 있으며, 설치 시 `{app}\Tools` 경로를 앱이 자동으로 인식합니다. 포터블 사용 시에는 성능 화면에서 원클릭 자동 다운로드(SHA-256 검증·경로 영구 저장)하거나 직접 지정할 수 있습니다.
 - **인게임 제어**: 전역 단축키(`Ctrl+Shift+F10`)와 게임 시작 후 자동 측정(시작 지연 `30초 / 60초 / 120초` 프리셋)을 지원합니다.
 - **정확한 비교 기준**: 표시 프레임과 제출 프레임을 별도 지표로 관리하며, 서로 다른 지표로 수집한 두 세션은 비교하지 않습니다.  
   → 자세한 측정 방식과 검증 기준은 [개발 현황 문서](Docs/VELOCE_2_DEVELOPMENT.md)를 참고하세요.
@@ -93,7 +93,7 @@
 
 | 배포 파일 | 대상 / 용도 |
 | :--- | :--- |
-| `Veloce-Setup-win-x64.exe` | Windows x64 표준 설치 프로그램(Inno Setup, 업그레이드 지원, 제거 시 사용자 데이터 삭제 선택 가능) |
+| `Veloce-Setup-win-x64.exe` | Windows x64 표준 설치 프로그램(Inno Setup, 업그레이드·데이터 선택 삭제·PresentMon 2.6.0 x64 기본 선택 설치 지원) |
 | `Veloce-portable-win-x64.zip` | Windows x64 포터블 번들 (`Veloce.exe` + `Veloce.PowerBroker.exe`) |
 | `Veloce-portable-win-arm64.zip` | Windows ARM64 포터블 번들 |
 | `Veloce.exe` / `Veloce.PowerBroker.exe` | Windows x64 단독 실행 파일 |

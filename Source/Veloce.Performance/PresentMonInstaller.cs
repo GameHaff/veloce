@@ -11,6 +11,43 @@ public static class PresentMonInstaller
     public const string OfficialSha256 = "B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF";
     public const long MaxDownloadBytes = 32L * 1024 * 1024;
 
+    public static string? ResolveInstalledPath(
+        string? configuredPath,
+        string? userToolsDirectory,
+        string? appBaseDirectory,
+        Func<string, bool>? isSafePath = null)
+    {
+        static string? CombineCandidate(string? directory, string fileName) =>
+            string.IsNullOrWhiteSpace(directory) ? null : Path.Combine(directory, fileName);
+
+        string?[] candidates =
+        [
+            configuredPath,
+            CombineCandidate(userToolsDirectory, OfficialFileName),
+            string.IsNullOrWhiteSpace(appBaseDirectory) ? null : Path.Combine(appBaseDirectory, "Tools", OfficialFileName),
+            CombineCandidate(appBaseDirectory, OfficialFileName)
+        ];
+
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
+
+            try
+            {
+                string full = Path.GetFullPath(candidate);
+                if (File.Exists(full) && (isSafePath == null || isSafePath(full)))
+                    return full;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Skip invalid or inaccessible candidate paths and continue checking fallbacks.
+            }
+        }
+
+        return null;
+    }
+
     public static Task<bool> VerifySha256Async(string filePath, CancellationToken cancellationToken = default) =>
         VerifySha256Async(filePath, OfficialSha256, cancellationToken);
 

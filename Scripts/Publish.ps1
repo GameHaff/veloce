@@ -22,7 +22,7 @@ $issPath = Join-Path $repoRoot "Installer/Veloce.iss"
 [xml]$appXml = Get-Content -Path $appProj -Encoding UTF8
 $appVersion = ($appXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
 if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = "2.0.0.0" }
-elseif ($appVersion.Split('.').Count -lt 4) { $appVersion = "$appVersion.0" }
+elseif ($appVersion -match '^\d+\.\d+\.\d+$') { $appVersion = "$appVersion.0" }
 
 function Resolve-SignTool {
     $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
@@ -136,11 +136,16 @@ foreach ($rid in $rids) {
         if (-not $iscc) { throw "iscc.exe not found for -BuildInstaller" }
         $installerOutDir = Join-Path $repoRoot "Build/Installer-$rid"
         New-Item -ItemType Directory -Force -Path $installerOutDir | Out-Null
+        $presentMonFile = & (Join-Path $repoRoot "Scripts/Ensure-PresentMon.ps1")
+        if ([string]::IsNullOrWhiteSpace($presentMonFile) -or -not (Test-Path -LiteralPath $presentMonFile)) {
+            throw "Failed to prepare verified PresentMon 2.6.0 x64 binary for installer."
+        }
 
         $isccArgs = @(
             "/DSourceDir=$outDir",
             "/DOutputDir=$installerOutDir",
-            "/DAppVersion=$appVersion"
+            "/DAppVersion=$appVersion",
+            "/DPresentMonFile=$presentMonFile"
         )
         $isccArgs += $issPath
         & $iscc @isccArgs
