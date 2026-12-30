@@ -6,12 +6,34 @@ using Xunit;
 
 namespace Veloce.Tests
 {
-    public class GameProfileTests
+    public class GameProfileTests : IDisposable
     {
+        private readonly string _tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"veloce-game-profiles-{Guid.NewGuid():N}");
+
+        public GameProfileTests()
+        {
+            Directory.CreateDirectory(_tempDirectory);
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (Directory.Exists(_tempDirectory))
+                    Directory.Delete(_tempDirectory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ignore transient file locks on teardown.
+            }
+        }
+
         [Fact]
         public void Repository_SeedsDefaultGamesAndMatchesProcessName()
         {
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(_tempDirectory);
             var profiles = repo.GetAllProfiles();
             Assert.NotEmpty(profiles);
 
@@ -26,7 +48,7 @@ namespace Veloce.Tests
         [Fact]
         public void Repository_CanAddCustomGameProfile()
         {
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(_tempDirectory);
             var custom = new GameProfile
             {
                 Name = "TestGameCustom",

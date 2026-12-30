@@ -11,6 +11,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task AppxClassifier_ProtectsCoreSystemApplications()
         {
+            using var isolation = new TestDataIsolation("debloat-classifier");
             var debloat = new DebloatManager();
             var packages = await debloat.ScanPackagesAsync();
 

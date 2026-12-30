@@ -12,14 +12,20 @@ namespace Veloce.GameDetection.Discovery;
 
 internal static class ExecutableCandidate
 {
-    private static readonly string[] AuxTerms = ["crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install", "launcher", "anticheat", "anti-cheat"];
+    private static readonly string[] AuxTerms =
+    [
+        "crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install",
+        "launcher", "anticheat", "anti-cheat", "nexonplug", "webhelper", "cefprocess", "overlay", "bootstrapper"
+    ];
+
+    private static readonly string[] ExactAuxNames = ["updater", "ngm", "ngm64"];
 
     // Directory scans cannot determine game identity from file size alone; filter well-known helpers.
     internal static bool IsAuxiliary(string path)
     {
         string name = Path.GetFileNameWithoutExtension(path);
         return AuxTerms.Any(t => name.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
-               name.Equals("updater", StringComparison.OrdinalIgnoreCase);
+               ExactAuxNames.Any(exact => name.Equals(exact, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? TryNormalizePath(string? path)

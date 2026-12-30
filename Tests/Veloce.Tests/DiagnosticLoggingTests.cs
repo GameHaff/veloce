@@ -50,4 +50,36 @@ public sealed class DiagnosticLoggingTests
         Assert.Contains(logs, e => e.Level == LogLevel.Warning && e.Source == "ChangeHistory" && e.Message.Contains("broken-task.json", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logs, e => e.Level == LogLevel.Warning && e.Source == "SystemRestorePoint" && e.Message.Contains("restore point history", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void TestEnvironment_IsolatesDataAndLoggerDirectoriesFromUserLocalAppData()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string hostVeloceDir = string.IsNullOrWhiteSpace(localAppData)
+            ? string.Empty
+            : Path.GetFullPath(Path.Combine(localAppData, "Veloce"));
+
+        Assert.False(string.IsNullOrWhiteSpace(TestEnvironmentBootstrap.SessionDataDirectory));
+        if (!string.IsNullOrEmpty(hostVeloceDir))
+        {
+            Assert.False(Path.GetFullPath(VeloceDataPaths.GetBaseDirectory()).StartsWith(hostVeloceDir, StringComparison.OrdinalIgnoreCase));
+            Assert.False(Path.GetFullPath(Logger.GetLogDirectory()).StartsWith(hostVeloceDir, StringComparison.OrdinalIgnoreCase));
+        }
+
+        string marker = $"isolated-error-{Guid.NewGuid():N}";
+        string isolatedLogDir;
+        using (var isolation = new TestDataIsolation("diag-logger-iso"))
+        {
+            isolatedLogDir = Logger.GetLogDirectory();
+            Assert.Equal(Path.GetFullPath(Path.Combine(isolation.RootDirectory, "Logs")), Path.GetFullPath(isolatedLogDir));
+            Logger.Error(marker, "IsolationTest");
+            Assert.True(Logger.Flush(TimeSpan.FromSeconds(2)));
+            string expectedLogFile = Path.Combine(isolatedLogDir, $"veloce_{DateTime.Today:yyyyMMdd}.log");
+            Assert.True(File.Exists(expectedLogFile));
+            Assert.Contains(marker, File.ReadAllText(expectedLogFile), StringComparison.Ordinal);
+        }
+
+        if (!string.IsNullOrEmpty(hostVeloceDir))
+            Assert.False(Path.GetFullPath(Logger.GetLogDirectory()).StartsWith(hostVeloceDir, StringComparison.OrdinalIgnoreCase));
+    }
 }

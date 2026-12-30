@@ -63,6 +63,7 @@ namespace Veloce.Tests
         [Fact]
         public void AppConfig_UiAnimationMode_DefaultsToSystemAndNormalizesOnSaveAndLoad()
         {
+            using var isolation = new TestDataIsolation("motion-config");
             var fresh = new AppConfig();
             Assert.Equal("System", fresh.UiAnimationMode);
 
@@ -209,15 +210,16 @@ namespace Veloce.Tests
         {
             await WpfTestHost.RunAsync(() =>
             {
+                using var isolation = new TestDataIsolation("motion-window");
                 string prevMode = ConfigurationManager.Current.UiAnimationMode;
                 string prevLang = LocalizationManager.Instance.CurrentLanguage;
                 string prevMotion = Motion.Settings.Mode;
-                var folder = Path.Combine(Path.GetTempPath(), $"veloce-motion-{Guid.NewGuid():N}");
                 MainWindow? mainWindow = null;
+                MainViewModel? vm = null;
 
                 try
                 {
-                    var vm = new MainViewModel(new SnapshotEngine(folder), null);
+                    vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
                     mainWindow = new MainWindow(vm);
                     mainWindow.Show();
                     mainWindow.UpdateLayout();
@@ -262,11 +264,11 @@ namespace Veloce.Tests
                 finally
                 {
                     mainWindow?.Close();
+                    vm?.Dispose();
                     LocalizationManager.Instance.CurrentLanguage = prevLang;
                     ConfigurationManager.Current.UiAnimationMode = prevMode;
                     ConfigurationManager.Save(ConfigurationManager.Current);
                     Motion.Settings.SetMode(prevMotion);
-                    if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
                 }
             });
         }

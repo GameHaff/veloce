@@ -12,6 +12,7 @@ namespace Veloce.Tests
 
         public TestDataIsolation(string? prefix = null)
         {
+            Veloce.Core.Logging.Logger.Flush(TimeSpan.FromSeconds(2));
             _previousDataDir = Environment.GetEnvironmentVariable(VeloceDataPaths.DataDirectoryEnvironmentVariable);
             RootDirectory = Path.Combine(
                 Path.GetTempPath(),
@@ -28,6 +29,7 @@ namespace Veloce.Tests
 
         public void Dispose()
         {
+            Veloce.Core.Logging.Logger.Flush(TimeSpan.FromSeconds(2));
             Environment.SetEnvironmentVariable(VeloceDataPaths.DataDirectoryEnvironmentVariable, _previousDataDir);
             ConfigurationManager.ReloadFromCurrentPath();
             try
@@ -35,7 +37,7 @@ namespace Veloce.Tests
                 if (Directory.Exists(RootDirectory))
                     Directory.Delete(RootDirectory, recursive: true);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Ignore transient file locks on teardown.
             }
