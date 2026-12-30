@@ -217,6 +217,7 @@ public class GameProfileRepository
             _profiles.Clear();
             bool storageExists = File.Exists(_storagePath);
             bool needsSave = !storageExists;
+            bool transientReadError = false;
             string activePath = storageExists ? _storagePath : (File.Exists(_legacyStoragePath) ? _legacyStoragePath : _storagePath);
             if (File.Exists(activePath))
             {
@@ -242,6 +243,7 @@ public class GameProfileRepository
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    transientReadError = true;
                     Logger.Warning($"Could not read games repository temporarily (preserving file): {ex.Message}", "GameDetection");
                 }
             }
@@ -259,7 +261,7 @@ public class GameProfileRepository
             }
 
             if (EnsureDefaultGameTemplates()) needsSave = true;
-            if (needsSave) SaveProfiles();
+            if (needsSave && !transientReadError) SaveProfiles();
         }
     }
 

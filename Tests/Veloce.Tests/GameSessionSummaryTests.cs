@@ -19,50 +19,43 @@ public class GameSessionSummaryTests
     {
         await WpfTestHost.RunAsync(() =>
         {
-            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-            var snapshots = new SnapshotEngine(directory);
+            using var isolation = new TestDataIsolation("session-legacy-autoboost");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
             var optimizer = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
-            var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, [optimizer]));
+            using var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, [optimizer]));
             var profile = new GameProfile { Name = "Old profile", AutoBoost = true, PowerPlanGuid = Guid.NewGuid().ToString() };
             using var process = Process.GetCurrentProcess();
-            try
-            {
-                vm.OnGameStartedAsync(profile, process, new GameSessionRecord { ProfileId = profile.Id }).GetAwaiter().GetResult();
-                Assert.Equal("A", optimizer.CurrentValue);
-                Assert.Empty(snapshots.GetAllSnapshots());
-            }
-            finally { Directory.Delete(directory, true); }
+            vm.OnGameStartedAsync(profile, process, new GameSessionRecord { ProfileId = profile.Id }).GetAwaiter().GetResult();
+            Assert.Equal("A", optimizer.CurrentValue);
+            Assert.Empty(snapshots.GetAllSnapshots());
         });
     }
 
     [Fact]
     public async Task RestoreDistinguishesPartialFailureAndFailureToSaveVerifiedSettings()
     {
-        var snapshots = new FailingSnapshotEngine();
+        using var isolation = new TestDataIsolation("session-restore-partial");
+        var snapshots = new FailingSnapshotEngine(isolation.SnapshotsDirectory);
         var first = new FakeMutableResourceOptimizer { Id = "first" };
         var second = new FakeMutableResourceOptimizer { Id = "second", SucceedOnRestore = false };
         var engine = new BoostEngine(snapshots, new[] { first, second });
         var summary = await engine.BoostAsync("Restore test", "test", PerformanceProfileType.Gaming);
         var snapshot = Assert.IsType<SnapshotRecord>(summary.Snapshot);
-        try
-        {
-            var partial = await engine.RestoreWithResultAsync(snapshot);
-            Assert.False(partial.SettingsRestored);
-            Assert.True(partial.Saved);
-            var reloaded = snapshots.GetSnapshot(snapshot.Id)!;
-            Assert.Equal(OptimizerStatus.Success, reloaded.Items.Single(item => item.Category == "first").RestoreStatus);
-            Assert.Equal(OptimizerStatus.Failed, reloaded.Items.Single(item => item.Category == "second").RestoreStatus);
+        var partial = await engine.RestoreWithResultAsync(snapshot);
+        Assert.False(partial.SettingsRestored);
+        Assert.True(partial.Saved);
+        var reloaded = snapshots.GetSnapshot(snapshot.Id)!;
+        Assert.Equal(OptimizerStatus.Success, reloaded.Items.Single(item => item.Category == "first").RestoreStatus);
+        Assert.Equal(OptimizerStatus.Failed, reloaded.Items.Single(item => item.Category == "second").RestoreStatus);
 
-            second.SucceedOnRestore = true;
-            snapshots.SaveBehavior = _ => false;
-            var unsaved = await engine.RestoreWithResultAsync(reloaded);
-            Assert.True(unsaved.SettingsRestored);
-            Assert.False(unsaved.Saved);
-            Assert.False(reloaded.RecoveryRequired);
-            Assert.False(reloaded.IsPersisted);
-            Assert.Equal("A", second.CurrentValue);
-        }
-        finally { snapshots.DeleteSnapshot(snapshot.Id); }
+        second.SucceedOnRestore = true;
+        snapshots.SaveBehavior = _ => false;
+        var unsaved = await engine.RestoreWithResultAsync(reloaded);
+        Assert.True(unsaved.SettingsRestored);
+        Assert.False(unsaved.Saved);
+        Assert.False(reloaded.RecoveryRequired);
+        Assert.False(reloaded.IsPersisted);
+        Assert.Equal("A", second.CurrentValue);
     }
 
     [Fact]
@@ -132,7 +125,7 @@ public class GameSessionSummaryTests
         using var isolation = new TestDataIsolation("session-overlap");
         var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
         var optimizer = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
-        var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { optimizer }));
+        using var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { optimizer }));
         bool safeMode = Veloce.App.App.IsSafeMode;
         bool autoBoost = vm.Config.EnableAutoBoost;
         bool autoRestore = vm.Config.EnableAutoRestore;

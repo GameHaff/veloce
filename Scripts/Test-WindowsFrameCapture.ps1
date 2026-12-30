@@ -9,15 +9,20 @@ if (-not $Local -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT
 $results = New-Item -ItemType Directory -Force WindowsIntegrationResults
 $statusPath = Join-Path $results.FullName 'frame-capture-status.json'
 
-function Write-CaptureStatus([string]$Status, [string]$Reason) {
-    [ordered]@{
+function Write-CaptureStatus([string]$Status, [string]$Reason, [string[]]$Reasons = @()) {
+    $payload = [ordered]@{
         status = $Status
         mode = if ($Local) { 'local' } else { 'ci' }
         reason = $Reason
         checkedAt = (Get-Date).ToUniversalTime().ToString('o')
-    } | ConvertTo-Json | Set-Content -LiteralPath $statusPath -Encoding UTF8
+    }
+    if ($Reasons.Count -gt 0) {
+        $payload.reasons = $Reasons
+    }
+    $payload | ConvertTo-Json | Set-Content -LiteralPath $statusPath -Encoding UTF8
 }
 
+$localReasons = [System.Collections.Generic.List[string]]::new()
 if ($Local) {
     $dataDir = if (-not [string]::IsNullOrWhiteSpace($env:VELOCE_DATA_DIR)) {
         $env:VELOCE_DATA_DIR
@@ -25,18 +30,20 @@ if ($Local) {
         Join-Path $env:LOCALAPPDATA 'Veloce'
     }
     $configPath = Join-Path $dataDir 'config.json'
+    $autoCaptureEnabled = $false
     if (Test-Path -LiteralPath $configPath) {
         try {
             $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-            if ($null -ne $cfg.EnableAutoPerformanceCapture -and -not [bool]$cfg.EnableAutoPerformanceCapture) {
-                $reason = 'EnableAutoPerformanceCapture가 false로 설정되어 자동 PresentMon 캡처 검증을 수행하지 않았습니다. (수동 캡처 Ctrl+Shift+F10 또는 설정 활성화 후 재실행 가능)'
-                Write-CaptureStatus 'not_executed' $reason
-                Write-Host "[미수행] $reason"
-                exit 0
+            $prop = $cfg.PSObject.Properties['EnableAutoPerformanceCapture']
+            if ($null -ne $prop) {
+                $autoCaptureEnabled = [bool]$prop.Value
             }
         } catch {
             Write-Warning "Could not parse $configPath to check EnableAutoPerformanceCapture: $($_.Exception.Message)"
         }
+    }
+    if (-not $autoCaptureEnabled) {
+        $localReasons.Add('EnableAutoPerformanceCapture가 false(또는 미설정 기본값)로 설정되어 자동 PresentMon 캡처 검증을 수행하지 않았습니다. (수동 캡처 Ctrl+Shift+F10 또는 설정 활성화 후 재실행 가능)')
     }
 }
 
@@ -53,12 +60,18 @@ $environment = if (-not [string]::IsNullOrWhiteSpace($vs)) {
 }
 if ([string]::IsNullOrWhiteSpace($environment) -or -not (Test-Path -LiteralPath $environment)) {
     if ($Local) {
-        $reason = 'Visual Studio C++ 빌드 도구(cl.exe / VsDevCmd.bat)가 설치되어 있지 않아 FramePresenter 기반 PresentMon 캡처 검증을 수행하지 않았습니다.'
-        Write-CaptureStatus 'not_executed' $reason
-        Write-Host "[미수행] $reason"
-        exit 0
+        $localReasons.Add('Visual Studio C++ 빌드 도구(cl.exe / VsDevCmd.bat)가 설치되어 있지 않아 FramePresenter 기반 PresentMon 캡처 검증을 수행하지 않았습니다.')
+    } else {
+        throw 'Visual Studio C++ build tools (cl.exe / VsDevCmd.bat) are required on the CI runner.'
     }
-    throw 'Visual Studio C++ build tools (cl.exe / VsDevCmd.bat) are required on the CI runner.'
+}
+
+if ($Local -and $localReasons.Count -gt 0) {
+    $reasonArray = $localReasons.ToArray()
+    $combinedReason = $reasonArray -join ' / '
+    Write-CaptureStatus 'not_executed' $combinedReason $reasonArray
+    Write-Host "[미수행] $combinedReason"
+    exit 0
 }
 
 $tempBase = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }

@@ -45,7 +45,7 @@ namespace Veloce.Tests
             if (!_ownsSessionDirectory || string.IsNullOrWhiteSpace(SessionDataDirectory))
                 return;
 
-            try { Logger.Flush(TimeSpan.FromSeconds(2)); }
+            try { Logger.Flush(TimeSpan.FromSeconds(1)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException) { }
 
             try

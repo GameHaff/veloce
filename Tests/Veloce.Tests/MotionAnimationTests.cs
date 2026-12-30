@@ -215,10 +215,11 @@ namespace Veloce.Tests
                 string prevLang = LocalizationManager.Instance.CurrentLanguage;
                 string prevMotion = Motion.Settings.Mode;
                 MainWindow? mainWindow = null;
+                MainViewModel? vm = null;
 
                 try
                 {
-                    var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
+                    vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
                     mainWindow = new MainWindow(vm);
                     mainWindow.Show();
                     mainWindow.UpdateLayout();
@@ -263,6 +264,7 @@ namespace Veloce.Tests
                 finally
                 {
                     mainWindow?.Close();
+                    vm?.Dispose();
                     LocalizationManager.Instance.CurrentLanguage = prevLang;
                     ConfigurationManager.Current.UiAnimationMode = prevMode;
                     ConfigurationManager.Save(ConfigurationManager.Current);

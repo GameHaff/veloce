@@ -99,14 +99,16 @@ public sealed class GameMonitoringTests
         using var isolation = new TestDataIsolation("multi-pid-dedup");
         var repository = new GameProfileRepository(isolation.RootDirectory);
         using var detector = new GameDetectionEngine(repository);
-        var ping = Path.Combine(Environment.SystemDirectory, "ping.exe");
-        var profile = new GameProfile { Name = "MultiPid Test", ExecutablePath = ping, ProcessName = "ping" };
+        string probeName = $"veloce_multipid_{Guid.NewGuid():N}"[..24];
+        string probeExe = Path.Combine(isolation.RootDirectory, probeName + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), probeExe);
+        var profile = new GameProfile { Name = "MultiPid Test", ExecutablePath = probeExe, ProcessName = probeName };
         repository.AddOrUpdateProfile(profile);
         int savesBeforeStart = repository.SaveCount;
 
-        using var proc1 = StartLoopbackPing(ping);
-        using var proc2 = StartLoopbackPing(ping);
-        using var proc3 = StartLoopbackPing(ping);
+        using var proc1 = StartStdinBlockedProbe(probeExe);
+        using var proc2 = StartStdinBlockedProbe(probeExe);
+        using var proc3 = StartStdinBlockedProbe(probeExe);
 
         int startedCount = 0;
         int exitedCount = 0;
@@ -146,7 +148,10 @@ public sealed class GameMonitoringTests
             Assert.Equal(1, Volatile.Read(ref startedCount));
             Assert.Equal(savesBeforeStart + 1, repository.SaveCount);
             Assert.Single(detector.GetActiveSessions());
-            Assert.NotEqual(primaryPid, detector.GetActiveTarget()!.Value.Process.Id);
+            var handedOff = detector.GetActiveTarget();
+            Assert.NotNull(handedOff);
+            Assert.NotEqual(primaryPid, handedOff.Value.Process.Id);
+            Assert.False(handedOff.Value.Process.HasExited);
 
             foreach (var p in new[] { proc1, proc2, proc3 })
             {
@@ -164,6 +169,7 @@ public sealed class GameMonitoringTests
             foreach (var p in new[] { proc1, proc2, proc3 })
             {
                 if (!p.HasExited) p.Kill();
+                if (!p.HasExited) p.WaitForExit(5000);
             }
         }
     }
@@ -208,21 +214,57 @@ public sealed class GameMonitoringTests
     }
 
     [Fact]
+    public void GameProfileRepository_TransientReadError_PreservesExistingGamesJsonWithoutOverwriting()
+    {
+        using var isolation = new TestDataIsolation("repo-transient-io");
+        var repo = new GameProfileRepository(isolation.RootDirectory);
+        repo.AddOrUpdateProfile(new GameProfile
+        {
+            Name = "LockedCustomGame",
+            ProcessName = "LockedGame",
+            ExecutablePath = Path.Combine(isolation.RootDirectory, "LockedGame.exe"),
+            IsCustom = true
+        });
+
+        string gamesPath = Path.Combine(isolation.RootDirectory, "games.json");
+        using (new FileStream(gamesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var lockedRepo = new GameProfileRepository(isolation.RootDirectory);
+            Assert.Equal(0, lockedRepo.SaveCount);
+        }
+
+        var reloaded = new GameProfileRepository(isolation.RootDirectory);
+        Assert.Equal(0, reloaded.SaveCount);
+        Assert.NotNull(reloaded.FindByProcessName("LockedGame"));
+        Assert.Equal("LockedCustomGame", reloaded.FindByProcessName("LockedGame")!.Name);
+    }
+
+    [Fact]
     public void ExecutableCandidate_ExcludesBackgroundLauncherHelpers()
     {
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Nexon\NexonPlug\NexonPlug.exe"));
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Nexon\Common\NGM.exe"));
+        Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Nexon\Common\NGM64.exe"));
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Steam\bin\cef\steamwebhelper.exe"));
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Game\cefprocess.exe"));
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Game\GameOverlay.exe"));
         Assert.True(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Game\bootstrapper.exe"));
         Assert.False(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Nexon\Maple\MapleStory.exe"));
         Assert.False(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"));
+        Assert.False(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Games\Pathfinder\Kingmaker.exe"));
+        Assert.False(Veloce.GameDetection.Discovery.ExecutableCandidate.IsAuxiliary(@"C:\Games\Strongman\Strongman.exe"));
     }
 
     private static Process StartLoopbackPing(string executable) => Process.Start(new ProcessStartInfo(executable, "-t 127.0.0.1")
     {
         UseShellExecute = false,
         CreateNoWindow = true
+    })!;
+
+    private static Process StartStdinBlockedProbe(string executable) => Process.Start(new ProcessStartInfo(executable, "/d /c \"set /p _=\"")
+    {
+        UseShellExecute = false,
+        CreateNoWindow = true,
+        RedirectStandardInput = true
     })!;
 }

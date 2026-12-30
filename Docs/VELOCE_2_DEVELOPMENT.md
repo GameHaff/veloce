@@ -126,7 +126,7 @@ Veloce 2.0은 수동 동의 정책(`Passive detection alone is never consent to 
 3. 명시적 **복원** 또는 게임 종료/크래시 복구 후 **`IsRestored: true`, `IsActive: false`**와 함께 원래 전원 계획·설정이 **100% 일치**하는지 확인한다. (CI 기준 자동화: `Scripts/Test-WindowsCrashRecovery.ps1`)
 
 ### PresentMon 캡처 검증 판정 기준
-- 로컬 Windows 환경에서 Visual Studio C++ 빌드 도구(`cl.exe`)가 미설치되어 있거나 `config.json`의 `EnableAutoPerformanceCapture`가 `false`인 경우, 이를 **실패가 아닌 `미수행(사유 명시)`**으로 구분한다.
+- 로컬 Windows 환경에서 Visual Studio C++ 빌드 도구(`cl.exe`)가 미설치되어 있거나 `config.json`의 `EnableAutoPerformanceCapture`가 `false`(또는 미설정 기본값)인 경우, 이를 **실패가 아닌 `미수행(사유 명시)`**으로 구분한다.
 - `./Scripts/Test-WindowsFrameCapture.ps1 -Local`은 위 조건을 점검해 `WindowsIntegrationResults/frame-capture-status.json`에 `status: "not_executed"`와 구체적인 사유를 기록하고 정상 종료(`exit 0`)한다.
 - 실제 FPS/프레임타임 캡처는 CI Windows 러너의 `performance` 통합 작업, 또는 로컬에서 `EnableAutoPerformanceCapture: true` / 수동 캡처 단축키(`Ctrl+Shift+F10`)로 별도 확인한다.
 

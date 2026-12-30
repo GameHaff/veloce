@@ -19,8 +19,9 @@ public class GameDetectionEngine : IDisposable
     private readonly object _monitoringGate = new();
     private sealed class TrackedGame(GameProfile profile, Process primaryProcess, GameSessionRecord session)
     {
+        private volatile Process _process = primaryProcess;
         public GameProfile Profile { get; } = profile;
-        public Process Process { get; set; } = primaryProcess;
+        public Process Process { get => _process; set => _process = value; }
         public GameSessionRecord Session { get; } = session;
         public Dictionary<int, Process> Processes { get; } = new() { [primaryProcess.Id] = primaryProcess };
     }
@@ -133,27 +134,36 @@ public class GameDetectionEngine : IDisposable
 
         var consumedLaunches = new HashSet<TrackedGame>();
         var exitedSessions = new List<(int Pid, TrackedGame Game)>();
+        var procsToDispose = new List<Process>();
         try
         {
             var exitedPids = _trackedGames.Where(e => e.Value.Processes.TryGetValue(e.Key, out var proc) && HasExited(proc)).ToArray();
+            var affectedGames = new Dictionary<TrackedGame, int>();
             foreach (var entry in exitedPids)
             {
                 _trackedGames.Remove(entry.Key);
                 var game = entry.Value;
-                bool wasPrimary = game.Processes.Remove(entry.Key, out var exitedProc) && ReferenceEquals(game.Process, exitedProc);
-                if (exitedProc != null)
-                    try { exitedProc.Dispose(); } catch (ObjectDisposedException) { }
+                if (game.Processes.Remove(entry.Key, out var exitedProc))
+                    procsToDispose.Add(exitedProc);
+                affectedGames[game] = entry.Key;
+            }
 
+            foreach (var (game, lastExitedPid) in affectedGames)
+            {
                 if (game.Processes.Count > 0)
                 {
-                    if (wasPrimary) game.Process = game.Processes.Values.First();
+                    if (!game.Processes.Values.Any(p => ReferenceEquals(p, game.Process)))
+                        game.Process = game.Processes.Values.First();
                 }
                 else
                 {
                     _trackedByProfile.Remove(game.Profile.Id);
-                    exitedSessions.Add((entry.Key, game));
+                    exitedSessions.Add((lastExitedPid, game));
                 }
             }
+
+            if (affectedGames.Count > 0)
+                _activeGames = [.. _trackedByProfile.Values];
 
             // Register arrivals before reporting departures so a process swap keeps shared settings active.
             foreach (var launch in launches)
@@ -202,6 +212,9 @@ public class GameDetectionEngine : IDisposable
             }
 
             _activeGames = [.. _trackedByProfile.Values];
+            foreach (var exitedProc in procsToDispose)
+                try { exitedProc.Dispose(); } catch (ObjectDisposedException) { }
+
             bool changed = false;
             lock (_monitoringGate)
             {
@@ -233,8 +246,11 @@ public class GameDetectionEngine : IDisposable
         if (_trackedByProfile.TryGetValue(tracked.Profile.Id, out var activeSession))
         {
             _trackedGames[tracked.Process.Id] = activeSession;
-            activeSession.Processes[tracked.Process.Id] = tracked.Process;
-            _activeGames = [.. _trackedByProfile.Values];
+            if (!activeSession.Processes.TryAdd(tracked.Process.Id, tracked.Process) &&
+                !ReferenceEquals(activeSession.Processes[tracked.Process.Id], tracked.Process))
+            {
+                try { tracked.Process.Dispose(); } catch (ObjectDisposedException) { }
+            }
             return;
         }
 

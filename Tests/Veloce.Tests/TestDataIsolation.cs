@@ -12,6 +12,7 @@ namespace Veloce.Tests
 
         public TestDataIsolation(string? prefix = null)
         {
+            Veloce.Core.Logging.Logger.Flush(TimeSpan.FromSeconds(2));
             _previousDataDir = Environment.GetEnvironmentVariable(VeloceDataPaths.DataDirectoryEnvironmentVariable);
             RootDirectory = Path.Combine(
                 Path.GetTempPath(),
