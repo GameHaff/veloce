@@ -32,10 +32,11 @@ namespace Veloce.Tests
         [Fact]
         public void GameDiscoveryEngine_MergeDiscovered_PreservesManualProfilesAndUserPreferences()
         {
+            using var isolation = new TestDataIsolation("discovery-merge");
             var engine = new GameDiscoveryEngine();
-            var repo = new GameProfileRepository();
+            var repo = new GameProfileRepository(isolation.RootDirectory);
 
-            string testPath = Path.Combine(Path.GetTempPath(), "Veloce_Discovery_MockGame.exe");
+            string testPath = Path.Combine(isolation.RootDirectory, "Veloce_Discovery_MockGame.exe");
             File.WriteAllText(testPath, "mock binary");
 
             try

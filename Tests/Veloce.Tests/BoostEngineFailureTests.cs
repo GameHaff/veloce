@@ -71,6 +71,9 @@ namespace Veloce.Tests
 
     public class FailingSnapshotEngine : SnapshotEngine
     {
+        public FailingSnapshotEngine() { }
+        public FailingSnapshotEngine(string storageDirectory) : base(storageDirectory) { }
+
         public int SaveCalls { get; set; } = 0;
         public Func<int, bool> SaveBehavior { get; set; } = _ => true;
 
@@ -87,21 +90,11 @@ namespace Veloce.Tests
 
     public class BoostEngineFailureTests : IDisposable
     {
-        private List<string> _createdSnapshots = new();
-
-        private void TrackSnapshot(SnapshotRecord snapshot)
-        {
-            if (snapshot != null)
-                _createdSnapshots.Add(snapshot.Id);
-        }
+        private readonly TestDataIsolation _isolation = new("boost-engine-failure");
 
         public void Dispose()
         {
-            var engine = new SnapshotEngine();
-            foreach (var id in _createdSnapshots)
-            {
-                engine.DeleteSnapshot(id);
-            }
+            _isolation.Dispose();
         }
 
         [Fact]
@@ -113,10 +106,9 @@ namespace Veloce.Tests
             try
             {
                 var optimizer = new FakeMutableResourceOptimizer { Id = "Registry" };
-                var snapshotEngine = new FailingSnapshotEngine();
+                var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
                 var engine = new BoostEngine(snapshotEngine, new[] { optimizer });
                 var result = await engine.BoostAsync("Test game", "test", PerformanceProfileType.Gaming);
-                TrackSnapshot(result.Snapshot!);
 
                 Assert.Equal("A", optimizer.CurrentValue);
                 Assert.Empty(result.Snapshot!.Items);
@@ -131,14 +123,13 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestA_OptimizerFails_TriggersRollback_RestoresResource()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
             Assert.NotNull(summary.Snapshot);
-            TrackSnapshot(summary.Snapshot);
 
             // Assert actual resource rolled back
             Assert.Equal("A", opt1.CurrentValue);
@@ -158,7 +149,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestB_FinalPersistenceFailsAfterSuccessfulRollback()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Call 1 (Initial): Succeeds
             // Call 2 (After Opt1 applies): Fails -> Triggers rollback!
             // Call 3 (Inside RestoreSnapshotAsync): Succeeds -> Disk records IsRestored=true
@@ -181,7 +172,6 @@ namespace Veloce.Tests
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
             Assert.NotNull(summary.Snapshot);
-            TrackSnapshot(summary.Snapshot);
 
             // Assert actual resource
             Assert.Equal("A", opt1.CurrentValue);
@@ -198,7 +188,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestC_RollbackFails_RecoveryStatePersisted()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Everything succeeds except rollback itself
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
@@ -206,7 +196,6 @@ namespace Veloce.Tests
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
             Assert.NotNull(summary.Snapshot);
-            TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
             Assert.False(summary.Snapshot.IsRestored);
@@ -224,7 +213,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestD_RollbackFails_And_RecoveryStatePersistenceFails()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Call 1 (Initial): true
             // Call 2 (After Opt1): true
             // Opt2 fails -> rollback triggered
@@ -239,7 +228,6 @@ namespace Veloce.Tests
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
             Assert.NotNull(summary.Snapshot);
-            TrackSnapshot(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
             

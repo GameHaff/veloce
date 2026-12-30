@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Veloce.App.Converters;
 using Veloce.App.ViewModels;
 using Veloce.Core.Models;
+using Veloce.Core.Snapshot;
 using Veloce.Management;
 using Xunit;
 
@@ -25,7 +26,8 @@ namespace Veloce.Tests
         [Fact]
         public void OpenItemDrawer_WithServiceItem_PopulatesCorrectly()
         {
-            var vm = new MainViewModel();
+            using var isolation = new TestDataIsolation("service-drawer");
+            using var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
             var service = new WindowsServiceItem
             {
                 ServiceName = "WSearch",
@@ -47,7 +49,8 @@ namespace Veloce.Tests
         [Fact]
         public void OpenItemDrawer_WithNullItem_DoesNotCrash()
         {
-            var vm = new MainViewModel();
+            using var isolation = new TestDataIsolation("service-drawer");
+            using var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
             vm.OpenItemDrawer(null);
             Assert.False(vm.IsDrawerOpen);
         }
@@ -58,6 +61,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task ServiceManager_GetAllServicesAsync_DoesNotThrow()
         {
+            using var isolation = new TestDataIsolation("service-enum");
             var mgr = new ServiceManager();
             var result = await mgr.GetAllServicesAsync();
             Assert.NotNull(result);

@@ -12,7 +12,11 @@ namespace Veloce.GameDetection.Discovery;
 
 internal static class ExecutableCandidate
 {
-    private static readonly string[] AuxTerms = ["crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install", "launcher", "anticheat", "anti-cheat"];
+    private static readonly string[] AuxTerms =
+    [
+        "crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install",
+        "launcher", "anticheat", "anti-cheat", "nexonplug", "ngm", "webhelper", "cefprocess", "overlay", "bootstrapper"
+    ];
 
     // Directory scans cannot determine game identity from file size alone; filter well-known helpers.
     internal static bool IsAuxiliary(string path)

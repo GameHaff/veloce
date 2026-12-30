@@ -108,3 +108,25 @@ Windows Server 2025, 빌드 26100, 논리 CPU 2개인 동일 러너에서 정상
 이전 프로필의 자동 부스트 및 우선순위 값은 읽고 저장할 수 있다. 게임 시작에서 그 값만으로 전원 계획이나 다른 설정을 쓰지 않는다. 일반 복구 UI는 이전 최적화 항목을 계속 복원한다. 실험이 중단돼 저널이 남으면 복구 화면에서 확인할 수 있다. 외부 프로그램이 새 값을 쓰면 자동 복원에 앞서 충돌을 표시한다. 이 실험은 동일한 Veloce 인스턴스의 게임 세션을 조정하며 여러 Windows 로그인 계정에 걸친 시스템 전역 작업의 배타성을 보장하지 않는다.
 
 휴지통 정리(P04)는 Windows의 항목 수와 크기 조회를 사용한다. 사용자가 휴지통을 직접 선택하고 Windows 확인을 거쳐야 비운다. AppX 제거(P05)는 제거 명령과 정확한 패키지 ID 조회가 성공하고 패키지가 없는 경우에만 확인 완료로 기록한다.
+
+## Windows 실기 QA 검증 절차 (수동 동의 정책 기준)
+
+Veloce 2.0은 수동 동의 정책(`Passive detection alone is never consent to mutate Windows.`)을 엄격히 따른다. 자동 감지 단계만으로는 전원 계획·우선순위 등 Windows 설정을 변경하지 않으므로, 실기 QA에서는 반드시 아래 두 단계를 분리해 판정한다.
+
+### 1단계: 수동 감지 검증 (Passive Detection)
+1. 테스트 전 현재 활성 전원 계획(`powercfg /getactivescheme`)을 기록한다.
+2. Veloce 정상 모드에서 테스트 게임(예: `Scripts/Get-WindowsTestGame.ps1`의 OpenTTD 15.3)을 실행한다.
+3. 게임 실행 감지 로그와 세션 추적을 확인한 뒤 게임을 종료한다.
+4. 종료 시 기록된 세션 스냅샷이 **`0 items`, `IsActive: false`**인지 확인하고, `powercfg /getactivescheme` 결과가 테스트 전과 **100% 동일(무변경)**한지 확인한다.
+   - 이 단계에서 스냅샷이 `0 items`로 종료되는 것은 결함이 아니라 **수동 동의 정책이 정상 동작한 결과**다.
+
+### 2단계: 수동 Boost / 복원 검증 (Explicit Boost & Restore)
+1. 테스트 게임이 실행 중일 때 사용자가 명시적으로 **Boost 실행**(또는 **전원 계획 실험 동의**)을 수행한다.
+2. 스냅샷에 **`BEFORE → TARGET → ACTUAL`** 값이 기록되고 실제 Windows 설정이 목표 값으로 반영되었는지 확인한다.
+3. 명시적 **복원** 또는 게임 종료/크래시 복구 후 **`IsRestored: true`, `IsActive: false`**와 함께 원래 전원 계획·설정이 **100% 일치**하는지 확인한다. (CI 기준 자동화: `Scripts/Test-WindowsCrashRecovery.ps1`)
+
+### PresentMon 캡처 검증 판정 기준
+- 로컬 Windows 환경에서 Visual Studio C++ 빌드 도구(`cl.exe`)가 미설치되어 있거나 `config.json`의 `EnableAutoPerformanceCapture`가 `false`인 경우, 이를 **실패가 아닌 `미수행(사유 명시)`**으로 구분한다.
+- `./Scripts/Test-WindowsFrameCapture.ps1 -Local`은 위 조건을 점검해 `WindowsIntegrationResults/frame-capture-status.json`에 `status: "not_executed"`와 구체적인 사유를 기록하고 정상 종료(`exit 0`)한다.
+- 실제 FPS/프레임타임 캡처는 CI Windows 러너의 `performance` 통합 작업, 또는 로컬에서 `EnableAutoPerformanceCapture: true` / 수동 캡처 단축키(`Ctrl+Shift+F10`)로 별도 확인한다.
+

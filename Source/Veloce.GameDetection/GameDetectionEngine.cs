@@ -17,8 +17,15 @@ public class GameDetectionEngine : IDisposable
     private readonly GameProfileRepository _profileRepo;
     private readonly Timer _scanTimer;
     private readonly object _monitoringGate = new();
-    private sealed record TrackedGame(GameProfile Profile, Process Process, GameSessionRecord Session);
+    private sealed class TrackedGame(GameProfile profile, Process primaryProcess, GameSessionRecord session)
+    {
+        public GameProfile Profile { get; } = profile;
+        public Process Process { get; set; } = primaryProcess;
+        public GameSessionRecord Session { get; } = session;
+        public Dictionary<int, Process> Processes { get; } = new() { [primaryProcess.Id] = primaryProcess };
+    }
     private readonly Dictionary<int, TrackedGame> _trackedGames = [];
+    private readonly Dictionary<string, TrackedGame> _trackedByProfile = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<TrackedGame> _launchedGames = [];
     private volatile TrackedGame[] _activeGames = [];
     private int _scanning;
@@ -125,18 +132,36 @@ public class GameDetectionEngine : IDisposable
         }
 
         var consumedLaunches = new HashSet<TrackedGame>();
-        KeyValuePair<int, TrackedGame>[] exited = [];
+        var exitedSessions = new List<(int Pid, TrackedGame Game)>();
         try
         {
-            exited = _trackedGames.Where(e => HasExited(e.Value.Process)).ToArray();
-            foreach (var entry in exited) _trackedGames.Remove(entry.Key);
+            var exitedPids = _trackedGames.Where(e => e.Value.Processes.TryGetValue(e.Key, out var proc) && HasExited(proc)).ToArray();
+            foreach (var entry in exitedPids)
+            {
+                _trackedGames.Remove(entry.Key);
+                var game = entry.Value;
+                bool wasPrimary = game.Processes.Remove(entry.Key, out var exitedProc) && ReferenceEquals(game.Process, exitedProc);
+                if (exitedProc != null)
+                    try { exitedProc.Dispose(); } catch (ObjectDisposedException) { }
+
+                if (game.Processes.Count > 0)
+                {
+                    if (wasPrimary) game.Process = game.Processes.Values.First();
+                }
+                else
+                {
+                    _trackedByProfile.Remove(game.Profile.Id);
+                    exitedSessions.Add((entry.Key, game));
+                }
+            }
 
             // Register arrivals before reporting departures so a process swap keeps shared settings active.
             foreach (var launch in launches)
             {
                 if (_trackedGames.TryGetValue(launch.Process.Id, out var existing))
                 {
-                    if (!ReferenceEquals(launch.Process, existing.Process)) launch.Process.Dispose();
+                    existing.Processes.TryGetValue(launch.Process.Id, out var existingProc);
+                    if (!ReferenceEquals(launch.Process, existingProc)) launch.Process.Dispose();
                     consumedLaunches.Add(launch);
                 }
                 else if (HasExited(launch.Process))
@@ -159,12 +184,10 @@ public class GameDetectionEngine : IDisposable
                 if (profiles.Count > 0) DiscoverRunningGames(profiles);
             }
 
-            _activeGames = [.. _trackedGames.Values];
-            foreach (var entry in exited)
+            _activeGames = [.. _trackedByProfile.Values];
+            foreach (var (pid, game) in exitedSessions)
             {
-                var game = entry.Value;
-                try { game.Process.Dispose(); } catch { }
-                Logger.Info($"Game process '{game.Profile.Name}' exited (PID: {entry.Key})", "GameDetection");
+                Logger.Info($"Game process '{game.Profile.Name}' exited (PID: {pid})", "GameDetection");
                 try { GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = DateTime.UtcNow }); }
                 catch (Exception ex) { Logger.Error($"GameExited handler error for '{game.Profile.Name}': {ex.Message}", "GameDetection"); }
             }
@@ -175,12 +198,10 @@ public class GameDetectionEngine : IDisposable
             foreach (var launch in launches)
             {
                 if (!consumedLaunches.Contains(launch))
-                    try { launch.Process.Dispose(); } catch { }
+                    try { launch.Process.Dispose(); } catch (ObjectDisposedException) { }
             }
-            foreach (var entry in exited)
-                try { entry.Value.Process.Dispose(); } catch { }
 
-            _activeGames = [.. _trackedGames.Values];
+            _activeGames = [.. _trackedByProfile.Values];
             bool changed = false;
             lock (_monitoringGate)
             {
@@ -208,8 +229,18 @@ public class GameDetectionEngine : IDisposable
 
     private void Register(TrackedGame tracked)
     {
-        _trackedGames.Add(tracked.Process.Id, tracked);
-        _activeGames = [.. _trackedGames.Values];
+        // Group sibling PIDs of an already-tracked profile under the same session to avoid duplicate saves/logs.
+        if (_trackedByProfile.TryGetValue(tracked.Profile.Id, out var activeSession))
+        {
+            _trackedGames[tracked.Process.Id] = activeSession;
+            activeSession.Processes[tracked.Process.Id] = tracked.Process;
+            _activeGames = [.. _trackedByProfile.Values];
+            return;
+        }
+
+        _trackedByProfile[tracked.Profile.Id] = tracked;
+        _trackedGames[tracked.Process.Id] = tracked;
+        _activeGames = [.. _trackedByProfile.Values];
         tracked.Profile.LastPlayed = DateTime.Now;
         try { _profileRepo.RecordPlayed(tracked.Profile.Id, tracked.Profile.LastPlayed); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.Warning($"Could not update game history: {ex.Message}", "GameDetection"); }
@@ -301,8 +332,11 @@ public class GameDetectionEngine : IDisposable
 
     private void DisposeProcessesLocked()
     {
-        foreach (var game in _trackedGames.Values) game.Process.Dispose();
+        foreach (var game in _trackedByProfile.Values)
+            foreach (var proc in game.Processes.Values)
+                proc.Dispose();
         _trackedGames.Clear();
+        _trackedByProfile.Clear();
         while (_launchedGames.TryDequeue(out var launch)) launch.Process.Dispose();
         _activeGames = [];
     }

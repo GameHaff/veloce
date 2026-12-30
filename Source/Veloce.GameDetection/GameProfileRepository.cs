@@ -64,6 +64,9 @@ public class GameProfileRepository
         }
     }
 
+    internal int SaveCount { get; private set; }
+    internal static readonly TimeSpan RecordPlayedMinSaveInterval = TimeSpan.FromSeconds(60);
+
     public int MergeProfiles(IEnumerable<GameProfile> discovered)
     {
         lock (_lock)
@@ -81,19 +84,37 @@ public class GameProfileRepository
                 NormalizePaths(game);
                 string key = NormalizeKey(game.ExecutablePath, game.ProcessName);
                 existingMap.TryGetValue(key, out var existing);
+                bool modified = false;
 
                 if (existing == null && game.Launcher == "Riot" && game.Name == "VALORANT" && Path.GetDirectoryName(game.ExecutablePath) is { } gameDir)
                 {
                     var oldPath = ExecutableCandidate.TryNormalizePath(Path.Combine(gameDir, "..", "..", "..", "VALORANT.exe"));
                     existing = _profiles.FirstOrDefault(p => !p.IsCustom && p.DiscoverySource == "AutoDiscovered" && p.Launcher == "Riot" &&
                         p.Name == "VALORANT" && oldPath != null && string.Equals(ExecutableCandidate.TryNormalizePath(p.ExecutablePath), oldPath, StringComparison.OrdinalIgnoreCase));
-                    if (existing != null) (existing.ExecutablePath, existing.ProcessName, existing.InstallationDirectory) = (game.ExecutablePath, game.ProcessName, game.InstallationDirectory);
+                    if (existing != null)
+                    {
+                        if (!string.Equals(existing.ExecutablePath, game.ExecutablePath, StringComparison.Ordinal) ||
+                            !string.Equals(existing.ProcessName, game.ProcessName, StringComparison.Ordinal) ||
+                            !string.Equals(existing.InstallationDirectory, game.InstallationDirectory, StringComparison.Ordinal))
+                        {
+                            (existing.ExecutablePath, existing.ProcessName, existing.InstallationDirectory) = (game.ExecutablePath, game.ProcessName, game.InstallationDirectory);
+                            modified = true;
+                        }
+                    }
                 }
                 else if (existing == null && game.Launcher == "Roblox")
                 {
                     existing = _profiles.FirstOrDefault(p => p.Launcher == "Roblox" && p.DiscoverySource == "AutoDiscovered" &&
                         p.ProcessName.Equals(game.ProcessName, StringComparison.OrdinalIgnoreCase));
-                    if (existing != null) (existing.ExecutablePath, existing.InstallationDirectory) = (game.ExecutablePath, game.InstallationDirectory);
+                    if (existing != null)
+                    {
+                        if (!string.Equals(existing.ExecutablePath, game.ExecutablePath, StringComparison.Ordinal) ||
+                            !string.Equals(existing.InstallationDirectory, game.InstallationDirectory, StringComparison.Ordinal))
+                        {
+                            (existing.ExecutablePath, existing.InstallationDirectory) = (game.ExecutablePath, game.InstallationDirectory);
+                            modified = true;
+                        }
+                    }
                 }
 
                 if (existing == null)
@@ -101,16 +122,28 @@ public class GameProfileRepository
                     var copy = game.Copy();
                     _profiles.Add(copy);
                     if (!string.IsNullOrEmpty(key)) existingMap[key] = copy;
+                    changed++;
                 }
                 else
                 {
-                    existing.Launcher = game.Launcher;
-                    if (!existing.IsCustom)
+                    if (!string.Equals(existing.Launcher, game.Launcher, StringComparison.Ordinal))
+                    {
+                        existing.Launcher = game.Launcher;
+                        modified = true;
+                    }
+                    if (!existing.IsCustom && !string.Equals(existing.DiscoverySource, "AutoDiscovered", StringComparison.Ordinal))
+                    {
                         existing.DiscoverySource = "AutoDiscovered";
+                        modified = true;
+                    }
                     existing.LastDiscoveredAt = DateTime.Now;
-                    if (string.IsNullOrEmpty(existing.ExecutablePath)) existing.ExecutablePath = game.ExecutablePath;
+                    if (string.IsNullOrEmpty(existing.ExecutablePath) && !string.IsNullOrEmpty(game.ExecutablePath))
+                    {
+                        existing.ExecutablePath = game.ExecutablePath;
+                        modified = true;
+                    }
+                    if (modified) changed++;
                 }
-                changed++;
             }
 
             if (changed > 0 && !SaveProfiles()) Logger.Warning("Failed to save merged discovered game profiles.", "GameDetection");
@@ -118,12 +151,22 @@ public class GameProfileRepository
         }
     }
 
-    private static void NormalizePaths(GameProfile profile)
+    private static bool NormalizePaths(GameProfile profile)
     {
-        if (!string.IsNullOrWhiteSpace(profile.ExecutablePath) && ExecutableCandidate.TryNormalizePath(profile.ExecutablePath) is { } normExe)
+        bool changed = false;
+        if (!string.IsNullOrWhiteSpace(profile.ExecutablePath) && ExecutableCandidate.TryNormalizePath(profile.ExecutablePath) is { } normExe &&
+            !string.Equals(profile.ExecutablePath, normExe, StringComparison.Ordinal))
+        {
             profile.ExecutablePath = normExe;
-        if (!string.IsNullOrWhiteSpace(profile.InstallationDirectory) && ExecutableCandidate.TryNormalizePath(profile.InstallationDirectory) is { } normDir)
+            changed = true;
+        }
+        if (!string.IsNullOrWhiteSpace(profile.InstallationDirectory) && ExecutableCandidate.TryNormalizePath(profile.InstallationDirectory) is { } normDir &&
+            !string.Equals(profile.InstallationDirectory, normDir, StringComparison.Ordinal))
+        {
             profile.InstallationDirectory = normDir;
+            changed = true;
+        }
+        return changed;
     }
 
     private static string NormalizeKey(string? exePath, string? processName) =>
@@ -160,6 +203,8 @@ public class GameProfileRepository
         lock (_lock)
         {
             if (_profiles.Find(p => p.Id == profileId) is not { } profile) return;
+            if (profile.LastPlayed != default && Math.Abs((when - profile.LastPlayed).TotalSeconds) < RecordPlayedMinSaveInterval.TotalSeconds)
+                return;
             profile.LastPlayed = when;
             if (!SaveProfiles()) Logger.Warning($"Failed to persist LastPlayed timestamp for profile [{profileId}].", "GameDetection");
         }
@@ -170,19 +215,22 @@ public class GameProfileRepository
         lock (_lock)
         {
             _profiles.Clear();
-            string activePath = File.Exists(_storagePath) ? _storagePath : (File.Exists(_legacyStoragePath) ? _legacyStoragePath : _storagePath);
+            bool storageExists = File.Exists(_storagePath);
+            bool needsSave = !storageExists;
+            string activePath = storageExists ? _storagePath : (File.Exists(_legacyStoragePath) ? _legacyStoragePath : _storagePath);
             if (File.Exists(activePath))
             {
                 try
                 {
                     foreach (var p in (JsonSerializer.Deserialize<List<GameProfile>>(File.ReadAllText(activePath)) ?? []).Where(x => x != null))
                     {
-                        NormalizePaths(p);
+                        if (NormalizePaths(p)) needsSave = true;
                         _profiles.Add(p);
                     }
                 }
                 catch (JsonException ex)
                 {
+                    needsSave = true;
                     Logger.Error($"Corrupt games repository detected: {ex.Message}. Backing up and resetting.", "GameDetection");
                     try
                     {
@@ -204,16 +252,20 @@ public class GameProfileRepository
                 var path = (p.ExecutablePath ?? string.Empty).Replace('\\', '/');
                 if (!p.IsCustom && p.DiscoverySource == "AutoDiscovered" && p.Launcher == "Riot" &&
                     p.Name == "Teamfight Tactics" && path.EndsWith("/League of Legends/Game/League of Legends.exe", StringComparison.OrdinalIgnoreCase))
+                {
                     p.Name = "League of Legends";
+                    needsSave = true;
+                }
             }
 
-            EnsureDefaultGameTemplates();
-            SaveProfiles();
+            if (EnsureDefaultGameTemplates()) needsSave = true;
+            if (needsSave) SaveProfiles();
         }
     }
 
-    private void EnsureDefaultGameTemplates()
+    private bool EnsureDefaultGameTemplates()
     {
+        bool added = false;
         (string Name, string Proc, string Exe, string Launcher)[] defaults =
         [
             ("VALORANT", "VALORANT-Win64-Shipping", @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe", "Riot"),
@@ -222,7 +274,11 @@ public class GameProfileRepository
         ];
         foreach (var (name, proc, exe, launcher) in defaults)
             if (!_profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals(proc, StringComparison.OrdinalIgnoreCase)))
+            {
                 _profiles.Add(new GameProfile { Name = name, ProcessName = proc, ExecutablePath = exe, Launcher = launcher, DiscoverySource = "AutoDiscovered", ProfileType = PerformanceProfileType.Gaming });
+                added = true;
+            }
+        return added;
     }
 
     private bool SaveProfiles(IReadOnlyCollection<GameProfile>? profiles = null)
@@ -237,6 +293,7 @@ public class GameProfileRepository
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, _storagePath, overwrite: true);
+            SaveCount++;
             Logger.Info($"Saved {(profiles ?? _profiles).Count} game profiles to disk", "GameDetection");
             return true;
         }

@@ -93,8 +93,8 @@ public class GameSessionSummaryTests
     [Fact]
     public async Task ProcessOnlyBoostLeavesSharedOptimizersUntouched()
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var snapshots = new SnapshotEngine(directory);
+        using var isolation = new TestDataIsolation("session-process-only");
+        var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
         var shared = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
         var priority = new FakeMutableResourceOptimizer { Id = "ProcessPriority" };
         var engine = new BoostEngine(snapshots, [shared, priority]);
@@ -116,7 +116,6 @@ public class GameSessionSummaryTests
         finally
         {
             Veloce.Core.Configuration.ConfigurationManager.Current.EnableProcessPriorityOptimization = enabled;
-            Directory.Delete(directory, recursive: true);
         }
     }
 
@@ -130,8 +129,8 @@ public class GameSessionSummaryTests
 
     private static async Task VerifyOverlappingGameSessionsAsync()
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var snapshots = new SnapshotEngine(directory);
+        using var isolation = new TestDataIsolation("session-overlap");
+        var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
         var optimizer = new FakeMutableResourceOptimizer { Id = "PowerPlan" };
         var vm = new MainViewModel(snapshots, new BoostEngine(snapshots, new[] { optimizer }));
         bool safeMode = Veloce.App.App.IsSafeMode;
@@ -168,7 +167,6 @@ public class GameSessionSummaryTests
             Veloce.App.App.IsSafeMode = safeMode;
             vm.Config.EnableAutoBoost = autoBoost;
             vm.Config.EnableAutoRestore = autoRestore;
-            Directory.Delete(directory, recursive: true);
         }
     }
 

@@ -82,6 +82,8 @@ dotnet build Veloce.sln -c Release
 # 단위 테스트 스위트 실행
 dotnet test Tests/Veloce.Tests/Veloce.Tests.csproj -c Release
 ```
+> 단위 테스트 실행 시 `TestEnvironmentBootstrap`이 `VELOCE_DATA_DIR`과 `Logger` 출력을 프로세스 전용 임시 디렉터리로 자동 격리하므로, 실제 `%LOCALAPPDATA%\Veloce`(설정·게임 목록·로그)를 오염시키지 않습니다.  
+> 수동 동의 정책 기준의 Windows 실기 2단계 검증(수동 감지 / 수동 Boost·복원)과 PresentMon 미수행 판정 기준은 [Veloce 2.0 개발 현황](VELOCE_2_DEVELOPMENT.md#windows-실기-qa-검증-절차-수동-동의-정책-기준)을 참고하십시오.
 
 ### 4) 로컬 디버그 실행 (Run)
 ```powershell
