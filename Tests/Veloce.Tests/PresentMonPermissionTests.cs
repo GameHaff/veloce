@@ -86,50 +86,53 @@ public sealed class PresentMonPermissionTests
     }
 
     [Fact]
-    public void MainViewModel_HandlePresentMonPermissionDenied_ShowsLocalizedStatusBannerAndNotifiesOnHotkey()
+    public async Task MainViewModel_HandlePresentMonPermissionDenied_ShowsLocalizedStatusBannerAndNotifiesOnHotkey()
     {
-        using var isolation = new TestDataIsolation("pm-perm-denied");
-        var loc = LocalizationManager.Instance;
-        string prevLang = loc.CurrentLanguage;
-        bool prevNotify = ConfigurationManager.Current.EnableNotifications;
-        var notifications = new List<(string Title, string Body)>();
-
-        try
+        await WpfTestHost.RunAsync(() =>
         {
-            ConfigurationManager.Current.EnableNotifications = true;
-            using var archScope = PresentMonCapture.OverrideArchitectureSupportForTesting(true);
-            using var permScope = MainViewModel.OverridePresentMonPermissionForTesting(true);
-            using var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
-            vm.NotifyUserAction = (title, body) => notifications.Add((title, body));
+            using var isolation = new TestDataIsolation("pm-perm-denied");
+            var loc = LocalizationManager.Instance;
+            string prevLang = loc.CurrentLanguage;
+            bool prevNotify = ConfigurationManager.Current.EnableNotifications;
+            var notifications = new List<(string Title, string Body)>();
 
-            Assert.True(vm.HasPresentMonCapturePermission);
-            Assert.False(vm.NeedsPresentMonPermissionGuidance);
+            try
+            {
+                ConfigurationManager.Current.EnableNotifications = true;
+                using var archScope = PresentMonCapture.OverrideArchitectureSupportForTesting(true);
+                using var permScope = MainViewModel.OverridePresentMonPermissionForTesting(true);
+                using var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
+                vm.NotifyUserAction = (title, body) => notifications.Add((title, body));
 
-            var rawEx = new PresentMonPermissionException(6, "RAW_PRESENTMON_STDERR_ACCESS_DENIED");
-            vm.HandlePresentMonPermissionDenied(rawEx, triggeredByHotkey: false, triggeredByAuto: false);
+                Assert.True(vm.HasPresentMonCapturePermission);
+                Assert.False(vm.NeedsPresentMonPermissionGuidance);
 
-            Assert.False(vm.HasPresentMonCapturePermission);
-            Assert.True(vm.NeedsPresentMonPermissionGuidance);
-            Assert.Empty(notifications);
+                var rawEx = new PresentMonPermissionException(6, "RAW_PRESENTMON_STDERR_ACCESS_DENIED");
+                vm.HandlePresentMonPermissionDenied(rawEx, triggeredByHotkey: false, triggeredByAuto: false);
 
-            loc.CurrentLanguage = "ko-KR";
-            Assert.Equal(loc["Perf_PermissionRequired"], vm.CaptureStatus);
-            Assert.DoesNotContain("RAW_PRESENTMON_STDERR_ACCESS_DENIED", vm.CaptureStatus, StringComparison.Ordinal);
+                Assert.False(vm.HasPresentMonCapturePermission);
+                Assert.True(vm.NeedsPresentMonPermissionGuidance);
+                Assert.Empty(notifications);
 
-            loc.CurrentLanguage = "en-US";
-            Assert.Equal(loc["Perf_PermissionRequired"], vm.CaptureStatus);
-            Assert.DoesNotContain("RAW_PRESENTMON_STDERR_ACCESS_DENIED", vm.CaptureStatus, StringComparison.Ordinal);
+                loc.CurrentLanguage = "ko-KR";
+                Assert.Equal(loc["Perf_PermissionRequired"], vm.CaptureStatus);
+                Assert.DoesNotContain("RAW_PRESENTMON_STDERR_ACCESS_DENIED", vm.CaptureStatus, StringComparison.Ordinal);
 
-            vm.HandlePresentMonPermissionDenied(rawEx, triggeredByHotkey: true, triggeredByAuto: false);
-            var toast = Assert.Single(notifications);
-            Assert.Equal("Veloce", toast.Title);
-            Assert.Equal(loc["Perf_PermissionNotify"], toast.Body);
-        }
-        finally
-        {
-            ConfigurationManager.Current.EnableNotifications = prevNotify;
-            loc.CurrentLanguage = prevLang;
-        }
+                loc.CurrentLanguage = "en-US";
+                Assert.Equal(loc["Perf_PermissionRequired"], vm.CaptureStatus);
+                Assert.DoesNotContain("RAW_PRESENTMON_STDERR_ACCESS_DENIED", vm.CaptureStatus, StringComparison.Ordinal);
+
+                vm.HandlePresentMonPermissionDenied(rawEx, triggeredByHotkey: true, triggeredByAuto: false);
+                var toast = Assert.Single(notifications);
+                Assert.Equal("Veloce", toast.Title);
+                Assert.Equal(loc["Perf_PermissionNotify"], toast.Body);
+            }
+            finally
+            {
+                ConfigurationManager.Current.EnableNotifications = prevNotify;
+                loc.CurrentLanguage = prevLang;
+            }
+        });
     }
 
     [Fact]
