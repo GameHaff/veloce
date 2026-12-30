@@ -2,6 +2,12 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## [2.0.0-rc.1] - 2026-12-30 (Veloce 2.0 출시 후보)
+
+- **출시 후보(RC) 승격**: `v2.0.0-alpha.1`~`alpha.3`의 Windows CI 전체 통합 검증(단위 테스트 339건·통합 테스트 8종) 및 로컬 Windows 실기 QA(0~5단계 PASS) 완료를 바탕으로 정식 출시 후보(`v2.0.0-rc.1`)로 전환했습니다.
+- **저장소 정식 통합 준비**: `origin/main`의 MIT `LICENSE`를 통합하고, PR #4의 대상 브랜치를 `main`(충돌 0건)으로 정리했습니다.
+- **프리릴리즈 채널 표기 현행화**: 앱 부제·정보 화면 버전·프리릴리즈 업데이트 채널 라벨을 출시 후보(RC) 기준으로 정비했습니다.
+
 ## [2.0.0-alpha.3] - 2026-12-30 (개발 중인 Veloce 2.0)
 
 - **테스트 데이터·로그 완전 격리 및 저장소 내구성 강화 (#5)**: `[ModuleInitializer]` 기반 `TestEnvironmentBootstrap`으로 단위 테스트 실행 시 `%LOCALAPPDATA%\Veloce`(설정·게임 목록·로그) 무오염 격리, 일시적 I/O 잠금 시 `games.json` 덮어쓰기 방지.

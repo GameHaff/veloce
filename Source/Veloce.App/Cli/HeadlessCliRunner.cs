@@ -43,7 +43,7 @@ public static class HeadlessCliRunner
                 bool unreadable = snapshotEngine.HasUnreadableSnapshots;
                 return Ok(output, new
                 {
-                    ok = true, command = "status", version = "2.0.0-alpha.3",
+                    ok = true, command = "status", version = "2.0.0-rc.1",
                     windows = WindowsVersionInfo.ReleaseLabel, build = WindowsVersionInfo.BuildNumber, isArm64 = WindowsVersionInfo.IsArm64,
                     isElevated = PowerBrokerClient.IsElevated(), brokerAvailable = PowerBrokerClient.IsBrokerAvailable(),
                     totalSnapshots = snapshots.Count, restorableSnapshots = active.Length,
