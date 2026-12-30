@@ -26,17 +26,22 @@ on:
         description: Run real Windows discovery, file, service, and crash recovery checks
         type: boolean
         default: false
+      record_demo:
+        description: Record a 30fps MP4 animation & layout demo video on Windows
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: windows-ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.host_integration || false }}
+  group: windows-ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.host_integration || false }}-${{ inputs.record_demo || false }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build-and-test:
+    if: github.event_name != 'workflow_dispatch' || !inputs.record_demo
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -554,3 +559,37 @@ jobs:
           path: WindowsIntegrationResults/
           if-no-files-found: error
           retention-days: 14
+
+  record-animation-demo:
+    if: github.event_name == 'workflow_dispatch' && inputs.record_demo
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build Veloce.App (Release)
+        run: dotnet build Source/Veloce.App/Veloce.App.csproj -c Release
+      - name: Ensure ffmpeg is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'ffmpeg installation failed.' }
+            $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            "$machinePath;$userPath" -split ';' | Where-Object { $_ } | ForEach-Object { $_ | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Record animation demo video
+        timeout-minutes: 5
+        shell: powershell
+        run: ./Scripts/Record-AnimationDemo.ps1
+      - name: Upload animation demo video and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: animation-demo-video
+          path: DemoOutput/
+          if-no-files-found: error
+          retention-days: 7
