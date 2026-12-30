@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -111,8 +113,75 @@ public partial class MainViewModel
     public RelayCommand InstallPresentMonCommand => field ??= new RelayCommand(async _ => await EnsurePresentMonInstalledAsync(forceReinstall: IsPresentMonReady), _ => CanInstallPresentMon);
     public RelayCommand BrowsePresentMonCommand => field ??= new RelayCommand(async _ => await BrowsePresentMonAsync(), _ => CanInstallPresentMon);
 
+    private static Func<bool>? _presentMonPermissionOverride;
+    private bool _presentMonPermissionDeniedAtRuntime;
+
+    internal static IDisposable OverridePresentMonPermissionForTesting(bool hasPermission)
+    {
+        var previous = _presentMonPermissionOverride;
+        _presentMonPermissionOverride = () => hasPermission;
+        return new PermissionOverrideScope(previous);
+    }
+
+    private sealed class PermissionOverrideScope(Func<bool>? previous) : IDisposable
+    {
+        public void Dispose() => _presentMonPermissionOverride = previous;
+    }
+
+    private static bool DetectPresentMonCapturePermission()
+    {
+        if (_presentMonPermissionOverride != null)
+            return _presentMonPermissionOverride();
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            if (principal.IsInRole(WindowsBuiltInRole.Administrator))
+                return true;
+            var perfLogUsersSid = new SecurityIdentifier(WellKnownSidType.BuiltinPerformanceLoggingUsersSid, null);
+            return identity.Groups?.Contains(perfLogUsersSid) == true || principal.IsInRole(perfLogUsersSid);
+        }
+        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+
     public bool IsPresentMonArchitectureSupported => PresentMonCapture.IsCurrentArchitectureSupported();
     public bool IsPresentMonUnsupportedOnArm64 => !PresentMonCapture.IsCurrentArchitectureSupported();
+    public bool HasPresentMonCapturePermission => !_presentMonPermissionDeniedAtRuntime && DetectPresentMonCapturePermission();
+    public bool NeedsPresentMonPermissionGuidance => IsPresentMonArchitectureSupported && !HasPresentMonCapturePermission;
+    public string PresentMonPermissionSetupCommandText => PresentMonCapture.PerformanceLogUsersSetupCommand;
+    public RelayCommand CopyPresentMonPermissionCommand => field ??= new RelayCommand(_ => CopyPresentMonPermissionSetupCommand());
+
+    private void CopyPresentMonPermissionSetupCommand()
+    {
+        try
+        {
+            Clipboard.SetText(PresentMonCapture.PerformanceLogUsersSetupCommand);
+            ShowCaptureStatus("Perf_PermissionCmdCopied");
+            AddLog(Loc["Perf_PermissionCmdCopied"]);
+        }
+        catch (Exception ex) when (ex is ExternalException or InvalidOperationException or ThreadStateException)
+        {
+            Logger.Warning($"Failed to copy PresentMon setup command: {ex.Message}", "Performance");
+            ShowCaptureStatus("Perf_Error", ex.Message);
+        }
+    }
+
+    internal void HandlePresentMonPermissionDenied(PresentMonPermissionException ex, bool triggeredByHotkey, bool triggeredByAuto)
+    {
+        _presentMonPermissionDeniedAtRuntime = true;
+        Notify(nameof(HasPresentMonCapturePermission), nameof(NeedsPresentMonPermissionGuidance));
+        Logger.Warning($"PresentMon ETW permission denied (ExitCode={ex.ExitCode}): {ex.Message}", "Performance");
+        ShowCaptureStatus("Perf_PermissionRequired");
+        AddLog(Loc["Perf_PermissionRequired"]);
+        if (triggeredByHotkey || triggeredByAuto)
+            NotifyIfEnabled("Veloce", Loc["Perf_PermissionNotify"]);
+    }
+
     public bool IsPresentMonReady => IsPresentMonArchitectureSupported && ResolvePresentMonPath() != null;
     public bool CanInstallPresentMon => IsPresentMonArchitectureSupported && !IsDownloadingPresentMon && !IsCapturingFrames;
 
@@ -804,17 +873,22 @@ public partial class MainViewModel
                     if (SessionDetails?.GameSession?.Id == capture.SessionId) LoadSessionPerformance(capture.SessionId);
                 }
 
-                string statusKey = capture.Statistics == null ? "Perf_NoFrames" : capture.Metric == FrameMetric.Submitted ? "Perf_CompleteSubmitted" : "Perf_Complete";
+                string statusKey = capture.Statistics == null ? "Perf_NoFramesCaptured" : capture.Metric == FrameMetric.Submitted ? "Perf_CompleteSubmitted" : "Perf_Complete";
                 ShowCaptureStatus(statusKey);
                 if (triggeredByHotkey || triggeredByAuto)
                 {
                     string message = capture.Statistics is { } s
                         ? string.Format(Loc["Perf_NotifyComplete"], displayName, s.AverageFps, FormatLow(s.OnePercentLow))
-                        : Loc["Perf_NoFrames"];
+                        : Loc["Perf_NoFramesCaptured"];
                     NotifyIfEnabled("Veloce", message);
                 }
             }
             catch (OperationCanceledException) { ShowCaptureStatus(cancellation.IsCancellationRequested ? "Perf_Cancelled" : "Perf_Error"); await RestoreExperimentPowerPlansAsync(); }
+            catch (PresentMonPermissionException ex)
+            {
+                HandlePresentMonPermissionDenied(ex, triggeredByHotkey, triggeredByAuto);
+                await RestoreExperimentPowerPlansAsync();
+            }
             catch (Exception ex) { ShowCaptureStatus("Perf_Error", ex.Message); await RestoreExperimentPowerPlansAsync(); }
             finally
             {
