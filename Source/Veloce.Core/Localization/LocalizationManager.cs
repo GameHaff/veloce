@@ -742,8 +742,15 @@ public class LocalizationManager : INotifyPropertyChanged
         ("Perf_Delay60s", "60초", "60s"),
         ("Perf_Delay120s", "120초", "120s"),
         ("Update_AvailableBanner", "새 Veloce 버전({0})이 출시되었습니다.", "A new Veloce version ({0}) is available."),
+        ("Update_AvailablePrereleaseBanner", "새 Veloce 프리릴리즈 버전({0})이 출시되었습니다.", "A new Veloce pre-release ({0}) is available."),
         ("Update_OpenReleaseBtn", "릴리스 보기", "View Release"),
         ("Update_DismissBtn", "닫기", "Dismiss"),
+        ("Update_CheckNowBtn", "지금 업데이트 확인", "Check for Updates"),
+        ("Update_CheckingBtn", "확인 중...", "Checking..."),
+        ("Update_UpToDate", "현재 최신 버전({0})을 사용 중입니다.", "You are up to date ({0})."),
+        ("Update_CheckFailed", "업데이트를 확인하지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.", "Could not check for updates. Please check your network connection and try again."),
+        ("Update_Channel_Prerelease", "프리릴리즈 채널 (알파 포함)", "Pre-release Channel (Alpha)"),
+        ("Update_Channel_Stable", "정식 릴리스 채널", "Stable Channel"),
     ];
 
     private readonly Dictionary<string, Dictionary<string, string>> _strings = new(StringComparer.OrdinalIgnoreCase)

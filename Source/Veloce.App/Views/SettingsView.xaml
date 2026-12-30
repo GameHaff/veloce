@@ -215,13 +215,31 @@
 <ColumnDefinition Width="Auto"/>
 <ColumnDefinition Width="*"/>
 </Grid.ColumnDefinitions>
-<controls:BrandMark Grid.Column="0" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<controls:BrandMark Grid.Column="0" Width="36" Height="36" Margin="0,2,14,0" VerticalAlignment="Top"/>
 <StackPanel Grid.Column="1" VerticalAlignment="Center">
 <TextBlock Text="{Binding Loc[Ui_About], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="14"/>
 <WrapPanel Margin="0,3,0,0">
-<TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,0,12,0"/>
-<TextBlock Text="{Binding DeploymentDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding VersionDisplay, StringFormat='Veloce {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
+<TextBlock Text="{Binding DeploymentDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,10,0" VerticalAlignment="Center"/>
+<Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource BadgeRadius}" Padding="8,2" VerticalAlignment="Center">
+<TextBlock Text="{Binding UpdateChannelDisplay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+</Border>
 </WrapPanel>
+<WrapPanel Margin="0,12,0,0">
+<Button Style="{StaticResource SecondaryButton}" Command="{Binding CheckForUpdatesCommand}" MinHeight="34" Padding="14,0" Margin="0,0,8,4" AutomationProperties.AutomationId="Settings.CheckUpdates">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIcon}" Width="14" Height="14" Data="{StaticResource IconRotateCcw}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding CheckForUpdatesButtonText}"/>
+</StackPanel>
+</Button>
+<Button Style="{StaticResource PrimaryButton}" Command="{Binding OpenUpdateReleaseCommand}" MinHeight="34" Padding="14,0" Margin="0,0,0,4" controls:Motion.Reveal="{Binding HasUpdateAvailable}" controls:Motion.RevealMode="Pop" AutomationProperties.AutomationId="Settings.OpenUpdateRelease">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIcon}" Width="14" Height="14" Data="{StaticResource IconDownload}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Update_OpenReleaseBtn], Mode=OneWay}"/>
+</StackPanel>
+</Button>
+</WrapPanel>
+<TextBlock Text="{Binding UpdateStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" controls:Motion.Reveal="{Binding HasUpdateStatusMessage}" controls:Motion.RevealMode="Accordion"/>
 </StackPanel>
 </Grid>
 </Border>

@@ -275,10 +275,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string ErrorSummary { get; set => SetProperty(ref field, value); } = "";
     public string ErrorDetails { get; set => SetProperty(ref field, value); } = "";
     private CancellationTokenSource? _updateCheckCts;
+    private Veloce.Core.Updates.UpdateCheckStatus? _lastUpdateCheckStatus;
     public bool HasUpdateAvailable { get; private set => SetProperty(ref field, value); }
-    public string UpdateLatestVersion { get; private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(UpdateBannerMessage)); } } = "";
+    public bool IsCheckingForUpdates { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(CheckForUpdatesButtonText)); PostToUI(CommandManager.InvalidateRequerySuggested); } } }
+    public bool UpdateIsPrerelease { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(UpdateBannerMessage)); OnPropertyChanged(nameof(UpdateStatusMessage)); } } }
+    public string UpdateLatestVersion { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(UpdateBannerMessage)); OnPropertyChanged(nameof(UpdateStatusMessage)); } } } = "";
     public string UpdateReleaseUrl { get; private set; } = "";
-    public string UpdateBannerMessage => string.IsNullOrEmpty(UpdateLatestVersion) ? string.Empty : string.Format(Loc["Update_AvailableBanner"], UpdateLatestVersion);
+    public string UpdateBannerMessage => string.IsNullOrEmpty(UpdateLatestVersion) ? string.Empty : string.Format(Loc[UpdateIsPrerelease ? "Update_AvailablePrereleaseBanner" : "Update_AvailableBanner"], UpdateLatestVersion);
+    public string UpdateChannelDisplay => Veloce.Core.Updates.GitHubReleaseUpdateChecker.IsPrereleaseVersion(VersionDisplay) ? Loc["Update_Channel_Prerelease"] : Loc["Update_Channel_Stable"];
+    public string CheckForUpdatesButtonText => IsCheckingForUpdates ? Loc["Update_CheckingBtn"] : Loc["Update_CheckNowBtn"];
+    public string UpdateStatusMessage => _lastUpdateCheckStatus switch
+    {
+        Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable => UpdateBannerMessage,
+        Veloce.Core.Updates.UpdateCheckStatus.UpToDate => string.Format(Loc["Update_UpToDate"], VersionDisplay),
+        Veloce.Core.Updates.UpdateCheckStatus.Failed => Loc["Update_CheckFailed"],
+        _ => string.Empty
+    };
+    public bool HasUpdateStatusMessage => !string.IsNullOrEmpty(UpdateStatusMessage);
     public bool SettingsSavedNoticeVisible { get; set => SetProperty(ref field, value); }
     private (GameMonitoringMode Mode, TimeOnly Start, TimeOnly End, bool AutoRestore, bool Notifications, bool StartMinimized) _savedSettingsSnapshot;
     public bool HasUnsavedSettings { get; set => SetProperty(ref field, value); }
@@ -322,6 +335,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ICommand DismissErrorCommand => field ??= new RelayCommand(_ => HasErrorMessage = false);
     public ICommand DismissUpdateCommand => field ??= new RelayCommand(_ => HasUpdateAvailable = false);
     public ICommand OpenUpdateReleaseCommand => field ??= new RelayCommand(_ => OpenUpdateReleasePage(), _ => !string.IsNullOrWhiteSpace(UpdateReleaseUrl));
+    public ICommand CheckForUpdatesCommand => field ??= new RelayCommand(async _ => await CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates);
     public ICommand OpenDrawerCommand => field ??= new RelayCommand(OpenItemDrawer);
     public ICommand CloseDrawerCommand => field ??= new RelayCommand(_ => IsDrawerOpen = false);
     public ICommand SelectAllCleanerCommand => CleanerVM.SelectAllCleanerCommand;
@@ -726,6 +740,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(CleanerFreedSummary),
                 nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
                 nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage),
+                nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText),
                 nameof(IsKoreanLanguage), nameof(IsEnglishLanguage));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
         });
@@ -738,26 +753,56 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     internal Action<string, string>? NotifyUserAction { get; set; }
     private void NotifyIfEnabled(string title, string message) { if (Config.EnableNotifications && !string.IsNullOrWhiteSpace(message)) PostToUI(() => NotifyUserAction?.Invoke(title, message)); }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task CheckForUpdatesAsync(bool userInitiated = false)
     {
         using var cts = new CancellationTokenSource();
-        _updateCheckCts = cts;
+        var previous = Interlocked.Exchange(ref _updateCheckCts, cts);
+        if (previous != null) TryIgnore(() => previous.Cancel());
+
+        if (userInitiated)
+            RunOnUI(() => IsCheckingForUpdates = true);
+
         try
         {
-            var result = await Veloce.Core.Updates.GitHubReleaseUpdateChecker.CheckForUpdateAsync(VersionDisplay, cts.Token).ConfigureAwait(false);
-            if (result == null || cts.IsCancellationRequested || _disposed || IsShuttingDown) return;
-            PostToUI(() =>
+            var outcome = await Veloce.Core.Updates.GitHubReleaseUpdateChecker
+                .CheckForUpdateDetailedAsync(VersionDisplay, cts.Token)
+                .ConfigureAwait(false);
+
+            if (cts.IsCancellationRequested || _disposed || IsShuttingDown) return;
+
+            if (outcome.Status == Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable && outcome.Update != null)
             {
-                if (_disposed || IsShuttingDown) return;
-                UpdateLatestVersion = result.LatestVersion;
-                UpdateReleaseUrl = result.ReleaseUrl;
-                HasUpdateAvailable = true;
-                PostToUI(CommandManager.InvalidateRequerySuggested);
-            });
+                var update = outcome.Update;
+                PostToUI(() =>
+                {
+                    if (_disposed || IsShuttingDown) return;
+                    UpdateLatestVersion = update.LatestVersion;
+                    UpdateReleaseUrl = update.ReleaseUrl;
+                    UpdateIsPrerelease = update.IsPrerelease;
+                    HasUpdateAvailable = true;
+                    _lastUpdateCheckStatus = Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable;
+                    Notify(nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage));
+                    PostToUI(CommandManager.InvalidateRequerySuggested);
+                });
+            }
+            else if (userInitiated)
+            {
+                PostToUI(() =>
+                {
+                    if (_disposed || IsShuttingDown) return;
+                    if (outcome.Status == Veloce.Core.Updates.UpdateCheckStatus.UpToDate)
+                        HasUpdateAvailable = false;
+                    _lastUpdateCheckStatus = outcome.Status;
+                    Notify(nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage));
+                    PostToUI(CommandManager.InvalidateRequerySuggested);
+                });
+            }
         }
         finally
         {
-            if (ReferenceEquals(_updateCheckCts, cts)) _updateCheckCts = null;
+            Interlocked.CompareExchange(ref _updateCheckCts, null, cts);
+            if (userInitiated)
+                PostToUI(() => IsCheckingForUpdates = false);
         }
     }
 
@@ -777,7 +822,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
             nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary),
-            nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage));
+            nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage),
+            nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
     });
 
