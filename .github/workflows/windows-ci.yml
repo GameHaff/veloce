@@ -149,7 +149,7 @@ jobs:
           [xml]$appXml = Get-Content -Path Source/Veloce.App/Veloce.App.csproj -Encoding UTF8
           $appVersion = ($appXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = '2.0.0.0' }
-          elseif ($appVersion.Split('.').Count -lt 4) { $appVersion = "$appVersion.0" }
+          elseif ($appVersion -match '^\d+\.\d+\.\d+$') { $appVersion = "$appVersion.0" }
           & $compiler "/DAppVersion=$appVersion" Installer/Veloce.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
           if (-not [string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {

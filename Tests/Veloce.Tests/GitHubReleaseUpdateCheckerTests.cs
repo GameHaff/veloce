@@ -91,4 +91,22 @@ public sealed class GitHubReleaseUpdateCheckerTests
         Assert.Equal("v2.3.0", result!.LatestVersion);
         Assert.Equal(GitHubReleaseUpdateChecker.LatestReleasePageUrl, result.ReleaseUrl);
     }
+
+    [Fact]
+    public async Task CheckForUpdateAsync_ReturnsResult_WhenCurrentIsPrereleaseAndStableSameVersionExists()
+    {
+        using var handler = new StubHandler(_ => JsonResponse("""
+            {
+              "tag_name": "v2.0.0",
+              "draft": false,
+              "prerelease": false,
+              "html_url": "https://github.com/GameHaff/veloce/releases/tag/v2.0.0"
+            }
+            """));
+
+        var result = await GitHubReleaseUpdateChecker.CheckForUpdateAsync("v2.0.0-alpha.1", handler: handler);
+
+        Assert.NotNull(result);
+        Assert.Equal("v2.0.0", result!.LatestVersion);
+    }
 }

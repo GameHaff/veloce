@@ -19,7 +19,7 @@ public static class GitHubReleaseUpdateChecker
         CancellationToken cancellationToken = default,
         HttpMessageHandler? handler = null)
     {
-        if (!TryParseVersion(currentVersion, out var current))
+        if (!TryParseVersion(currentVersion, out var current, out bool currentIsPrerelease))
             return null;
 
         try
@@ -45,7 +45,11 @@ public static class GitHubReleaseUpdateChecker
             if (!root.TryGetProperty("tag_name", out var tagProp) || tagProp.ValueKind != JsonValueKind.String)
                 return null;
             string tag = tagProp.GetString()?.Trim() ?? string.Empty;
-            if (!TryParseVersion(tag, out var latest) || latest <= current)
+            if (!TryParseVersion(tag, out var latest, out bool latestIsPrerelease))
+                return null;
+
+            bool isNewer = latest > current || (latest == current && currentIsPrerelease && !latestIsPrerelease);
+            if (!isNewer)
                 return null;
 
             string releaseUrl = LatestReleasePageUrl;
@@ -66,17 +70,27 @@ public static class GitHubReleaseUpdateChecker
         }
     }
 
-    internal static bool TryParseVersion(string? raw, out Version version)
+    internal static bool TryParseVersion(string? raw, out Version version) =>
+        TryParseVersion(raw, out version, out _);
+
+    internal static bool TryParseVersion(string? raw, out Version version, out bool isPrerelease)
     {
         version = new Version(0, 0);
+        isPrerelease = false;
         if (string.IsNullOrWhiteSpace(raw)) return false;
 
         string s = raw.Trim();
         if (s.StartsWith('v') || s.StartsWith('V'))
             s = s[1..];
-        int dash = s.IndexOfAny(['-', '+']);
+        int dash = s.IndexOf('-');
         if (dash >= 0)
+        {
+            isPrerelease = true;
             s = s[..dash];
+        }
+        int plus = s.IndexOf('+');
+        if (plus >= 0)
+            s = s[..plus];
 
         if (!Version.TryParse(s, out var parsed) || parsed == null)
             return false;
