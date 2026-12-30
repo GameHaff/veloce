@@ -11,6 +11,11 @@ on:
         description: Successful Windows build and tests run ID
         required: true
         type: string
+      publish:
+        description: Publish the draft release after uploading verified assets
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -18,7 +23,10 @@ permissions:
 
 jobs:
   upload:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/feat/veloce-2.0-roadmap' ||
+      github.ref == 'refs/heads/development/veloce-2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -26,16 +34,24 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ inputs.tag }}
       BUILD_RUN: ${{ inputs.build_run }}
+      PUBLISH_RELEASE: ${{ inputs.publish }}
+      BRANCH_NAME: ${{ github.ref_name }}
     steps:
       - name: Check draft and download its verified build
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          set -euo pipefail
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
-          draft=$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish)
-          sha=$(jq -er 'select(.isDraft) | .targetCommitish' <<< "$draft")
+          draft=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,targetCommitish)
+          if [[ "$BRANCH_NAME" == "main" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            sha=$(jq -er 'select(.isDraft and (.isPrerelease | not)) | .targetCommitish' <<< "$draft")
+          else
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]
+            sha=$(jq -er 'select(.isDraft and .isPrerelease) | .targetCommitish' <<< "$draft")
+          fi
           run=$(gh run view "$BUILD_RUN" --json conclusion,headBranch,headSha,workflowName)
-          jq -e --arg sha "$sha" '
-            .conclusion == "success" and .headBranch == "main" and
+          jq -e --arg sha "$sha" --arg branch "$BRANCH_NAME" '
+            .conclusion == "success" and .headBranch == $branch and
             .headSha == $sha and .workflowName == "Windows build and tests"
           ' <<< "$run"
           gh run download "$BUILD_RUN" --name veloce-portable-win-x64 --dir portable
@@ -44,13 +60,22 @@ jobs:
 
       - name: Upload verified bundle, installer and checksums to the draft
         run: |
+          set -euo pipefail
           (cd portable && sha256sum -c Veloce-portable-win-x64.zip.sha256 && sha256sum -c Veloce.exe.sha256 && sha256sum -c Veloce.PowerBroker.exe.sha256)
           (cd portable-arm64 && sha256sum -c Veloce-portable-win-arm64.zip.sha256 && sha256sum -c Veloce.exe.sha256 && sha256sum -c Veloce.PowerBroker.exe.sha256)
           (cd installer && sha256sum -c Veloce-Setup-win-x64.exe.sha256)
-          gh release upload "$RELEASE_TAG" \
+          gh release upload "$RELEASE_TAG" --clobber \
+            installer/Veloce-Setup-win-x64.exe \
+            installer/Veloce-Setup-win-x64.exe.sha256 \
             portable/Veloce-portable-win-x64.zip \
             portable/Veloce-portable-win-x64.zip.sha256 \
             portable-arm64/Veloce-portable-win-arm64.zip \
             portable-arm64/Veloce-portable-win-arm64.zip.sha256 \
-            installer/Veloce-Setup-win-x64.exe \
-            installer/Veloce-Setup-win-x64.exe.sha256
+            portable/Veloce.exe \
+            portable/Veloce.exe.sha256 \
+            portable/Veloce.PowerBroker.exe \
+            portable/Veloce.PowerBroker.exe.sha256 \
+            portable/build.txt
+          if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
