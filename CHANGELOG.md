@@ -2,7 +2,7 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
-## 개발 중인 Veloce 2.0
+## [2.0.0-alpha.1] - 2026-12-30 (개발 중인 Veloce 2.0)
 
 - 시스템 설정 변경 전 원래 값을 저장하고, 외부 변경으로 인한 복원 충돌을 표시합니다.
 - PresentMon 표시 프레임 측정, FPS 지표, 프레임타임 그래프와 JSON 내보내기를 추가했습니다.
@@ -20,6 +20,8 @@ All notable changes to **Veloce** will be documented in this file.
 - **통일된 벡터 아이콘 시스템 및 새 브랜드 아이콘**: 앱·로컬라이제이션 문자열의 잔존 이모지를 제거하고 Lucide 스타일 24×24 벡터 아이콘(`Themes/Icons.xaml`)과 새 Obsidian Glass-Metal Squircle 앱 아이콘(`Veloce.ico`, `BrandMark.xaml`)으로 교체했습니다.
 - **게임 성능 측정 편의성 개선**: PresentMon 2.6.0 x64 원클릭 자동 다운로드·SHA-256 검증·경로 영구 저장, 인게임 전역 단축키(`Ctrl+Shift+F10`), 게임 시작 시 자동 측정 및 시작 지연 프리셋(`30초/60초/120초`), 빠른 측정/고급 실험 2단 UI 분리를 추가했습니다.
 - **진단성·확장성·업데이트 알림**: 스냅샷 격리·변경 원장·복원 지점·게임 검색 경로의 조용한 실패에 경고 로그를 추가하고, 프리셋 스키마 마이그레이션(`v1 → v2`)과 GitHub Releases 기반 조용한 앱 내 업데이트 알림(자동 설치 없음)을 구현했습니다.
+- **Obsidian Precision 모션 애니메이션 UI**: 중앙 모션 엔진(`Motion.cs`), OS 애니메이션 설정 연동 + 설정 내 3단 토글(`시스템/켜기/끄기`), 사이드바·페이지·테마 전환 및 마이크로 인터랙션을 추가했습니다.
+- **알파 버전 체계 전환 (`v2.0.0-alpha.1`) 및 배포 자동화**: 앱·인스톨러·CLI·로컬라이제이션 버전을 `v2.0.0-alpha.1`로 일괄 정비하고, 프리릴리즈→정식판 업데이트 비교 및 GitHub Actions 전체 11개 에셋 릴리즈 업로드를 지원합니다.
 
 ## [1.0.2] - 2026-08-19 (Game Discovery Engine)
 
