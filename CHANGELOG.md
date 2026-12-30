@@ -2,6 +2,13 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## [2.0.0-alpha.3] - 2026-12-30 (개발 중인 Veloce 2.0)
+
+- **테스트 데이터·로그 완전 격리 및 저장소 내구성 강화 (#5)**: `[ModuleInitializer]` 기반 `TestEnvironmentBootstrap`으로 단위 테스트 실행 시 `%LOCALAPPDATA%\Veloce`(설정·게임 목록·로그) 무오염 격리, 일시적 I/O 잠금 시 `games.json` 덮어쓰기 방지.
+- **백그라운드 다중 PID 런처 중복 감지·저장 제거 (#5)**: 프로필 단위 단일 세션 + 다중 PID 승계 추적(`TrackedGame.Process` `volatile`·지연 해제)과 `RecordPlayed` 60초 최소 저장 간격, 보조 실행 파일 필터 정확 일치(`ngm`/`ngm64`)로 정상 게임 오탐 방지 및 반복 로그 노이즈 해소.
+- **PresentMon ETW 권한 거부(`PM_EXIT=6`) 한/영 안내 UX 개선 (#6)**: 비관리자(`asInvoker`) 실행 시 `PresentMonPermissionException` 분류, 성능 탭 안내 배너 및 로케일 독립 SID(`S-1-5-32-559`) 기반 `Performance Log Users` 설정 명령 복사 버튼, DXGI/Vulkan 미수집 안내 보강.
+- **Windows 검증 스크립트·가이드 현행화 (#5)**: 수동 동의 정책 2단계 실기 QA 절차 명시, `Test-WindowsFrameCapture.ps1 -Local` 미수행 사유 JSON 기록 및 Windows PowerShell 5.1 UTF-8 BOM 호환 보강.
+
 ## [2.0.0-alpha.2] - 2026-12-30 (개발 중인 Veloce 2.0)
 
 - **알파/프리릴리즈 SemVer 업데이트 감지 및 설정 수동 확인 UI**: `GitHubReleaseUpdateChecker`에 SemVer 2.0 프리릴리즈 비교(`alpha.2 < alpha.10 < beta.1 < rc.1 < 2.0.0`)와 `/releases?per_page=15` 조회를 도입하고, 설정 정보 카드에 업데이트 채널 배지·**지금 업데이트 확인** 버튼·상태 피드백을 추가했습니다.

@@ -28,7 +28,7 @@ public sealed class VelocePresetPackage
 {
     public int SchemaVersion { get; set; } = PresetService.SupportedSchemaVersion;
     public DateTime ExportedAtUtc { get; set; } = DateTime.UtcNow;
-    public string AppVersion { get; set; } = "2.0.0-alpha.2";
+    public string AppVersion { get; set; } = "2.0.0-alpha.3";
     public AppConfig Config { get; set; } = new();
     public List<string> EnabledPersistentOptimizers { get; set; } = [];
     public string PreferredDnsPreset { get; set; } = string.Empty;
@@ -86,7 +86,7 @@ public static class PresetService
         sanitized.PresentMonPath = string.Empty;
         return new VelocePresetPackage
         {
-            SchemaVersion = SupportedSchemaVersion, ExportedAtUtc = DateTime.UtcNow, AppVersion = "2.0.0-alpha.2", Config = sanitized,
+            SchemaVersion = SupportedSchemaVersion, ExportedAtUtc = DateTime.UtcNow, AppVersion = "2.0.0-alpha.3", Config = sanitized,
             EnabledPersistentOptimizers = BoolSettings.Where(s => s.OptimizerId != null && s.Get(sanitized)).Select(s => s.OptimizerId!).ToList(),
             PreferredDnsPreset = sanitized.PreferredDnsPreset,
             GameTemplates = games.Where(g => !string.IsNullOrWhiteSpace(g.ProcessName) || !string.IsNullOrWhiteSpace(g.ExecutablePath)).Select(g => new GameProfileTemplate

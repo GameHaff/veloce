@@ -7,9 +7,9 @@
     <RootNamespace>Veloce.PowerBroker</RootNamespace>
     <AssemblyName>Veloce.PowerBroker</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.0-alpha.2</Version>
-    <AssemblyVersion>2.0.0.2</AssemblyVersion>
-    <FileVersion>2.0.0.2</FileVersion>
+    <Version>2.0.0-alpha.3</Version>
+    <AssemblyVersion>2.0.0.3</AssemblyVersion>
+    <FileVersion>2.0.0.3</FileVersion>
     <Product>Veloce Power Broker</Product>
     <Description>Elevated helper that applies validated, whitelisted Veloce system changes.</Description>
   </PropertyGroup>
