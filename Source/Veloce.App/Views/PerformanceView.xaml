@@ -75,6 +75,20 @@
 <TextBlock Text="{Binding CaptureStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 </Border>
 
+<Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,12" Visibility="{Binding NeedsPresentMonPermissionGuidance, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Performance.PermissionGuidance">
+<StackPanel>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconShieldCheck}" Stroke="{DynamicResource BadgeElevatedTextBrush}" Margin="0,0,6,0"/>
+<TextBlock Text="{Binding Loc[Perf_PermissionBannerTitle], Mode=OneWay}" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+</StackPanel>
+<TextBlock Text="{Binding Loc[Perf_PermissionBannerBody], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+<Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="8,5" Margin="0,0,0,6">
+<TextBlock Text="{Binding PresentMonPermissionSetupCommandText, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+</Border>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_CopyPerfLogUsersCmd], Mode=OneWay}" Command="{Binding CopyPresentMonPermissionCommand}" HorizontalAlignment="Left" MinHeight="28" Padding="10,0" AutomationProperties.AutomationId="Performance.CopyPermissionCommand"/>
+</StackPanel>
+</Border>
+
 <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12"/>
 
 <!-- Automation Toggle Row 1: In-game Global Hotkey -->

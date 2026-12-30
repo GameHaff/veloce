@@ -8,6 +8,11 @@ namespace Veloce.Performance;
 
 public sealed record FrameSample(double TimeSeconds, double DisplayIntervalMs, double? GpuActiveMs = null);
 
+public sealed class PresentMonPermissionException(int exitCode, string message) : UnauthorizedAccessException(message)
+{
+    public int ExitCode { get; } = exitCode;
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<FrameMetric>))]
 public enum FrameMetric { Displayed, Submitted }
 
@@ -84,11 +89,35 @@ public sealed record FrameEvidence(int PairedFrames, int LongFrames, double Typi
 
 public static class PresentMonCapture
 {
+    public const int AccessDeniedExitCode = 6;
+    public const string PerformanceLogUsersSetupCommand = "Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME";
+
     private static Func<bool>? _architectureSupportedOverride;
 
     public static bool IsCurrentArchitectureSupported() => _architectureSupportedOverride != null
         ? _architectureSupportedOverride()
         : RuntimeInformation.ProcessArchitecture != Architecture.Arm64 && RuntimeInformation.OSArchitecture != Architecture.Arm64;
+
+    internal static bool IsPermissionDenied(int exitCode, string? stderr)
+    {
+        if (exitCode == AccessDeniedExitCode)
+            return true;
+        if (string.IsNullOrWhiteSpace(stderr))
+            return false;
+        return stderr.Contains("access denied", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("Performance Log Users", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("administrative privileges", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("0x80070005", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static Exception CreateExitFailureException(int exitCode, string? stderr)
+    {
+        string trimmed = (stderr ?? string.Empty).Trim();
+        string message = trimmed.Length > 0 ? trimmed : $"PresentMon exited with code {exitCode}.";
+        return IsPermissionDenied(exitCode, trimmed)
+            ? new PresentMonPermissionException(exitCode, message)
+            : new InvalidOperationException(message);
+    }
 
     internal static IDisposable OverrideArchitectureSupportForTesting(bool isSupported)
     {
@@ -151,7 +180,7 @@ public static class PresentMonCapture
             await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             var messages = (await errors.ConfigureAwait(false)).Trim();
             if (diagnostics != null) await diagnostics.WriteLineAsync(messages).ConfigureAwait(false);
-            if (process.ExitCode != 0) throw new InvalidOperationException(messages.Length > 0 ? messages : $"PresentMon exited with code {process.ExitCode}.");
+            if (process.ExitCode != 0) throw CreateExitFailureException(process.ExitCode, messages);
             return result;
         }
         finally
