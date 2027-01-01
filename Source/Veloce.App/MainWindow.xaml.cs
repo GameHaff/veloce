@@ -27,6 +27,10 @@ public partial class MainWindow : Window
     private const int SM_CXSIZEFRAME = 32;
     private const int SM_CYSIZEFRAME = 33;
     private const int SM_CXPADDEDBORDER = 92;
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+    private const uint ABM_GETSTATE = 0x00000004;
+    private const int ABS_AUTOHIDE = 0x00000001;
     private const double SidebarExpandedWidth = 232;
     private const double SidebarCollapsedWidth = 60;
     private static readonly Duration OverlayDuration = TimeSpan.FromMilliseconds(180);
@@ -107,6 +111,8 @@ public partial class MainWindow : Window
 
     private readonly List<TranslateTransform> _sidebarTextTransforms = [];
     private MainViewModel? _subscribedViewModel;
+    private HwndSource? _hwndSource;
+    private bool _maximizedBoundsHandled;
     private IInputElement? _previousFocusElement;
     private int _drawerAnimVersion;
     private int _paletteAnimVersion;
@@ -115,11 +121,67 @@ public partial class MainWindow : Window
     private int _themeFadeVersion;
     private bool _isClosed;
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct APPBARDATA
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RECT rc;
+        public IntPtr lParam;
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("shell32.dll")]
+    private static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
 
     public MainWindow() : this(new MainViewModel()) { }
 
@@ -211,6 +273,12 @@ public partial class MainWindow : Window
     private void OnWindowSourceInitialized(object? sender, EventArgs e)
     {
         if (_isClosed) return;
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WndProc);
+        }
         ApplyTitleBarTheme();
         ApplyWindowCornerPreference();
         UpdateMaximizedLayout();
@@ -221,6 +289,8 @@ public partial class MainWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         _isClosed = true;
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
         _drawerAnimVersion++;
         _paletteAnimVersion++;
         _sidebarAnimVersion++;
@@ -266,6 +336,72 @@ public partial class MainWindow : Window
         }
     }
 
+    internal static (int MaxPosX, int MaxPosY, int MaxWidth, int MaxHeight) ComputeMaximizedBounds(
+        int monitorLeft, int monitorTop, int monitorRight, int monitorBottom,
+        int workLeft, int workTop, int workRight, int workBottom,
+        bool autoHideTaskbar = false)
+    {
+        int posX = workLeft - monitorLeft;
+        int posY = workTop - monitorTop;
+        int width = Math.Max(0, workRight - workLeft);
+        int height = Math.Max(0, workBottom - workTop);
+        bool coversEntireMonitor = workLeft == monitorLeft && workTop == monitorTop && workRight == monitorRight && workBottom == monitorBottom;
+        if (autoHideTaskbar && coversEntireMonitor && height > 1)
+            height -= 1;
+        return (posX, posY, width, height);
+    }
+
+    private static bool IsTaskbarAutoHide()
+    {
+        try
+        {
+            var data = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+            long state = SHAppBarMessage(ABM_GETSTATE, ref data).ToInt64();
+            return (state & ABS_AUTOHIDE) != 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
+        {
+            try
+            {
+                IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                if (monitor != IntPtr.Zero)
+                {
+                    var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                    if (GetMonitorInfo(monitor, ref monitorInfo))
+                    {
+                        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                        var bounds = ComputeMaximizedBounds(
+                            monitorInfo.rcMonitor.Left, monitorInfo.rcMonitor.Top,
+                            monitorInfo.rcMonitor.Right, monitorInfo.rcMonitor.Bottom,
+                            monitorInfo.rcWork.Left, monitorInfo.rcWork.Top,
+                            monitorInfo.rcWork.Right, monitorInfo.rcWork.Bottom,
+                            IsTaskbarAutoHide());
+                        mmi.ptMaxPosition.X = bounds.MaxPosX;
+                        mmi.ptMaxPosition.Y = bounds.MaxPosY;
+                        mmi.ptMaxSize.X = bounds.MaxWidth;
+                        mmi.ptMaxSize.Y = bounds.MaxHeight;
+                        Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
+                        _maximizedBoundsHandled = true;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                Logger.Warning($"Monitor bounds API unavailable: {ex.Message}", "MainWindow");
+            }
+        }
+        // Leave handled=false so WPF continues enforcing MinWidth/MinHeight via ptMinTrackSize.
+        return IntPtr.Zero;
+    }
+
     private void OnLanguageChanged()
     {
         if (_isClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
@@ -294,7 +430,7 @@ public partial class MainWindow : Window
     private void UpdateMaximizedLayout()
     {
         if (RootLayoutGrid == null) return;
-        if (WindowState != WindowState.Maximized)
+        if (WindowState != WindowState.Maximized || _maximizedBoundsHandled)
         {
             RootLayoutGrid.Margin = new Thickness(0);
             return;

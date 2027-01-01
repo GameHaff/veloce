@@ -159,6 +159,10 @@ public sealed class PresentMonPermissionTests
                     var banner = FindByAutomationId(mainWindow, "Performance.PermissionGuidance");
                     Assert.NotNull(banner);
                     Assert.Equal(Visibility.Visible, banner!.Visibility);
+                    var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(banner);
+                    Assert.NotNull(peer);
+                    Assert.Equal("Performance.PermissionGuidance", peer!.GetAutomationId());
+                    Assert.True(peer.IsControlElement());
 
                     var copyButton = FindByAutomationId(mainWindow, "Performance.CopyPermissionCommand") as Button;
                     Assert.NotNull(copyButton);

@@ -22,16 +22,20 @@ public static class WindowsVersionInfo
     public static bool IsWindows11_23H2OrLater => Current.Major >= 10 && Current.BuildNumber >= 22631;
     public static bool IsWindows11_24H2OrLater => Current.Major >= 10 && Current.BuildNumber >= 26100;
     public static bool IsWindows11_25H2OrLater => Current.Major >= 10 && Current.BuildNumber >= 26200;
+    public static bool IsWindows11_26H2OrLater => Current.Major >= 10 && Current.BuildNumber >= 26300;
 
     public static string ReleaseLabel => Current switch
     {
+        { BuildNumber: >= 22000, DisplayVersion: var dv } when !string.IsNullOrWhiteSpace(dv) => $"Windows 11 {dv.Trim()}",
+        { BuildNumber: >= 26300 } => "Windows 11 26H2",
         { BuildNumber: >= 26200 } => "Windows 11 25H2",
         { BuildNumber: >= 26100 } => "Windows 11 24H2",
         { BuildNumber: >= 22631 } => "Windows 11 23H2",
         { BuildNumber: >= 22621 } => "Windows 11 22H2",
         { BuildNumber: >= 22000 } => "Windows 11",
+        { BuildNumber: >= 19041, DisplayVersion: var dv } when !string.IsNullOrWhiteSpace(dv) => $"Windows 10 {dv.Trim()}",
         { BuildNumber: >= 19045 } => "Windows 10 22H2",
-        var s when !string.IsNullOrWhiteSpace(s.DisplayVersion) => $"Windows ({s.DisplayVersion}, Build {s.BuildNumber})",
+        var s when !string.IsNullOrWhiteSpace(s.DisplayVersion) => $"Windows ({s.DisplayVersion.Trim()}, Build {s.BuildNumber})",
         var s => $"Windows Build {s.BuildNumber}"
     };
 

@@ -12,7 +12,10 @@ namespace Veloce.App.ViewModels;
 
 public partial class MainViewModel
 {
-    public sealed record ExperimentPowerPlan(Guid Id, string Label);
+    public sealed record ExperimentPowerPlan(Guid Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
     public ExperimentPowerPlan[] ExperimentPowerPlans { get; private set; } = [];
     public Guid? SelectedExperimentPowerPlan
     {

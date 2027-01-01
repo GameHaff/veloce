@@ -207,7 +207,7 @@
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Settings], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource PanelRadius}" Margin="8,6,8,0" Padding="9,10" ClipToBounds="True" ToolTip="{Binding StatusDisplay}">
+<Border x:Name="SidebarStatusCard" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource PanelRadius}" Margin="8,6,8,0" Padding="9,10" ClipToBounds="True" ToolTip="{Binding StatusDisplay}">
 <Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center" HorizontalAlignment="Center" Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}"/>

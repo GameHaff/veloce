@@ -1,22 +1,65 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
+using Veloce.App.ViewModels;
 
 namespace Veloce.App.Views;
 
 public partial class PerformanceView : UserControl
 {
     private bool? compactLayout;
+    private MainViewModel? _subscribedViewModel;
 
     public PerformanceView()
     {
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        DataContextChanged += OnDataContextChanged;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) => ApplyResponsiveLayout(ActualWidth);
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        UpdateViewModelSubscription(DataContext as MainViewModel);
+        ApplyResponsiveLayout(ActualWidth);
+    }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => compactLayout = null;
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        UpdateViewModelSubscription(null);
+        compactLayout = null;
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsLoaded)
+            UpdateViewModelSubscription(e.NewValue as MainViewModel);
+    }
+
+    private void UpdateViewModelSubscription(MainViewModel? next)
+    {
+        if (ReferenceEquals(_subscribedViewModel, next)) return;
+        if (_subscribedViewModel != null)
+            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _subscribedViewModel = next;
+        if (_subscribedViewModel != null)
+            _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not MainViewModel vm) return;
+        if (e.PropertyName is not (nameof(MainViewModel.CanConfirmExperiment) or nameof(MainViewModel.ExperimentPowerStatus)))
+            return;
+        if (!vm.CanConfirmExperiment) return;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (IsLoaded && vm.CanConfirmExperiment)
+                PowerPlanConfirmButton?.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {

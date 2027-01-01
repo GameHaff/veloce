@@ -13,11 +13,32 @@ function Invoke-Installer([string]$file, [string[]]$arguments) {
     if ($process.ExitCode -ne 0) { throw "$file exited with $($process.ExitCode)" }
 }
 
+$layersKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+$exe = Join-Path $destination 'Veloce.exe'
+$createdLayersKey = $false
+
 try {
+    if (!(Test-Path $layersKey)) {
+        New-Item -Path $layersKey -Force | Out-Null
+        $createdLayersKey = $true
+    }
+    Set-ItemProperty -Path $layersKey -Name $exe -Value '~ RUNASADMIN' -Type String
+
     $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$destination`"")
     Invoke-Installer $setupPath $args
+    $afterFirstInstall = (Get-ItemProperty -Path $layersKey -ErrorAction SilentlyContinue).PSObject.Properties[$exe]
+    if ($null -ne $afterFirstInstall) {
+        throw "Installer did not clear legacy RUNASADMIN flag (found: '$($afterFirstInstall.Value)')."
+    }
+
+    Set-ItemProperty -Path $layersKey -Name $exe -Value '~ RUNASADMIN HIGHDPIAWARE' -Type String
     Invoke-Installer $setupPath $args
-    $exe = Join-Path $destination 'Veloce.exe'
+    $afterSecondInstall = (Get-ItemProperty -Path $layersKey -ErrorAction SilentlyContinue).PSObject.Properties[$exe]
+    if ($null -eq $afterSecondInstall -or $afterSecondInstall.Value -ne '~ HIGHDPIAWARE') {
+        $actual = if ($null -eq $afterSecondInstall) { '<missing>' } else { $afterSecondInstall.Value }
+        throw "Installer did not preserve non-RUNASADMIN compatibility flags (expected: '~ HIGHDPIAWARE', actual: '$actual')."
+    }
+
     $broker = Join-Path $destination 'Veloce.PowerBroker.exe'
     $presentMon = Join-Path $destination 'Tools\PresentMon-2.6.0-x64.exe'
     $pmLicense = Join-Path $destination 'Licenses\PresentMon-LICENSE.txt'
@@ -41,8 +62,14 @@ try {
     Invoke-Installer $setupPath $args
     Invoke-Installer $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/PURGEDATA')
     if (Test-Path $data) { throw 'Explicit data removal did not remove Veloce data.' }
-    Write-Host 'Installer, in-place update, default PresentMon bundle, unchecked task, uninstall and optional data removal passed.'
+    Write-Host 'Installer, in-place update, legacy RUNASADMIN cleanup, default PresentMon bundle, unchecked task, uninstall and optional data removal passed.'
 } finally {
+    if (Test-Path $layersKey) {
+        Remove-ItemProperty -Path $layersKey -Name $exe -ErrorAction SilentlyContinue
+        if ($createdLayersKey -and (Get-Item -Path $layersKey).Property.Count -eq 0) {
+            Remove-Item -Path $layersKey -ErrorAction SilentlyContinue
+        }
+    }
     if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
     if (Test-Path $marker) { Remove-Item -LiteralPath $marker -Force }
 }
