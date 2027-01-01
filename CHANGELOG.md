@@ -2,6 +2,13 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## [2.0.0-rc.2] - 2027-01-01 (Veloce 2.0 출시 후보)
+
+- **업그레이드 레거시 `RUNASADMIN` 호환성 플래그 자동 정리 (#7)**: Inno Setup 설치/업그레이드 후 `HKCU`/`HKLM` `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`에 남아 있던 `{app}\Veloce.exe`의 `RUNASADMIN` 토큰만 안전하게 제거(다른 호환성 플래그 보존)해 `asInvoker` 및 CLI(`--status`) 실행을 복구했습니다. *(다중 사용자 환경에서 다른 Windows 계정의 `HKCU`에 구버전 플래그가 남아 있다면 해당 계정에서 레지스트리 값을 정리하거나 호환성 탭의 "관리자 권한으로 이 프로그램 실행" 체크를 해제하세요.)*
+- **창 최대화 시 작업 표시줄 가림 수정 (#7)**: `MainWindow`에 `WM_GETMINMAXINFO` 훅을 추가해 모니터 작업 영역(`rcWork`, 자동 숨김 작업 표시줄 보정 포함)에 맞춰 좌측 하단 상태 카드가 잘리지 않도록 수정했습니다.
+- **성능 화면 UX·가독성·접근성 보강 (#7)**: `전원 계획 변경 검토` 시 `계속`(`Performance.PowerPlanConfirm`) 버튼 자동 스크롤 노출, 측정 결과 카드의 어절 단위 `WrapPanel`(`TextWrapping="NoWrap"`) 배치로 `긴 프레임 0개` 줄바꿈 끊김 방지, `AccessibleBorder`로 `Performance.PermissionGuidance` UIA `Group` 피어 노출, `CaptureTarget`/`ExperimentPowerPlan` `ToString()` 오버라이드 및 `ItemContainerStyle` 추가.
+- **OS 버전 감지 및 업데이트 확인 관찰성 개선 (#7)**: `WindowsVersionInfo.ReleaseLabel`이 레지스트리 `DisplayVersion`을 우선 반영하도록 수정(`26300` → `Windows 11 26H2`), 수동 업데이트 확인 시 확인 중 상태 문구(`Update_CheckingStatus`)·`[Updates]` 로그·`Settings.UpdateStatus` `AutomationId`를 추가했습니다.
+
 ## [2.0.0-rc.1] - 2026-12-30 (Veloce 2.0 출시 후보)
 
 - **출시 후보(RC) 승격**: `v2.0.0-alpha.1`~`alpha.3`의 Windows CI 전체 통합 검증(단위 테스트 339건·통합 테스트 8종) 및 로컬 Windows 실기 QA(0~5단계 PASS) 완료를 바탕으로 정식 출시 후보(`v2.0.0-rc.1`)로 전환했습니다.

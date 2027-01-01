@@ -310,7 +310,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private (GameMonitoringMode Mode, TimeOnly Start, TimeOnly End, bool AutoRestore, bool Notifications, bool StartMinimized) _savedSettingsSnapshot;
     public bool HasUnsavedSettings { get; set => SetProperty(ref field, value); }
     public bool IsSafeModeActive => App.IsSafeMode;
-    public string VersionDisplay => "v2.0.0-rc.1";
+    public string VersionDisplay => "v2.0.0-rc.2";
     public string DeploymentDisplay => File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Veloce.dll")) ? "Framework Release" : "Standalone Single-File";
     public AppConfig Config => ConfigurationManager.Current;
     public string DebloatLastUpdated { get => DebloatVM.DebloatLastUpdated; set => DebloatVM.DebloatLastUpdated = value; }

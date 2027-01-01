@@ -9,9 +9,9 @@
     <AssemblyName>Veloce</AssemblyName>
     <ApplicationIcon>Assets/Veloce.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.0-rc.1</Version>
-    <AssemblyVersion>2.0.0.4</AssemblyVersion>
-    <FileVersion>2.0.0.4</FileVersion>
+    <Version>2.0.0-rc.2</Version>
+    <AssemblyVersion>2.0.0.5</AssemblyVersion>
+    <FileVersion>2.0.0.5</FileVersion>
     <Product>Veloce Gaming System Utility</Product>
     <Description>High-performance Windows gaming system optimization utility</Description>
   </PropertyGroup>
