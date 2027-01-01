@@ -239,7 +239,7 @@
 </StackPanel>
 </Button>
 </WrapPanel>
-<TextBlock Text="{Binding UpdateStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" controls:Motion.Reveal="{Binding HasUpdateStatusMessage}" controls:Motion.RevealMode="Accordion"/>
+<TextBlock Text="{Binding UpdateStatusMessage}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" controls:Motion.Reveal="{Binding HasUpdateStatusMessage}" controls:Motion.RevealMode="Fade" AutomationProperties.AutomationId="Settings.UpdateStatus"/>
 </StackPanel>
 </Grid>
 </Border>

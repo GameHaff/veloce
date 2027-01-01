@@ -64,12 +64,23 @@ public partial class MainViewModel
         }
     }
 
-    public sealed record CaptureTarget(string SessionId, string Label);
+    public sealed record CaptureTarget(string SessionId, string Label)
+    {
+        public override string ToString() => Label;
+    }
     public IReadOnlyList<CaptureTarget> CaptureTargets { get; private set; } = [];
     public bool HasCaptureTargets => CaptureTargets.Count > 0;
     public string? SelectedCaptureSessionId { get; set => SetProperty(ref field, value); }
     public string CaptureScenario { get; set => SetProperty(ref field, value); } = string.Empty;
-    public FrameStatistics? FrameStatistics { get; private set { if (SetProperty(ref field, value)) Notify(nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay)); } }
+    public FrameStatistics? FrameStatistics
+    {
+        get => field;
+        private set
+        {
+            if (SetProperty(ref field, value))
+                Notify(nameof(FrameStatisticsDisplay), nameof(HasFrameStatistics), nameof(PrimaryFrameMetrics), nameof(SecondaryFrameMetrics), nameof(LiveFrameDisplay));
+        }
+    }
 
     private void RefreshCaptureTargets()
     {
@@ -601,6 +612,14 @@ public partial class MainViewModel
     }
 
     public string FrameStatisticsDisplay => FrameStatistics is { } s ? string.Format(Loc["Perf_Stats"], s.AverageFps, FormatLow(s.OnePercentLow), FormatLow(s.PointOnePercentLow), s.P95Ms, s.P99Ms, s.P999Ms, s.LongFrameTimes.Length) : Loc["Perf_NoFrames"];
+    public bool HasFrameStatistics => FrameStatistics != null;
+    public IReadOnlyList<string> PrimaryFrameMetrics => FrameStatistics is { } s
+        ? [string.Format(Loc["Perf_MetricAvgFps"], s.AverageFps), string.Format(Loc["Perf_MetricOnePercentLow"], FormatLow(s.OnePercentLow)), string.Format(Loc["Perf_MetricPointOnePercentLow"], FormatLow(s.PointOnePercentLow))]
+        : [];
+    public IReadOnlyList<string> SecondaryFrameMetrics => FrameStatistics is { } s
+        ? [string.Format(Loc["Perf_MetricP95"], s.P95Ms), string.Format(Loc["Perf_MetricP99"], s.P99Ms), string.Format(Loc["Perf_MetricP999"], s.P999Ms), string.Format(Loc["Perf_MetricLongFrames"], s.LongFrameTimes.Length)]
+        : [];
+    internal void SetFrameStatisticsForTesting(FrameStatistics? stats) => FrameStatistics = stats;
     public string CaptureStatus => Loc[_captureMessage ?? "Perf_Idle"] + (_captureError == null ? "" : Environment.NewLine + _captureError);
     public string CaptureComparisonText => _comparison is not { } r ? string.Empty
         : Loc[!r.MatchingConditions ? "Perf_CompareReference" : r.ChangedOptimization ? "Perf_CompareScenario" : "Perf_CompareSameBoost"] + Environment.NewLine +

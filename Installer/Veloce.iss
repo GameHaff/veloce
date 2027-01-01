@@ -184,3 +184,75 @@ begin
     end;
   end;
 end;
+
+function RemoveRunAsAdminToken(const RawValue: String; var Removed: Boolean): String;
+var
+  Work, Token, OutText: String;
+  I, Len: Integer;
+  HasTilde: Boolean;
+  Ch: Char;
+begin
+  Removed := False;
+  Work := Trim(RawValue);
+  HasTilde := False;
+  if (Length(Work) > 0) and (Work[1] = '~') then begin
+    HasTilde := True;
+    Delete(Work, 1, 1);
+    Work := Trim(Work);
+  end;
+  OutText := '';
+  Token := '';
+  Len := Length(Work);
+  for I := 1 to Len + 1 do begin
+    if I <= Len then Ch := Work[I] else Ch := ' ';
+    if (Ch = ' ') or (Ch = #9) then begin
+      if Token <> '' then begin
+        if CompareText(Token, 'RUNASADMIN') = 0 then
+          Removed := True
+        else if OutText = '' then
+          OutText := Token
+        else
+          OutText := OutText + ' ' + Token;
+        Token := '';
+      end;
+    end else
+      Token := Token + Ch;
+  end;
+  if not Removed then
+    Result := RawValue
+  else if OutText = '' then
+    Result := ''
+  else if HasTilde then
+    Result := '~ ' + OutText
+  else
+    Result := OutText;
+end;
+
+procedure ClearLegacyRunAsAdminFlag(const RootKey: Integer; const ExePath: String);
+var
+  LayersKey, RawValue, CleanedValue: String;
+  Removed: Boolean;
+begin
+  LayersKey := 'Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers';
+  if RegQueryStringValue(RootKey, LayersKey, ExePath, RawValue) then begin
+    CleanedValue := RemoveRunAsAdminToken(RawValue, Removed);
+    if Removed then begin
+      if CleanedValue = '' then
+        RegDeleteValue(RootKey, LayersKey, ExePath)
+      else
+        RegWriteStringValue(RootKey, LayersKey, ExePath, CleanedValue);
+    end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExePath: String;
+begin
+  if CurStep = ssPostInstall then begin
+    ExePath := ExpandConstant('{app}\Veloce.exe');
+    ClearLegacyRunAsAdminFlag(HKEY_CURRENT_USER, ExePath);
+    ClearLegacyRunAsAdminFlag(HKEY_LOCAL_MACHINE, ExePath);
+  end;
+end;
+

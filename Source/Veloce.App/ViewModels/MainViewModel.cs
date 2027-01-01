@@ -276,21 +276,35 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string ErrorDetails { get; set => SetProperty(ref field, value); } = "";
     private CancellationTokenSource? _updateCheckCts;
     private Veloce.Core.Updates.UpdateCheckStatus? _lastUpdateCheckStatus;
+    internal Func<string, CancellationToken, Task<Veloce.Core.Updates.UpdateCheckOutcome>>? UpdateCheckerOverride { get; set; }
     public bool HasUpdateAvailable { get; private set => SetProperty(ref field, value); }
-    public bool IsCheckingForUpdates { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(CheckForUpdatesButtonText)); PostToUI(CommandManager.InvalidateRequerySuggested); } } }
+    public bool IsCheckingForUpdates
+    {
+        get => field;
+        private set
+        {
+            if (SetProperty(ref field, value))
+            {
+                Notify(nameof(CheckForUpdatesButtonText), nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage));
+                PostToUI(CommandManager.InvalidateRequerySuggested);
+            }
+        }
+    }
     public bool UpdateIsPrerelease { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(UpdateBannerMessage)); OnPropertyChanged(nameof(UpdateStatusMessage)); } } }
     public string UpdateLatestVersion { get; private set { if (SetProperty(ref field, value)) { OnPropertyChanged(nameof(UpdateBannerMessage)); OnPropertyChanged(nameof(UpdateStatusMessage)); } } } = "";
     public string UpdateReleaseUrl { get; private set; } = "";
     public string UpdateBannerMessage => string.IsNullOrEmpty(UpdateLatestVersion) ? string.Empty : string.Format(Loc[UpdateIsPrerelease ? "Update_AvailablePrereleaseBanner" : "Update_AvailableBanner"], UpdateLatestVersion);
     public string UpdateChannelDisplay => Veloce.Core.Updates.GitHubReleaseUpdateChecker.IsPrereleaseVersion(VersionDisplay) ? Loc["Update_Channel_Prerelease"] : Loc["Update_Channel_Stable"];
     public string CheckForUpdatesButtonText => IsCheckingForUpdates ? Loc["Update_CheckingBtn"] : Loc["Update_CheckNowBtn"];
-    public string UpdateStatusMessage => _lastUpdateCheckStatus switch
-    {
-        Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable => UpdateBannerMessage,
-        Veloce.Core.Updates.UpdateCheckStatus.UpToDate => string.Format(Loc["Update_UpToDate"], VersionDisplay),
-        Veloce.Core.Updates.UpdateCheckStatus.Failed => Loc["Update_CheckFailed"],
-        _ => string.Empty
-    };
+    public string UpdateStatusMessage => IsCheckingForUpdates
+        ? Loc["Update_CheckingStatus"]
+        : _lastUpdateCheckStatus switch
+        {
+            Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable => UpdateBannerMessage,
+            Veloce.Core.Updates.UpdateCheckStatus.UpToDate => string.Format(Loc["Update_UpToDate"], VersionDisplay),
+            Veloce.Core.Updates.UpdateCheckStatus.Failed => Loc["Update_CheckFailed"],
+            _ => string.Empty
+        };
     public bool HasUpdateStatusMessage => !string.IsNullOrEmpty(UpdateStatusMessage);
     public bool SettingsSavedNoticeVisible { get; set => SetProperty(ref field, value); }
     private (GameMonitoringMode Mode, TimeOnly Start, TimeOnly End, bool AutoRestore, bool Notifications, bool StartMinimized) _savedSettingsSnapshot;
@@ -753,27 +767,33 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     internal Action<string, string>? NotifyUserAction { get; set; }
     private void NotifyIfEnabled(string title, string message) { if (Config.EnableNotifications && !string.IsNullOrWhiteSpace(message)) PostToUI(() => NotifyUserAction?.Invoke(title, message)); }
 
-    private async Task CheckForUpdatesAsync(bool userInitiated = false)
+    internal async Task CheckForUpdatesAsync(bool userInitiated = false)
     {
         using var cts = new CancellationTokenSource();
         var previous = Interlocked.Exchange(ref _updateCheckCts, cts);
         if (previous != null) TryIgnore(() => previous.Cancel());
 
         if (userInitiated)
+        {
+            Logger.Info($"Checking for updates (current={VersionDisplay})...", "Updates");
             RunOnUI(() => IsCheckingForUpdates = true);
+        }
 
         try
         {
-            var outcome = await Veloce.Core.Updates.GitHubReleaseUpdateChecker
-                .CheckForUpdateDetailedAsync(VersionDisplay, cts.Token)
-                .ConfigureAwait(false);
+            var outcome = UpdateCheckerOverride != null
+                ? await UpdateCheckerOverride(VersionDisplay, cts.Token).ConfigureAwait(false)
+                : await Veloce.Core.Updates.GitHubReleaseUpdateChecker
+                    .CheckForUpdateDetailedAsync(VersionDisplay, cts.Token)
+                    .ConfigureAwait(false);
 
             if (cts.IsCancellationRequested || _disposed || IsShuttingDown) return;
 
             if (outcome.Status == Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable && outcome.Update != null)
             {
                 var update = outcome.Update;
-                PostToUI(() =>
+                Logger.Info($"Update available: {update.LatestVersion} (prerelease={update.IsPrerelease}, url={update.ReleaseUrl})", "Updates");
+                RunOnUI(() =>
                 {
                     if (_disposed || IsShuttingDown) return;
                     UpdateLatestVersion = update.LatestVersion;
@@ -782,19 +802,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     HasUpdateAvailable = true;
                     _lastUpdateCheckStatus = Veloce.Core.Updates.UpdateCheckStatus.UpdateAvailable;
                     Notify(nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage));
-                    PostToUI(CommandManager.InvalidateRequerySuggested);
+                    CommandManager.InvalidateRequerySuggested();
                 });
             }
             else if (userInitiated)
             {
-                PostToUI(() =>
+                if (outcome.Status == Veloce.Core.Updates.UpdateCheckStatus.UpToDate)
+                    Logger.Info($"Application is up to date ({VersionDisplay}).", "Updates");
+                else
+                    Logger.Warning($"Manual update check failed for {VersionDisplay}.", "Updates");
+
+                RunOnUI(() =>
                 {
                     if (_disposed || IsShuttingDown) return;
                     if (outcome.Status == Veloce.Core.Updates.UpdateCheckStatus.UpToDate)
                         HasUpdateAvailable = false;
                     _lastUpdateCheckStatus = outcome.Status;
                     Notify(nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage));
-                    PostToUI(CommandManager.InvalidateRequerySuggested);
+                    CommandManager.InvalidateRequerySuggested();
                 });
             }
         }
@@ -802,7 +827,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             Interlocked.CompareExchange(ref _updateCheckCts, null, cts);
             if (userInitiated)
-                PostToUI(() => IsCheckingForUpdates = false);
+                RunOnUI(() => IsCheckingForUpdates = false);
         }
     }
 
@@ -819,7 +844,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (_disposed || IsShuttingDown) return;
         UpdateStatusDisplay();
         Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
-            nameof(FrameStatisticsDisplay), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
+            nameof(FrameStatisticsDisplay), nameof(HasFrameStatistics), nameof(PrimaryFrameMetrics), nameof(SecondaryFrameMetrics), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
             nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(CleanerFreedSummary),
             nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(UpdateBannerMessage),
