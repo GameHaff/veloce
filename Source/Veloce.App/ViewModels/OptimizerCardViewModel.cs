@@ -41,18 +41,27 @@ public sealed class OptimizerCardViewModel : ViewModelBase
     public string Description => Optimizer?.Description ?? Audit?.Description ?? string.Empty;
     public string TargetValueDisplay => Optimizer?.TargetValueDisplay ?? LocalizationManager.Instance["Opt_AuditReadOnlyBadge"];
     public string ScopeDisplay => LocalizationManager.Instance[Scope == OptimizationScope.Session ? "Opt_ScopeSession" : "Opt_ScopePersistent"];
+    public string RiskLevelDisplay => LocalizationManager.Instance[RiskLevel switch
+    {
+        OptimizationRiskLevel.Safe => "Opt_Risk_Safe",
+        OptimizationRiskLevel.Advanced => "Opt_Risk_Advanced",
+        OptimizationRiskLevel.Experimental => "Opt_Risk_Experimental",
+        _ => "Opt_LiveStatus_Unknown"
+    }];
 
     public bool IsSupported { get; private set { if (SetProperty(ref field, value)) Notify(nameof(CanApply), nameof(CanSelectForBatch)); } }
     public OptimizerLiveStatus LiveStatus { get; private set { if (SetProperty(ref field, value)) Notify(nameof(LiveStatusDisplay), nameof(IsOptimizedState)); } } = OptimizerLiveStatus.Unknown;
     public string CurrentValueDisplay { get; private set => SetProperty(ref field, value); } = string.Empty;
     public string LastAuditMessage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasAuditMessage)); } } = string.Empty;
     public bool HasAuditMessage => !string.IsNullOrWhiteSpace(LastAuditMessage);
-    public bool HasRestorableSnapshot { get; private set { if (SetProperty(ref field, value)) Notify(nameof(CanRestore), nameof(ShowNoRestoreNotice), nameof(RestoreUnavailableNotice)); } }
+    public bool HasRestorableSnapshot { get; private set { if (SetProperty(ref field, value)) Notify(nameof(CanRestore), nameof(ShowNoRestoreNotice), nameof(RestoreUnavailableNotice), nameof(LiveStatusDisplay)); } }
     public bool IsSelectedForBatch { get; set => SetProperty(ref field, value); }
 
     public string LiveStatusDisplay => LocalizationManager.Instance[LiveStatus switch
     {
-        OptimizerLiveStatus.Optimized => "Opt_LiveStatus_Optimized",
+        OptimizerLiveStatus.Optimized => Scope == OptimizationScope.Session && !HasRestorableSnapshot
+            ? "Opt_LiveStatus_AlreadyMet"
+            : "Opt_LiveStatus_Optimized",
         OptimizerLiveStatus.Default => "Opt_LiveStatus_Default",
         OptimizerLiveStatus.Custom => "Opt_LiveStatus_Custom",
         OptimizerLiveStatus.Unsupported => "Opt_LiveStatus_Unsupported",
@@ -94,5 +103,5 @@ public sealed class OptimizerCardViewModel : ViewModelBase
     }
 
     public void NotifyLocalizedProperties() =>
-        Notify(nameof(Name), nameof(Description), nameof(TargetValueDisplay), nameof(ScopeDisplay), nameof(LiveStatusDisplay), nameof(RestoreUnavailableNotice));
+        Notify(nameof(Name), nameof(Description), nameof(TargetValueDisplay), nameof(ScopeDisplay), nameof(RiskLevelDisplay), nameof(LiveStatusDisplay), nameof(RestoreUnavailableNotice));
 }

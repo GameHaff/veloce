@@ -695,7 +695,7 @@
 </Setter>
 <Style.Triggers>
 <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.82"/></Trigger>
-<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.52"/></Trigger>
 </Style.Triggers>
 </Style>
 <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
@@ -705,7 +705,7 @@
 <Style.Triggers>
 <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderMediumBrush}"/></Trigger>
 <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/></Trigger>
-<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+<Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/><Setter Property="Opacity" Value="0.58"/></Trigger>
 </Style.Triggers>
 </Style>
 <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
@@ -716,7 +716,7 @@
 <Style.Triggers>
 <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentRedBrush}"/></Trigger>
 <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.82"/></Trigger>
-<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+<Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/><Setter Property="Opacity" Value="0.62"/></Trigger>
 </Style.Triggers>
 </Style>
 <Style x:Key="NavButton" TargetType="RadioButton">

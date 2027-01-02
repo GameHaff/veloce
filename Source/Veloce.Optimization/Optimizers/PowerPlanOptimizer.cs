@@ -34,7 +34,7 @@ public class PowerPlanOptimizer : IOptimizer
     public bool RequiresElevation => true;
     public bool RequiresReboot => false;
     public string TechnicalTarget => @"PowrProf!PowerSetActiveScheme (GUID_MIN_POWER_SAVINGS / Profile Plan)";
-    public string TargetValueDisplay => "High Performance (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)";
+    public string TargetValueDisplay => $"{LocalizationManager.Instance["PowerPlan_High"]} (8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c)";
     public static readonly Guid GUID_OEM_HIGH_PERFORMANCE_1 = new("8d8b1b6a-966d-4bf1-825a-02142648e613");
     public static readonly Guid GUID_OEM_HIGH_PERFORMANCE_2 = new("b1302cdd-e652-498a-a66c-d95f39192055");
 
@@ -171,11 +171,11 @@ public class PowerPlanOptimizer : IOptimizer
     }
 
     public static string GetPlanFriendlyName(Guid g) =>
-        g == NativeMethods.GUID_MIN_POWER_SAVINGS ? "High Performance" :
-        g == NativeMethods.GUID_TYPICAL_POWER_SAVINGS ? "Balanced" :
-        g == NativeMethods.GUID_MAX_POWER_SAVINGS ? "Power Saver" :
-        g == NativeMethods.GUID_ULTIMATE_PERFORMANCE ? "Ultimate Performance" :
-        g == GUID_OEM_HIGH_PERFORMANCE_1 ? "High Performance (OEM)" :
-        g == GUID_OEM_HIGH_PERFORMANCE_2 ? "High Performance (Laptop AC)" :
-        $"Custom Scheme ({g.ToString()[..8]}...)";
+        g == NativeMethods.GUID_MIN_POWER_SAVINGS ? LocalizationManager.Instance["PowerPlan_High"] :
+        g == NativeMethods.GUID_TYPICAL_POWER_SAVINGS ? LocalizationManager.Instance["PowerPlan_Balanced"] :
+        g == NativeMethods.GUID_MAX_POWER_SAVINGS ? LocalizationManager.Instance["PowerPlan_PowerSaver"] :
+        g == NativeMethods.GUID_ULTIMATE_PERFORMANCE ? LocalizationManager.Instance["PowerPlan_Ultimate"] :
+        g == GUID_OEM_HIGH_PERFORMANCE_1 ? LocalizationManager.Instance["PowerPlan_HighOem"] :
+        g == GUID_OEM_HIGH_PERFORMANCE_2 ? LocalizationManager.Instance["PowerPlan_HighLaptop"] :
+        string.Format(LocalizationManager.Instance["PowerPlan_CustomScheme"], g.ToString()[..8]);
 }

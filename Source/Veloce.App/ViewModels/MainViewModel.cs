@@ -236,7 +236,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string CpuDetails { get; set => SetProperty(ref field, value); } = "Processor";
     public string RamDetails { get; set => SetProperty(ref field, value); } = "Memory";
     public string GpuDetails { get; set => SetProperty(ref field, value); } = "DirectX Adapter";
-    public double? CpuClockGhz { get; private set => SetProperty(ref field, value); }
+    public double? CpuClockGhz { get; private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasCpuClockGhz)); } }
+    public bool HasCpuClockGhz => CpuClockGhz.HasValue;
     public double? DashboardCpuUsage { get; private set => SetProperty(ref field, value); }
     public double? DashboardGpuUsage { get; private set => SetProperty(ref field, value); }
     private readonly Queue<double> _cpuHistory = new(64), _ramHistory = new(64), _gpuHistory = new(64);
@@ -253,7 +254,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsGameDetectionEnabled => !App.IsSafeMode && _gameDetectionEngine?.IsMonitoring == true;
     public GameProfile? DetectedGame => _gameDetectionEngine?.ActiveGameProfile;
     public IEnumerable<GameProfile> DashboardGames => Games.OrderByDescending(g => g.Id == DetectedGame?.Id).ThenByDescending(g => g.LastPlayed).ThenByDescending(g => g.LastDiscoveredAt).Take(4).ToArray();
-    public IEnumerable<string> DashboardActivity => RecentLogs.Take(3).ToArray();
+    internal static bool IsInternalDiagnosticLog(string entry) =>
+        string.IsNullOrWhiteSpace(entry)
+        || entry.Contains("[DEBUG]", StringComparison.OrdinalIgnoreCase)
+        || entry.Contains("[ThemeSnapshot]", StringComparison.Ordinal)
+        || entry.Contains("[BOOT]", StringComparison.Ordinal)
+        || entry.Contains("Applied theme:", StringComparison.Ordinal);
+    public IEnumerable<string> DashboardActivity => RecentLogs.Where(l => !IsInternalDiagnosticLog(l)).Take(3).ToArray();
+    public bool HasDashboardActivity => RecentLogs.Any(l => !IsInternalDiagnosticLog(l));
     public DashboardRestore DashboardRestoreState => DashboardRestore.From(Snapshots);
     public string DashboardRestoreStatus => DashboardRestoreState.GetStatus(Loc);
     public bool IsLobbyWaiting => !App.IsSafeMode && _gameDetectionEngine?.IsAnySessionInLobby == true;
@@ -307,8 +315,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         SetTrayTooltipAction?.Invoke(tip);
     }
     public bool IsBusy { get; set => SetProperty(ref field, value); }
-    public string BusyMessage { get; set => SetProperty(ref field, value); } = "";
+    public string BusyMessage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(BusyDisplayMessage)); } } = "";
+    public string BusyDisplayMessage => string.IsNullOrWhiteSpace(BusyMessage)
+        ? Loc["Common_Loading"]
+        : BusyMessage.Contains("...", StringComparison.Ordinal) || BusyMessage.EndsWith('…')
+            ? BusyMessage
+            : string.Format(Loc["Common_BusyFormat"], BusyMessage);
+    public bool IsLastBoostResultsEmpty => LastBoostResults.Count == 0;
+    public bool IsDebloatScanning => DebloatVM.IsDebloatScanning;
+    public bool IsDebloatPackagesEmpty => DebloatVM.IsDebloatPackagesEmpty;
+    private bool _hasScannedSecurity;
+    public bool IsSecurityReadyToScan => !_hasScannedSecurity && SecurityModules.Count == 0;
+    public bool IsSecurityEmpty => _hasScannedSecurity && SecurityModules.Count == 0;
     public bool IsGameScanning { get; set => SetProperty(ref field, value); }
+    private int? _lastScannedGameCount;
     public string DiscoveryStatusText { get; set => SetProperty(ref field, value); } = "";
     public string CurrentGameFilter { get; set => SetProperty(ref field, value); } = "All";
     public string GameSearchQuery { get; set { if (SetProperty(ref field, value)) ApplyGameFilters(); } } = "";
@@ -450,7 +470,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _snapshotEngine = snapshots; _boostEngine = boostEngine;
         if (!string.IsNullOrWhiteSpace(Config.Theme)) _selectedTheme = Config.Theme;
         Motion.Settings.SetMode(Config.UiAnimationMode);
-        RecentLogs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(DashboardActivity));
+        RecentLogs.CollectionChanged += (_, _) => Notify(nameof(DashboardActivity), nameof(HasDashboardActivity));
+        LastBoostResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsLastBoostResultsEmpty));
+        DiscoveryStatusText = Loc["Games_Subtitle"];
         foreach (var (col, gate) in new (IEnumerable, object)[]
         {
             (Games, _gamesLock), (FilteredGames, _filteredGamesLock), (Snapshots, _snapshotsLock), (RecentLogs, _logsLock),
@@ -589,19 +611,28 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public Task ExecuteRestoreAsync() => RestoreSnapshotsAsync();
 
+    private void RefreshDiscoveryStatusForLanguage()
+    {
+        if (IsGameScanning) return;
+        DiscoveryStatusText = _lastScannedGameCount is int count
+            ? string.Format(Loc["Games_ScanComplete"], count)
+            : Loc["Games_Subtitle"];
+    }
+
     public async Task ScanGamesAsync()
     {
         if (IsGameScanning || _discoveryEngine == null || _gameRepo == null) return;
         IsGameScanning = true; using var cts = new CancellationTokenSource(); _discoveryCts = cts; DiscoveryStatusText = Loc["Games_ScanBtn"];
         try
         {
-            var results = await _discoveryEngine.DiscoverAllGamesAsync(new Progress<DiscoveryProgress>(r => RunOnUI(() => DiscoveryStatusText = $"{r.CurrentLauncher}: {r.TotalDiscoveredSoFar} found")), cts.Token);
+            var results = await _discoveryEngine.DiscoverAllGamesAsync(new Progress<DiscoveryProgress>(r => RunOnUI(() => DiscoveryStatusText = string.Format(Loc["Games_ScanProgress"], r.CurrentLauncher, r.TotalDiscoveredSoFar))), cts.Token);
             _discoveryEngine.MergeDiscoveredIntoRepository(results, _gameRepo);
             ReloadGameProfiles();
-            DiscoveryStatusText = $"Scan complete. {results.Count} games verified.";
+            _lastScannedGameCount = results.Count;
+            DiscoveryStatusText = string.Format(Loc["Games_ScanComplete"], results.Count);
         }
         catch (OperationCanceledException) { DiscoveryStatusText = Loc["Games_CancelScanBtn"]; }
-        catch (Exception ex) { DiscoveryStatusText = $"Scan error: {ex.Message}"; }
+        catch (Exception ex) { DiscoveryStatusText = string.Format(Loc["Games_ScanError"], ex.Message); }
         finally { if (ReferenceEquals(_discoveryCts, cts)) _discoveryCts = null; IsGameScanning = false; }
     }
 
@@ -662,7 +693,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     cln.Recommendation ?? "", cln.RiskLevel ?? "", cln.RiskLevel ?? "", "Optional", src: cln.SizeDisplay ?? ""),
                 OptimizerCardViewModel card => BuildExp(card.Id, card.Name, "Veloce Optimization Engine", card.ScopeDisplay, card.Description,
                     card.IsAudit ? (isKr ? "읽기 전용 감사 모듈이며 시스템 설정을 변경하지 않습니다." : "Read-only audit module; never modifies system settings.") : (isKr ? "변경 전 현재 값을 스냅샷에 저장하며 스냅샷/복원 버튼으로 언제든 되돌릴 수 있습니다." : "Persists the original value to a snapshot before changing so you can restore anytime."),
-                    card.IsAudit ? card.LastAuditMessage : card.LiveStatusDisplay, card.RiskLevel.ToString(), card.RiskLevel.ToString(), card.IsAudit ? "Keep" : "Optional", card.IsAudit, card.CategoryKey, card.TechnicalTarget, card.CurrentValueDisplay, card.TargetValueDisplay, card.RequiresElevation, card.RequiresReboot, card),
+                    card.IsAudit ? card.LastAuditMessage : card.LiveStatusDisplay, card.RiskLevelDisplay, card.RiskLevel.ToString(), card.IsAudit ? "Keep" : "Optional", card.IsAudit, card.CategoryKey, card.TechnicalTarget, card.CurrentValueDisplay, card.TargetValueDisplay, card.RequiresElevation, card.RequiresReboot, card),
                 _ => null
             };
             IsDrawerOpen = SelectedDrawerItem != null;
@@ -696,8 +727,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (page == "Performance") { await LoadGraphicsAdaptersAsync(); return; }
         if (page is "Optimizer" or "Boost") { await RefreshOptimizerStatesAsync(); return; }
         if (page == "Snapshots") { ReloadRecoveryLedgers(); return; }
-        if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat" or "Cleaner") || !_loadedPages.Add(page)) return;
-        try { await (page switch { "Games" => ScanGamesAsync(), "Services" => RefreshServicesAsync(), "Startup" => RefreshStartupAsync(), "Security" => RefreshSecurityAsync(), "Debloat" => DebloatVM.RefreshDebloatAsync(), "Cleaner" => CleanerVM.ScanCleanerAsync(), _ => Task.CompletedTask }); }
+        if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat" or "Cleaner" or "ScheduledTasks") || !_loadedPages.Add(page)) return;
+        try { await (page switch { "Games" => ScanGamesAsync(), "Services" => RefreshServicesAsync(), "Startup" => RefreshStartupAsync(), "Security" => RefreshSecurityAsync(), "Debloat" => DebloatVM.RefreshDebloatAsync(), "Cleaner" => CleanerVM.ScanCleanerAsync(), "ScheduledTasks" => RefreshScheduledTasksAsync(), _ => Task.CompletedTask }); }
         catch (Exception ex) { _loadedPages.Remove(page); Logger.Warning($"Could not load {page}: {ex.Message}", "MainViewModel"); }
     }
 
@@ -721,7 +752,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }, Loc["Service_ControlTitle"]);
 
     public Task RefreshSecurityAsync() => _securityScanner == null ? Task.CompletedTask : RunBusyAsync(async () =>
-    { var mods = await _securityScanner.ScanModulesAsync(); ReplaceCollection(_securityLock, SecurityModules, mods, () => { SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss"); OnPropertyChanged(nameof(SecurityLastUpdated)); }); }, Loc["Nav_Security"]);
+    { var mods = await _securityScanner.ScanModulesAsync(); ReplaceCollection(_securityLock, SecurityModules, mods, () => { _hasScannedSecurity = true; SecurityLastUpdated = DateTime.Now.ToString("HH:mm:ss"); Notify(nameof(SecurityLastUpdated), nameof(IsSecurityReadyToScan), nameof(IsSecurityEmpty)); }); }, Loc["Nav_Security"]);
 
     public void LaunchUninstaller(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null && !_securityScanner.LaunchOfficialUninstaller(mod)) ShowError(mod.Name, Loc["Common_Error"], Loc["Security_UninstallBtn"]); }
     public async Task VerifySecurityModuleAsync(DetectedSecurityModule? mod) { if (mod != null && _securityScanner != null) { await _securityScanner.VerifyUninstallationAsync(mod); await RefreshSecurityAsync(); } }
@@ -807,13 +838,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             UpdateStatusDisplay();
             UpdateTrayTooltip();
-            Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
+            RefreshDiscoveryStatusForLanguage();
+            Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(BusyDisplayMessage), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
                 nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
                 nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
                 nameof(RecoveryReasonText), nameof(HasRecoveryBanner), nameof(DashboardFlow), nameof(UpdateBannerMessage),
                 nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText),
                 nameof(IsKoreanLanguage), nameof(IsEnglishLanguage));
             ApplyServicesFilters(); ApplyStartupFilters(); ApplyGameFilters(); NotifyLocalizedCardsAndLedgers();
+            if (_boostEngine != null && _snapshotEngine != null) _ = RefreshOptimizerStatesAsync();
         });
     }
 
@@ -901,7 +934,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (_disposed || IsShuttingDown) return;
         UpdateStatusDisplay();
         UpdateTrayTooltip();
-        Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
+        RefreshDiscoveryStatusForLanguage();
+        Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(BusyDisplayMessage), nameof(DiscoveryStatusText), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
             nameof(FrameStatisticsDisplay), nameof(HasFrameStatistics), nameof(PrimaryFrameMetrics), nameof(SecondaryFrameMetrics), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
             nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
@@ -909,6 +943,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             nameof(RecoveryReasonText), nameof(HasRecoveryBanner), nameof(DashboardFlow), nameof(UpdateBannerMessage),
             nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText));
         NotifyLocalizedCardsAndLedgers(); RefreshDashboardSnapshots();
+        if (_boostEngine != null && _snapshotEngine != null) _ = RefreshOptimizerStatesAsync();
     });
 
     public async Task ShutdownAsync()

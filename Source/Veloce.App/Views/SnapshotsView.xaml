@@ -74,7 +74,7 @@
 <WrapPanel Margin="0,0,0,12">
 <StackPanel Width="220" Margin="0,0,12,6">
 <TextBlock Text="{Binding HistoryLabels.Search}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
-<TextBox Text="{Binding SessionHistoryQuery, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding HistoryLabels.Search}" AutomationProperties.AutomationId="Snapshots.SessionSearch"/>
+<TextBox Text="{Binding SessionHistoryQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Loc[Games_Search_Placeholder], Mode=OneWay}" AutomationProperties.Name="{Binding HistoryLabels.Search}" AutomationProperties.AutomationId="Snapshots.SessionSearch"/>
 </StackPanel>
 <StackPanel Width="220" Margin="0,0,0,6">
 <TextBlock Text="{Binding HistoryLabels.Filter}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>

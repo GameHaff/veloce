@@ -5,10 +5,9 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <!-- Slim Top Action Bar (No duplicate 18px title) -->
-<Grid Grid.Row="0" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding DiscoveryStatusText, FallbackValue='Auto-discovery engine and manual game profile registry'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<StackPanel Grid.Row="0" Margin="0,0,0,10">
+<TextBlock TextWrapping="Wrap" Text="{Binding DiscoveryStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+<WrapPanel VerticalAlignment="Center">
 <Button Style="{StaticResource PrimaryButton}" Command="{Binding ScanGamesCommand}" MinHeight="34" Padding="14,0" Margin="0,2,8,2">
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 <Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconSearch}" Margin="0,0,7,0"/>
@@ -22,7 +21,7 @@
 </StackPanel>
 </Button>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Search & Filter Bar -->
 <WrapPanel Grid.Row="1" Margin="0,0,0,10" VerticalAlignment="Center">
 <TextBox Style="{StaticResource DarkTextBox}" Width="220" Margin="0,0,12,6" Text="{Binding GameSearchQuery, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Loc[Games_Search_Placeholder], Mode=OneWay, FallbackValue='게임 검색...'}" MinHeight="34" Padding="10,6"/>

@@ -1,6 +1,6 @@
 <UserControl x:Class="Veloce.App.Views.PerformanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls" SizeChanged="OnSizeChanged">
 <ScrollViewer x:Name="PerformanceScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-<StackPanel Margin="0,0,4,16">
+<StackPanel Margin="0,0,4,24">
 <!-- ARM64 notice + concise intro bar -->
 <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}">
 <TextBlock Text="{Binding Loc[Perf_Arm64Unsupported], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontWeight="SemiBold" FontSize="12"/>
@@ -66,15 +66,15 @@
 
 <!-- Primary Action Bar (SaveBaseline kept above fold at 1024x720) -->
 <WrapPanel Margin="0,12,0,8">
-<Button Style="{StaticResource PrimaryButton}" Command="{Binding StartFrameCaptureCommand}" MinHeight="36" Padding="16,0" Margin="0,0,8,8">
+<Button Style="{StaticResource PrimaryButton}" Command="{Binding StartFrameCaptureCommand}" MinHeight="34" FontSize="12" Padding="12,0" Margin="0,0,6,6">
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconZap}" Margin="0,0,7,0"/>
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconZap}" Margin="0,0,6,0"/>
 <TextBlock Text="{Binding QuickStartCaptureText, Mode=OneWay}" VerticalAlignment="Center"/>
 </StackPanel>
 </Button>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" MinHeight="36" Padding="12,0" Margin="0,0,8,8"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}" Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="36" Padding="12,0" Margin="0,0,8,8"/>
-<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="36" Padding="12,0" Margin="0,0,0,8" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" MinHeight="34" FontSize="12" Padding="10,0" Margin="0,0,6,6"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Export], Mode=OneWay}" Command="{Binding ExportFrameCaptureCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="34" FontSize="12" Padding="10,0" Margin="0,0,6,6"/>
+<Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="34" FontSize="12" Padding="10,0" Margin="0,0,0,6" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
 </WrapPanel>
 
 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,10">
@@ -104,7 +104,9 @@
 </StackPanel>
 <TextBlock Text="{Binding Loc[Perf_PermissionBannerBody], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
 <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="8,5" Margin="0,0,0,6">
-<TextBlock Text="{Binding PresentMonPermissionSetupCommandText, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+<TextBlock Text="{Binding PresentMonPermissionSetupCommandText, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="NoWrap"/>
+</ScrollViewer>
 </Border>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_CopyPerfLogUsersCmd], Mode=OneWay}" Command="{Binding CopyPresentMonPermissionCommand}" HorizontalAlignment="Left" MinHeight="28" Padding="10,0" AutomationProperties.AutomationId="Performance.CopyPermissionCommand"/>
 </StackPanel>
@@ -211,7 +213,8 @@
 </Grid>
 
 <!-- Tier 2: Advanced Experiments (Power Plan & 6-Trial A/B Benchmark) -->
-<StackPanel Margin="0,14,0,6">
+<Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,16,0,12"/>
+<StackPanel Margin="0,0,0,6">
 <TextBlock Text="{Binding Loc[Perf_AdvancedSectionTitle], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,2"/>
 <TextBlock Text="{Binding Loc[Perf_AdvancedSectionSub], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
 </StackPanel>

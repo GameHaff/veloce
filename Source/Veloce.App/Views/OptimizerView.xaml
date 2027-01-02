@@ -91,7 +91,7 @@
 </Style.Triggers>
 </Style>
 </Border.Style>
-<TextBlock Text="{Binding RiskLevel}" FontSize="12" FontWeight="SemiBold">
+<TextBlock Text="{Binding RiskLevelDisplay}" FontSize="12" FontWeight="SemiBold">
 <TextBlock.Style>
 <Style TargetType="TextBlock">
 <Setter Property="Foreground" Value="{DynamicResource BadgeUnknownTextBrush}"/>

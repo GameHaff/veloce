@@ -2,10 +2,9 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <!-- Slim Top Toolbar (No duplicate 18px title) -->
-<Grid Grid.Row="0" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<StackPanel Grid.Row="0" Margin="0,0,0,10">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+<WrapPanel VerticalAlignment="Center">
 <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding CleanerLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
@@ -16,7 +15,7 @@
 </StackPanel>
 </Button>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Total Cleanable KPI & Proportional Category Bar -->
 <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="16">
 <StackPanel>

@@ -98,8 +98,8 @@ public partial class App : Application
 
             if (existingIndex >= 0) dicts[existingIndex] = next;
             else dicts.Insert(0, next);
-            Logger.Info($"Applied theme: {dictName}", "App");
-            Logger.Info($"[ThemeSnapshot] Mode={mode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
+            Logger.Debug($"Applied theme: {dictName}", "App");
+            Logger.Debug($"[ThemeSnapshot] Mode={mode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
             foreach (Window w in app.Windows)
             {
                 ApplyTitleBarTheme(w, !useLight);
@@ -350,7 +350,7 @@ public partial class App : Application
         catch { }
     }
 
-    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Info(msg, "App"); AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n"); }
+    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Debug(msg, "App"); AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n"); }
 
     private static void LogCrash(string source, Exception ex)
     {
