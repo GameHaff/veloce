@@ -43,10 +43,15 @@ namespace Veloce.Tests
         [Fact]
         public async Task CleanOnlySelectedModules_LeavesUnselectedUntouched()
         {
+            var shaderResult = await new Veloce.Cleaner.Modules.ShaderCacheCleaner().ScanAsync();
+            Assert.False(shaderResult.IsSelected);
+
             var engine = new CleanerEngine();
-            // Clean only Shader Cache
-            var summary = await engine.CleanSelectedAsync(new[] { "Shader Cache" });
+            var summary = await engine.CleanSelectedAsync(new[] { "NonExistentCategory" });
             Assert.NotNull(summary);
+            Assert.Equal(0, summary.DeletedFiles);
+            Assert.Equal(0, summary.DeletedBytes);
+            Assert.Equal(0, summary.FailedFiles);
         }
     }
 }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Models;
+using Veloce.Core.Configuration;
 using Veloce.Core.Snapshot;
 using Veloce.Optimization;
 using Xunit;
@@ -70,6 +71,9 @@ namespace Veloce.Tests
 
     public class FailingSnapshotEngine : SnapshotEngine
     {
+        public FailingSnapshotEngine() { }
+        public FailingSnapshotEngine(string storageDirectory) : base(storageDirectory) { }
+
         public int SaveCalls { get; set; } = 0;
         public Func<int, bool> SaveBehavior { get; set; } = _ => true;
 
@@ -86,40 +90,53 @@ namespace Veloce.Tests
 
     public class BoostEngineFailureTests : IDisposable
     {
-        private List<string> _createdSnapshots = new();
-
-        private void TrackSnapshot(SnapshotRecord snapshot)
-        {
-            if (snapshot != null)
-                _createdSnapshots.Add(snapshot.Id);
-        }
+        private readonly TestDataIsolation _isolation = new("boost-engine-failure");
 
         public void Dispose()
         {
-            var engine = new SnapshotEngine();
-            foreach (var id in _createdSnapshots)
+            _isolation.Dispose();
+        }
+
+        [Fact]
+        public async Task DisabledRegistryOptimizationDoesNotApplyOrCreateRestoreTargets()
+        {
+            var config = ConfigurationManager.Current;
+            var previous = config.EnableRegistryOptimization;
+            config.EnableRegistryOptimization = false;
+            try
             {
-                engine.DeleteSnapshot(id);
+                var optimizer = new FakeMutableResourceOptimizer { Id = "Registry" };
+                var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
+                var engine = new BoostEngine(snapshotEngine, new[] { optimizer });
+                var result = await engine.BoostAsync("Test game", "test", PerformanceProfileType.Gaming);
+
+                Assert.Equal("A", optimizer.CurrentValue);
+                Assert.Empty(result.Snapshot!.Items);
+                Assert.Equal(OptimizerStatus.Skipped, Assert.Single(result.Results).Status);
+                var saved = Assert.IsType<SnapshotRecord>(snapshotEngine.GetSnapshot(result.Snapshot.Id));
+                Assert.Equal("Opt_DisabledInSettings", Assert.Single(saved.SkippedOptimizations).ReasonKey);
+                Assert.Equal(0, saved.ChangedCount);
             }
+            finally { config.EnableRegistryOptimization = previous; }
         }
 
         [Fact]
         public async Task TestA_OptimizerFails_TriggersRollback_RestoresResource()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-            TrackSnapshot(summary.Snapshot);
+            Assert.NotNull(summary.Snapshot);
 
             // Assert actual resource rolled back
             Assert.Equal("A", opt1.CurrentValue);
             
             // Assert in-memory states
-            Assert.True(summary.Snapshot!.IsRestored);
-            Assert.False(summary.Snapshot!.RecoveryRequired);
+            Assert.True(summary.Snapshot.IsRestored);
+            Assert.False(summary.Snapshot.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual durability by reloading from disk
@@ -132,7 +149,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestB_FinalPersistenceFailsAfterSuccessfulRollback()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Call 1 (Initial): Succeeds
             // Call 2 (After Opt1 applies): Fails -> Triggers rollback!
             // Call 3 (Inside RestoreSnapshotAsync): Succeeds -> Disk records IsRestored=true
@@ -142,19 +159,19 @@ namespace Veloce.Tests
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true };
             // Opt2 is not strictly necessary to trigger failure because Call 2 fails persistence and triggers rollback directly.
             // But let's include it to match exact flow (A -> B -> normal save -> Opt 2 fails -> rollback -> final save fails).
-            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> Á¤»ó Snapshot ÀúÀå -> Optimizer failure -> B->A rollback -> ÃÖÁ¾ Snapshot ÀúÀå ½ÇÆÐ".
+            // Wait, if Call 2 fails, Opt2 never runs! The prompt says "A->B -> ì •ìƒ Snapshot ì €ìž¥ -> Optimizer failure -> B->A rollback -> ìµœì¢… Snapshot ì €ìž¥ ì‹¤íŒ¨".
             // Let's match the prompt exactly:
             // Call 1 (Initial): true
-            // Call 2 (After Opt1): true (Á¤»ó Snapshot ÀúÀå)
+            // Call 2 (After Opt1): true (ì •ìƒ Snapshot ì €ìž¥)
             // Opt2 fails application -> triggers rollback!
             // Call 3 (Inside Restore): true
-            // Call 4 (Final Save): false (ÃÖÁ¾ ÀúÀå ½ÇÆÐ)
+            // Call 4 (Final Save): false (ìµœì¢… ì €ìž¥ ì‹¤íŒ¨)
             snapshotEngine.SaveBehavior = calls => calls != 4;
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-            TrackSnapshot(summary.Snapshot);
+            Assert.NotNull(summary.Snapshot);
 
             // Assert actual resource
             Assert.Equal("A", opt1.CurrentValue);
@@ -171,19 +188,19 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestC_RollbackFails_RecoveryStatePersisted()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Everything succeeds except rollback itself
             var opt1 = new FakeMutableResourceOptimizer { Id = "Opt1", SucceedOnApply = true, SucceedOnRestore = false };
             var opt2 = new FakeMutableResourceOptimizer { Id = "Opt2", SucceedOnApply = false };
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-            TrackSnapshot(summary.Snapshot);
+            Assert.NotNull(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
-            Assert.False(summary.Snapshot!.IsRestored);
-            Assert.True(summary.Snapshot!.IsActive);
-            Assert.True(summary.Snapshot!.RecoveryRequired);
+            Assert.False(summary.Snapshot.IsRestored);
+            Assert.True(summary.Snapshot.IsActive);
+            Assert.True(summary.Snapshot.RecoveryRequired);
             Assert.False(summary.PersistenceFailed);
 
             // Verify actual disk persistence of recovery state
@@ -196,7 +213,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task TestD_RollbackFails_And_RecoveryStatePersistenceFails()
         {
-            var snapshotEngine = new FailingSnapshotEngine();
+            var snapshotEngine = new FailingSnapshotEngine(_isolation.SnapshotsDirectory);
             // Call 1 (Initial): true
             // Call 2 (After Opt1): true
             // Opt2 fails -> rollback triggered
@@ -210,7 +227,7 @@ namespace Veloce.Tests
 
             var engine = new BoostEngine(snapshotEngine, new List<IOptimizer> { opt1, opt2 });
             var summary = await engine.BoostAsync("TestGame", "test.exe", PerformanceProfileType.Gaming);
-            TrackSnapshot(summary.Snapshot);
+            Assert.NotNull(summary.Snapshot);
 
             Assert.Equal("B", opt1.CurrentValue);
             

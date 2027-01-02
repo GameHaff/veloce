@@ -17,23 +17,27 @@ namespace Veloce.Core.Recovery
 
         public bool HasUnfinishedSessions(out List<SnapshotRecord> pendingSnapshots)
         {
-            pendingSnapshots = _snapshotEngine.GetActiveUnrestoredSnapshots();
+            pendingSnapshots = _snapshotEngine.GetActiveUnrestoredSnapshots()
+                .FindAll(s => !s.IsPersistent || s.RecoveryRequired);
             if (pendingSnapshots.Count > 0)
             {
                 Logger.Warning($"Detected {pendingSnapshots.Count} unfinished optimization sessions from prior run", "CrashRecovery");
                 return true;
             }
-            return false;
+            return _snapshotEngine.HasUnreadableSnapshots;
         }
 
         public void DismissSnapshot(string snapshotId)
         {
             var snap = _snapshotEngine.GetSnapshot(snapshotId);
-            if (snap != null)
+            if (snap is { IsPowerPlanExperiment: false })
             {
                 snap.IsActive = false;
-                _snapshotEngine.SaveSnapshot(snap);
-                Logger.Info($"Dismissed recovery snapshot [{snapshotId}] without restore", "CrashRecovery");
+                snap.RecoveryRequired = false;
+                if (_snapshotEngine.SaveSnapshot(snap))
+                    Logger.Info($"Dismissed recovery snapshot [{snapshotId}] without restore", "CrashRecovery");
+                else
+                    Logger.Warning($"Failed to persist dismissal of recovery snapshot [{snapshotId}]", "CrashRecovery");
             }
         }
     }

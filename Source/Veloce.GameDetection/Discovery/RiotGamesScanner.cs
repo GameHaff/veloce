@@ -1,58 +1,24 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Veloce.Core.Logging;
 using Veloce.Core.Models;
 
-namespace Veloce.GameDetection.Discovery
+namespace Veloce.GameDetection.Discovery;
+
+public class RiotGamesScanner : IGameScanner
 {
-    public class RiotGamesScanner : IGameScanner
-    {
-        public string LauncherName => "Riot";
+    public string LauncherName => "Riot";
+    private readonly string _riotRoot;
 
-        public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default)
-        {
-            return Task.Run(() =>
-            {
-                var list = new List<GameProfile>();
-                try
-                {
-                    var standardRiotGames = new[]
-                    {
-                        (Name: "VALORANT", ExePath: @"C:\Riot Games\VALORANT\live\VALORANT.exe", Process: "VALORANT-Win64-Shipping"),
-                        (Name: "League of Legends", ExePath: @"C:\Riot Games\League of Legends\LeagueClient.exe", Process: "League of Legends"),
-                        (Name: "Teamfight Tactics", ExePath: @"C:\Riot Games\League of Legends\Game\League of Legends.exe", Process: "League of Legends")
-                    };
+    public RiotGamesScanner() : this(@"C:\Riot Games") { }
+    internal RiotGamesScanner(string riotRoot) => _riotRoot = riotRoot;
 
-                    foreach (var (name, exePath, proc) in standardRiotGames)
-                    {
-                        if (ct.IsCancellationRequested) break;
-                        if (File.Exists(exePath))
-                        {
-                            list.Add(new GameProfile
-                            {
-                                Name = name,
-                                ExecutablePath = exePath,
-                                ProcessName = Path.GetFileNameWithoutExtension(exePath),
-                                Launcher = "Riot",
-                                DiscoverySource = "AutoDiscovered",
-                                InstallationDirectory = Path.GetDirectoryName(exePath) ?? "",
-                                AutoBoost = true,
-                                AutoRestore = true,
-                                Priority = ProcessPriorityLevel.High,
-                                ProfileType = PerformanceProfileType.Gaming
-                            });
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error($"Riot scan error: {ex.Message}", "GameDiscovery");
-                }
-                return list;
-            }, ct);
-        }
-    }
+    public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default) => ExecutableCandidate.RunScanAsync(LauncherName, ct, list =>
+        ExecutableCandidate.AddKnownExecutables(list, LauncherName,
+        [
+            ("VALORANT", Path.Combine(_riotRoot, "VALORANT", "live", "ShooterGame", "Binaries", "Win64", "VALORANT-Win64-Shipping.exe")),
+            // League and TFT use this same executable; its path cannot identify the game mode.
+            ("League of Legends", Path.Combine(_riotRoot, "League of Legends", "Game", "League of Legends.exe"))
+        ], normalize: false, ct));
 }

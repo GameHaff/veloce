@@ -1,195 +1,372 @@
-<UserControl x:Class="Veloce.App.Views.DashboardView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
-        <StackPanel Margin="0,0,0,24" MaxWidth="1300" HorizontalAlignment="Stretch">
-            <!-- 1. DASHBOARD HUB HEADER -->
-            <Border Margin="0,0,0,18">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="{Binding Loc[Welcome_Title], Mode=OneWay, FallbackValue='Veloce에 오신 것을 환영합니다'}" 
-                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,3" />
-                        <TextBlock Text="{Binding Loc[Welcome_Subtitle], Mode=OneWay, FallbackValue='게임 자동 감지와 안전한 시스템 최적화를 한곳에서 관리하세요.'}" 
-                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="12" />
-                    </StackPanel>
-
-                    <!-- Safe Guard Active Badge -->
-                    <Border Grid.Column="1" Background="{DynamicResource BadgeKeepBgBrush}" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1" CornerRadius="8" Padding="12,6" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="🛡️ " FontSize="11" />
-                            <TextBlock Text="{Binding Loc[Dash_Reversible_Badge], Mode=OneWay, FallbackValue='● 복원 가능한 안전 기준'}" 
-                                       Foreground="{DynamicResource AccentGreenBrush}" FontSize="11" FontWeight="SemiBold" />
-                        </StackPanel>
-                    </Border>
-                </Grid>
-            </Border>
-
-            <!-- 2. SYSTEM STATUS: 3 Big Metric Cards -->
-            <TextBlock Text="{Binding Loc[Dash_LiveTelemetry], Mode=OneWay, FallbackValue='실시간 시스템 상태'}" 
-                       Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,8" />
-            <UniformGrid Columns="3" Margin="0,0,0,20">
-                <!-- CPU Metric Card -->
-                <Border Style="{StaticResource SurfaceCard}" Margin="0,0,8,0" Padding="18">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="💻 " FontSize="12" />
-                                <TextBlock Text="{Binding Loc[Dash_Metric_Cpu_Title], Mode=OneWay, FallbackValue='CPU 사용량'}" 
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding CpuUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentCyanBrush}" 
-                                       FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
-                        </Grid>
-                        <ProgressBar Value="{Binding CpuUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
-                                     Foreground="{DynamicResource AccentCyanBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
-                        <TextBlock Text="{Binding CpuDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-
-                <!-- RAM Metric Card -->
-                <Border Style="{StaticResource SurfaceCard}" Margin="4,0,4,0" Padding="18">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="🧠 " FontSize="12" />
-                                <TextBlock Text="{Binding Loc[Dash_Metric_Ram_Title], Mode=OneWay, FallbackValue='메모리'}" 
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding RamUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentGreenBrush}" 
-                                       FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
-                        </Grid>
-                        <ProgressBar Value="{Binding RamUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
-                                     Foreground="{DynamicResource AccentGreenBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
-                        <TextBlock Text="{Binding RamDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-
-                <!-- GPU Metric Card -->
-                <Border Style="{StaticResource SurfaceCard}" Margin="8,0,0,0" Padding="18">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="🎮 " FontSize="12" />
-                                <TextBlock Text="{Binding Loc[Dash_Metric_Gpu_Title], Mode=OneWay, FallbackValue='GPU 사용량'}" 
-                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding GpuUsage, StringFormat={}{0:F0}%}" Foreground="{DynamicResource AccentOrangeBrush}" 
-                                       FontSize="30" FontWeight="ExtraBold" HorizontalAlignment="Right" />
-                        </Grid>
-                        <ProgressBar Value="{Binding GpuUsage}" Height="5" Maximum="100" Margin="0,0,0,8" 
-                                     Foreground="{DynamicResource AccentOrangeBrush}" Background="{DynamicResource BgMainBrush}" BorderThickness="0" />
-                        <TextBlock Text="{Binding GpuDetails}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
-
-            <!-- 3. CURRENT GAME: Elevated Hero Card -->
-            <TextBlock Text="{Binding Loc[Dash_Hero_CurrentGame], Mode=OneWay, FallbackValue='현재 상태'}" 
-                       Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,8" />
-            <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource AccentCyanBrush}" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,20">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    
-                    <StackPanel Grid.Column="0">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding ActiveGameName, FallbackValue='게임이 실행 중이 아닙니다.'}" 
-                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" Margin="16,0,0,10" />
-                        
-                        <WrapPanel Margin="16,0,0,0">
-                            <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
-                                <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_PowerPlan], Mode=OneWay, FallbackValue='전원 계획'}" />: <Run Text="{Binding CurrentPowerPlanDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontWeight="Bold" />
-                                </TextBlock>
-                            </Border>
-                            <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
-                                <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_Priority], Mode=OneWay, FallbackValue='우선순위'}" />: <Run Text="{Binding GamePriorityDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="Bold" />
-                                </TextBlock>
-                            </Border>
-                            <Border Background="{DynamicResource BgMainBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,4">
-                                <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11">
-                                    <Run Text="{Binding Loc[Dash_Hero_Profile], Mode=OneWay, FallbackValue='프로필'}" />: <Run Text="{Binding ProfileDisplay, Mode=OneWay}" Foreground="{DynamicResource AccentOrangeBrush}" FontWeight="Bold" />
-                                </TextBlock>
-                            </Border>
-                        </WrapPanel>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0" Width="180">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[Dash_Btn_BoostNow], Mode=OneWay, FallbackValue='부스트 시작'}" 
-                                Command="{Binding OneClickBoostCommand}" Height="38" Padding="16,0" Margin="0,0,0,8" />
-                        <Button Style="{StaticResource DangerButton}" Content="{Binding Loc[Dash_Btn_Restore], Mode=OneWay, FallbackValue='시스템 복원'}" 
-                                Command="{Binding OneClickRestoreCommand}" Height="32" Padding="14,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- 4. QUICK ACTIONS: 3 Interactive Cards -->
-            <TextBlock Text="{Binding Loc[Dash_QuickActions], Mode=OneWay, FallbackValue='빠른 작업'}" 
-                       Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,8" />
-            <UniformGrid Columns="3" Margin="0,0,0,20">
-                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OneClickBoostCommand}" Margin="0,0,8,0">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Text="⚡ " FontSize="14" Foreground="{DynamicResource AccentCyanBrush}" />
-                            <TextBlock Text="{Binding Loc[Dash_Action_BoostNow], Mode=OneWay, FallbackValue='부스트 시작'}" Foreground="{DynamicResource AccentCyanBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Loc[Dash_Action_BoostNow_Sub], Mode=OneWay, FallbackValue='선택한 게임 프로필을 적용합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Button>
-
-                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OneClickCleanCommand}" Margin="4,0,4,0">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Text="🧹 " FontSize="14" Foreground="{DynamicResource AccentGreenBrush}" />
-                            <TextBlock Text="{Binding Loc[Dash_Action_CleanStorage], Mode=OneWay, FallbackValue='안전 정리'}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Loc[Dash_Action_CleanStorage_Sub], Mode=OneWay, FallbackValue='안전한 임시 파일과 캐시를 정리합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Button>
-
-                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OneClickRestoreCommand}" Margin="8,0,0,0">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <TextBlock Text="🔄 " FontSize="14" Foreground="{DynamicResource AccentBlueBrush}" />
-                            <TextBlock Text="{Binding Loc[Dash_Action_RestoreBaseline], Mode=OneWay, FallbackValue='시스템 복원'}" Foreground="{DynamicResource AccentBlueBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Loc[Dash_Action_RestoreBaseline_Sub], Mode=OneWay, FallbackValue='저장된 시스템 상태를 복원합니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Button>
-            </UniformGrid>
-
-            <!-- 5. RECENT ACTIVITY FEED -->
-            <TextBlock Text="{Binding Loc[Dash_RecentActivity], Mode=OneWay, FallbackValue='최근 활동'}" 
-                       Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="Bold" Margin="2,0,0,8" />
-            <Border Style="{StaticResource SurfaceCard}" Padding="16">
-                <Grid>
-                    <!-- Empty Activity State -->
-                    <TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay, FallbackValue='아직 기록된 활동이 없습니다.'}" 
-                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" FontStyle="Italic" Margin="6,4"
-                               Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}" />
-
-                    <!-- Activity List -->
-                    <ItemsControl ItemsSource="{Binding RecentLogs}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Padding="6,5" BorderBrush="{DynamicResource SurfaceBrush}" BorderThickness="0,0,0,1">
-                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontFamily="Consolas, Segoe UI" />
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Grid>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+<UserControl x:Class="Veloce.App.Views.DashboardView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Veloce.App.Controls" xmlns:converters="clr-namespace:Veloce.App.Converters" SizeChanged="OnSizeChanged">
+<UserControl.Resources>
+<converters:GameArtworkConverter x:Key="GameArtwork"/>
+<converters:ActiveGameConverter x:Key="ActiveGame"/>
+<converters:RecentGameLabelConverter x:Key="RecentGameLabel"/>
+<Style x:Key="KpiSeverityText" TargetType="TextBlock" BasedOn="{StaticResource KpiValueStyle}">
+<Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+</Style>
+</UserControl.Resources>
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<Grid x:Name="BentoGrid" Margin="0,0,4,0">
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+<ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+<ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+</Grid.ColumnDefinitions>
+<Grid.RowDefinitions>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+<RowDefinition Height="Auto"/>
+</Grid.RowDefinitions>
+<!-- Row 0: Hero (8 cols) -->
+<Border x:Name="Hero" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="8" Style="{StaticResource SurfaceCard}" Background="{DynamicResource HeroBrush}" Margin="0,0,12,12" MinHeight="176" ClipToBounds="True">
+<Grid>
+<controls:BrandMark HorizontalAlignment="Right" VerticalAlignment="Top" Width="120" Height="120" Opacity="0.1"/>
+<Grid VerticalAlignment="Center" controls:StateTransition.OnChange="{Binding DashboardFlow.Title}">
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Grid Width="88" Height="88" Margin="0,0,20,0">
+<Ellipse Fill="{DynamicResource BgMainBrush}" Stroke="{DynamicResource BrandGradientBrush}" StrokeThickness="3"/>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="36" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBlueBrush}"/>
+<Ellipse Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,6" Fill="{Binding CurrentState, Converter={StaticResource StateToColor}}"/>
+</Grid>
+<StackPanel Grid.Column="1">
+<TextBlock Text="{Binding DashboardFlow.Title}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding DashboardFlow.NextStep}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="13"/>
+<TextBlock Text="{Binding LiveFrameDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding LiveFrameDisplay, Converter={StaticResource StringToVis}}"/>
+<UniformGrid Columns="3" Margin="0,12,0,0">
+<Border Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
+<Border.Style>
+<Style TargetType="Border">
+<Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+<Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+<Setter Property="BorderThickness" Value="1"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="1"><Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</Border.Style>
+<TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="01&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowDetectStep], Mode=OneWay}"/></TextBlock>
+</Border>
+<Border Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
+<Border.Style>
+<Style TargetType="Border">
+<Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+<Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+<Setter Property="BorderThickness" Value="1"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="2"><Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</Border.Style>
+<TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="02&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowBoostStep], Mode=OneWay}"/></TextBlock>
+</Border>
+<Border Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
+<Border.Style>
+<Style TargetType="Border">
+<Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+<Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+<Setter Property="BorderThickness" Value="1"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="3"><Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</Border.Style>
+<TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="03&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowRestoreStep], Mode=OneWay}"/></TextBlock>
+</Border>
+</UniformGrid>
+</StackPanel>
+</Grid>
+</Grid>
+</Border>
+<!-- Row 0: One-Click Actions (4 cols) -->
+<Grid x:Name="Actions" Grid.Row="0" Grid.Column="8" Grid.ColumnSpan="4" MinHeight="176" Margin="0,0,0,12">
+<Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="8"/><RowDefinition Height="*"/><RowDefinition Height="8"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+<Button Style="{StaticResource BrandAction}" Command="{Binding OneClickBoostCommand}" Padding="14,10">
+<DockPanel>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE945;" FontSize="20" Margin="0,0,10,0"/>
+<TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource LineIcon}" FontSize="12"/>
+<StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Dash_Action_BoostNow], Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding Loc[Dash_BoostNow_Desc], Mode=OneWay}" FontSize="12" Opacity="0.88" TextTrimming="CharacterEllipsis"/>
+</StackPanel>
+</DockPanel>
+</Button>
+<Button Grid.Row="2" Style="{StaticResource ActionCardButton}" Command="{Binding OneClickCleanCommand}" Padding="14,10">
+<DockPanel>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE74D;" FontSize="20" Margin="0,0,10,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource LineIcon}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+<StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Dash_Action_CleanStorage], Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding Loc[Dash_CleanStorage_Desc], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+</StackPanel>
+</DockPanel>
+</Button>
+<controls:ConfirmButton Grid.Row="4" Prompt="{Binding Loc[Ui_ConfirmRestore], Mode=OneWay}" Style="{StaticResource ActionCardButton}" Command="{Binding OneClickRestoreCommand}" Padding="14,10">
+<DockPanel>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE72B;" FontSize="20" Margin="0,0,10,0" Foreground="{DynamicResource AccentOrangeBrush}"/>
+<TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource LineIcon}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+<StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+<TextBlock Text="{Binding Loc[Dash_Action_RestoreBaseline], Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+<TextBlock Text="{Binding Loc[Dash_RestoreBaseline_Desc], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+</StackPanel>
+</DockPanel>
+</controls:ConfirmButton>
+</Grid>
+<!-- Row 1: 3-Column Telemetry Bento (12 cols) -->
+<StackPanel x:Name="Metrics" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="12" Margin="0,0,0,12">
+<StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE770;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock Text="{Binding Loc[Dash_LiveTelemetry], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0"/>
+</StackPanel>
+<UniformGrid x:Name="TelemetryGrid" Columns="3">
+<!-- CPU Card -->
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,12,0" Padding="16">
+<StackPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="CPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding CpuClockGhz, StringFormat={}{0:F1} GHz, TargetNullValue=—}" ToolTip="{Binding Loc[Ui_CpuClock], Mode=OneWay}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
+<TextBlock Text="{Binding DashboardCpuUsage, StringFormat={}{0:F0}%, TargetNullValue=—}" Margin="0,6,0,8">
+<TextBlock.Style>
+<Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardCpuUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding DashboardCpuUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="Foreground" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+<controls:SparklineControl Height="42" Values="{Binding CpuSparklineValues}">
+<controls:SparklineControl.Style>
+<Style TargetType="controls:SparklineControl">
+<Setter Property="StrokeBrush" Value="{DynamicResource AccentBlueBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardCpuUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="StrokeBrush" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding DashboardCpuUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="StrokeBrush" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</controls:SparklineControl.Style>
+</controls:SparklineControl>
+</StackPanel>
+</Border>
+<!-- RAM Card -->
+<Border Style="{StaticResource SurfaceCard}" Margin="0,0,12,0" Padding="16">
+<StackPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="{Binding Loc[Dash_Metric_Ram_Title], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding RamDetails}" ToolTip="{Binding RamDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
+<TextBlock Text="{Binding RamUsage, StringFormat={}{0:F0}%}" Margin="0,6,0,8">
+<TextBlock.Style>
+<Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
+<Style.Triggers>
+<DataTrigger Binding="{Binding RamUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RamUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="Foreground" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+<controls:SparklineControl Height="42" Values="{Binding RamSparklineValues}">
+<controls:SparklineControl.Style>
+<Style TargetType="controls:SparklineControl">
+<Setter Property="StrokeBrush" Value="{DynamicResource AccentVioletBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding RamUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="StrokeBrush" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding RamUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="StrokeBrush" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</controls:SparklineControl.Style>
+</controls:SparklineControl>
+</StackPanel>
+</Border>
+<!-- GPU Card -->
+<Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="16">
+<StackPanel>
+<Grid>
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Text="GPU" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+<TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding GpuDetails}" ToolTip="{Binding GpuDetails}" ToolTipService.ShowDuration="4000" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+</Grid>
+<TextBlock Text="{Binding DashboardGpuUsage, StringFormat={}{0:F0}%, TargetNullValue=—}" Margin="0,6,0,8">
+<TextBlock.Style>
+<Style TargetType="TextBlock" BasedOn="{StaticResource KpiSeverityText}">
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardGpuUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding DashboardGpuUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="Foreground" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+<controls:SparklineControl Height="42" Values="{Binding GpuSparklineValues}">
+<controls:SparklineControl.Style>
+<Style TargetType="controls:SparklineControl">
+<Setter Property="StrokeBrush" Value="{DynamicResource AccentCyanBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding DashboardGpuUsage, Converter={StaticResource MetricSeverity}}" Value="Warning"><Setter Property="StrokeBrush" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding DashboardGpuUsage, Converter={StaticResource MetricSeverity}}" Value="Critical"><Setter Property="StrokeBrush" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</controls:SparklineControl.Style>
+</controls:SparklineControl>
+</StackPanel>
+</Border>
+</UniformGrid>
+</StackPanel>
+<!-- Row 2: Recent Games (8 cols) + Restore Status (4 cols) -->
+<Border x:Name="GamesPanel" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="8" Style="{StaticResource SurfaceCard}" Margin="0,0,12,12" MinHeight="148">
+<StackPanel>
+<DockPanel Margin="0,0,0,12">
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding AddGameCommand}" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconPlus}" Margin="0,0,7,0"/>
+<TextBlock Text="{Binding Loc[Games_AddGame], Mode=OneWay}" VerticalAlignment="Center"/>
+</StackPanel>
+</Button>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock Text="{Binding Loc[Ui_DashboardGames], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+</DockPanel>
+</DockPanel>
+<TextBlock Text="{Binding Loc[Ui_NoGames], Mode=OneWay}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Visibility" Value="Collapsed"/>
+<Style.Triggers><DataTrigger Binding="{Binding Games.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+<ItemsControl ItemsSource="{Binding DashboardGames}">
+<ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+<ItemsControl.ItemTemplate><DataTemplate>
+<Button Margin="0,0,8,0" Padding="8" Command="{Binding DataContext.OpenDashboardGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+<Button.Style>
+<Style TargetType="Button" BasedOn="{StaticResource ActionCardButton}">
+<Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+<Style.Triggers>
+<DataTrigger Value="True">
+<DataTrigger.Binding>
+<MultiBinding Converter="{StaticResource ActiveGame}">
+<Binding Path="Id"/>
+<Binding Path="DataContext.DetectedGame.Id" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+</MultiBinding>
+</DataTrigger.Binding>
+<Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+</DataTrigger>
+</Style.Triggers>
+</Style>
+</Button.Style>
+<StackPanel>
+<Border Background="{DynamicResource HeroBrush}" Width="40" Height="40" CornerRadius="{StaticResource ControlRadius}" HorizontalAlignment="Left" Margin="0,0,0,8">
+<Grid>
+<TextBlock Style="{StaticResource LineIcon}" Text="&#xE7FC;" FontSize="18" HorizontalAlignment="Center" Foreground="{DynamicResource AccentVioletBrush}"/>
+<Image Source="{Binding ExecutablePath, Converter={StaticResource GameArtwork}}" Width="26" Height="26"/>
+</Grid>
+</Border>
+<TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+<TextBlock FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Text">
+<Setter.Value>
+<MultiBinding Converter="{StaticResource RecentGameLabel}">
+<Binding Path="LastPlayed"/>
+<Binding Path="DataContext.Loc[Ui_RecentPlay]" Mode="OneWay" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+</MultiBinding>
+</Setter.Value>
+</Setter>
+<Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding LastPlayed}" Value="{x:Static converters:DashboardDates.NeverPlayed}"><Setter Property="Text" Value="{Binding DataContext.Loc[Ui_RegisteredGame], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"/></DataTrigger>
+<DataTrigger Value="True">
+<DataTrigger.Binding>
+<MultiBinding Converter="{StaticResource ActiveGame}">
+<Binding Path="Id"/>
+<Binding Path="DataContext.DetectedGame.Id" RelativeSource="{RelativeSource AncestorType=UserControl}"/>
+</MultiBinding>
+</DataTrigger.Binding>
+<Setter Property="Text" Value="{Binding DataContext.Loc[Ui_Running], Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+<Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+</DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
+</StackPanel>
+</Button>
+</DataTemplate></ItemsControl.ItemTemplate>
+</ItemsControl>
+</StackPanel>
+</Border>
+<Border x:Name="Restore" Grid.Row="2" Grid.Column="8" Grid.ColumnSpan="4" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" MinHeight="148">
+<StackPanel>
+<DockPanel Margin="0,0,0,12">
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewChanges], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Snapshots" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0"/>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE72B;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock Text="{Binding Loc[Ui_RestoreStatus], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+</DockPanel>
+</DockPanel>
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10" Margin="0,0,0,8">
+<TextBlock Text="{Binding DashboardRestoreStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+</Border>
+<StackPanel Visibility="{Binding DashboardRestoreState.HasItems, Converter={StaticResource BoolToVis}}">
+<DockPanel Margin="0,0,0,4">
+<TextBlock Text="{Binding DashboardRestoreState.ItemCount}" FontWeight="Bold" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="14" DockPanel.Dock="Right"/>
+<TextBlock Text="{Binding Loc[Ui_RestoreCount], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+</DockPanel>
+<DockPanel>
+<TextBlock Text="{Binding DashboardRestoreState.SavedAt, StringFormat=g}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+<TextBlock Text="{Binding Loc[Ui_SnapshotSaved], Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+</DockPanel>
+</StackPanel>
+</StackPanel>
+</Border>
+<!-- Row 3: Recent Activity (12 cols) -->
+<Border x:Name="Activity" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="12" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12">
+<StackPanel>
+<DockPanel Margin="0,0,0,8">
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Ui_ViewAllActivity], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Logs" Padding="10,4" MinHeight="30" FontSize="12" Margin="8,0,0,0"/>
+<DockPanel>
+<TextBlock DockPanel.Dock="Left" Style="{StaticResource LineIcon}" Text="&#xE81C;" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource AccentCyanBrush}"/>
+<TextBlock Text="{Binding Loc[Dash_RecentActivity], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+</DockPanel>
+</DockPanel>
+<TextBlock Text="{Binding Loc[Dash_Activity_Empty], Mode=OneWay}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Visibility="{Binding RecentLogs.Count, Converter={StaticResource CountToVis}, ConverterParameter=Empty}"/>
+<ItemsControl ItemsSource="{Binding DashboardActivity}">
+<ItemsControl.ItemTemplate><DataTemplate>
+<DockPanel Margin="2,0,0,0">
+<Grid DockPanel.Dock="Left" Width="14" Margin="0,0,6,0">
+<Border Background="{DynamicResource BorderMediumBrush}" Width="1" HorizontalAlignment="Center"/>
+<Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource AccentBlueBrush}"/>
+</Grid>
+<TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis" FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,4" Foreground="{DynamicResource TextSecondaryBrush}"/>
+</DockPanel>
+</DataTemplate></ItemsControl.ItemTemplate>
+</ItemsControl>
+</StackPanel>
+</Border>
+<!-- Row 4: Last Game Session Summary Bar (12 cols) -->
+<Border x:Name="LastSession" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="12" Style="{StaticResource SurfaceCard}" Margin="0">
+<DockPanel>
+<Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Content="{Binding Loc[Session_Details], Mode=OneWay}" Command="{Binding OpenLastSessionCommand}" VerticalAlignment="Center">
+<Button.Visibility>
+<Binding Path="HasLastGameSession" FallbackValue="Collapsed" Converter="{StaticResource BoolToVis}"/>
+</Button.Visibility>
+</Button>
+<StackPanel>
+<TextBlock Text="{Binding Loc[Session_Title], Mode=OneWay}" Style="{StaticResource SectionHeading}" Margin="0,0,0,4"/>
+<TextBlock Text="{Binding LastGameSessionText}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+<TextBlock Text="{Binding LastSessionSkippedText}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
+</StackPanel>
+</DockPanel>
+</Border>
+</Grid>
+</ScrollViewer>
 </UserControl>

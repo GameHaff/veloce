@@ -1,7 +1,13 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Veloce.App;
 using Veloce.App.ViewModels;
 using Veloce.App.Views;
@@ -146,29 +152,55 @@ namespace Veloce.Tests
         }
 
         [Fact]
-        public async Task Runtime_AllViewsRenderAndSwitchLanguages_WithoutBindingExceptions()
+        public async Task Runtime_OnlyTheSelectedPageIsCreatedAcrossLanguagesAndThemes()
         {
             await WpfTestHost.RunAsync(() =>
             {
-                Veloce.App.App.IsSafeMode = true;
                 var localization = LocalizationManager.Instance;
                 var originalLanguage = localization.CurrentLanguage;
-                var mainWindow = new MainWindow();
+                var folder = Path.Combine(Path.GetTempPath(), $"veloce-page-host-{Guid.NewGuid():N}");
+                var mainWindow = new MainWindow(new MainViewModel(new Veloce.Core.Snapshot.SnapshotEngine(folder), null));
+                ResourceDictionary? colors = null;
                 try
                 {
                     var vm = Assert.IsType<MainViewModel>(mainWindow.DataContext);
+                    var host = Assert.IsType<ContentControl>(mainWindow.FindName("PageHost"));
+                    mainWindow.Show();
                     string[] views =
                     {
                         "Dashboard", "Boost", "Games", "Optimizer", "Cleaner",
-                        "Debloat", "Services", "Security", "Startup", "Snapshots", "Logs", "Settings"
+                        "Debloat", "Services", "Security", "Startup", "Snapshots", "Logs", "Settings",
+                        "Performance", "ScheduledTasks"
                     };
 
-                    foreach (var language in new[] { "ko-KR", "en-US" })
+                    foreach (var (language, theme) in new[] { ("ko-KR", "Dark"), ("en-US", "Light") })
                     {
                         localization.CurrentLanguage = language;
+                        if (colors != null) mainWindow.Resources.MergedDictionaries.Remove(colors);
+                        colors = new ResourceDictionary
+                        {
+                            Source = new Uri($"pack://application:,,,/Veloce;component/Themes/Colors.{theme}.xaml", UriKind.Absolute)
+                        };
+                        mainWindow.Resources.MergedDictionaries.Add(colors);
                         foreach (var view in views)
                         {
                             vm.CurrentView = view;
+                            mainWindow.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+                            mainWindow.UpdateLayout();
+                            var page = Assert.Single(Descendants(mainWindow).Where(element =>
+                                element is UserControl && element.GetType().Namespace == typeof(DashboardView).Namespace));
+                            Assert.Equal(view + "View", page.GetType().Name);
+                            Assert.Contains(page, Descendants(host));
+                            if (view == "Performance")
+                            {
+                                var foreground = Assert.IsType<SolidColorBrush>(colors["TextPrimaryBrush"]).Color;
+                                var combos = Descendants(page).OfType<ComboBox>().ToArray();
+                                Assert.Equal(new[] { "Performance.CaptureTarget", "Performance.PowerPlan" },
+                                    combos.Select(System.Windows.Automation.AutomationProperties.GetAutomationId));
+                                var expander = Assert.Single(Descendants(page).OfType<Expander>());
+                                Assert.All(combos, combo => Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(combo.Foreground).Color));
+                                Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(expander.Foreground).Color);
+                            }
                         }
                     }
                 }
@@ -176,8 +208,19 @@ namespace Veloce.Tests
                 {
                     mainWindow.Close();
                     localization.CurrentLanguage = originalLanguage;
+                    Directory.Delete(folder, recursive: true);
                 }
             });
+        }
+
+        private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            {
+                var child = VisualTreeHelper.GetChild(root, index);
+                yield return child;
+                foreach (var descendant in Descendants(child)) yield return descendant;
+            }
         }
     }
 }

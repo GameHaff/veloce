@@ -2,84 +2,19 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 
-namespace Veloce.Cleaner.Modules
+namespace Veloce.Cleaner.Modules;
+
+public class WindowsTempCleaner : ICleanerModule
 {
-    public class WindowsTempCleaner : ICleanerModule
-    {
-        public string Name => "Windows System Temp";
-        public string Description => "Cleans temporary system logs and installer caches in C:\\Windows\\Temp.";
+    private readonly string? _rootDirectory;
+    public WindowsTempCleaner() : this(null) { }
+    internal WindowsTempCleaner(string? rootDirectory) => _rootDirectory = rootDirectory;
 
-        public Task<CleanerCategoryResult> ScanAsync()
-        {
-            return Task.Run(() =>
-            {
-                long bytes = 0;
-                int count = 0;
-                string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
+    public string Name => "Windows System Temp";
+    public string Description => "Cleans temporary system logs and installer caches in C:\\Windows\\Temp.";
+    private string ResolveRoot() => !string.IsNullOrWhiteSpace(_rootDirectory) ? _rootDirectory :
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows) is { Length: > 0 } win ? Path.Combine(win, "Temp") : string.Empty;
 
-                try
-                {
-                    if (Directory.Exists(winTemp))
-                    {
-                        var dirInfo = new DirectoryInfo(winTemp);
-                        foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.AllDirectories))
-                        {
-                            try
-                            {
-                                bytes += file.Length;
-                                count++;
-                            }
-                            catch { }
-                        }
-                    }
-                }
-                catch { }
-
-                return new CleanerCategoryResult
-                {
-                    CategoryName = Name,
-                    Description = Description,
-                    BytesTotal = bytes,
-                    FileCount = count
-                };
-            });
-        }
-
-        public Task<CleanerCleanSummary> CleanAsync()
-        {
-            return Task.Run(() =>
-            {
-                long deletedBytes = 0;
-                int deletedFiles = 0;
-                int failedFiles = 0;
-                string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
-
-                if (Directory.Exists(winTemp))
-                {
-                    var dirInfo = new DirectoryInfo(winTemp);
-                    foreach (var file in dirInfo.EnumerateFiles("*", SearchOption.TopDirectoryOnly))
-                    {
-                        try
-                        {
-                            long len = file.Length;
-                            file.Delete();
-                            deletedBytes += len;
-                            deletedFiles++;
-                        }
-                        catch
-                        {
-                            failedFiles++;
-                        }
-                    }
-                }
-
-                return new CleanerCleanSummary
-                {
-                    DeletedBytes = deletedBytes,
-                    DeletedFiles = deletedFiles,
-                    FailedFiles = failedFiles
-                };
-            });
-        }
-    }
+    public Task<CleanerCategoryResult> ScanAsync() => SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot);
+    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);
 }

@@ -3,198 +3,357 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Native;
 
-namespace Veloce.GameDetection
+namespace Veloce.GameDetection;
+
+public class GameDetectionEngine : IDisposable
 {
-    public class GameDetectionEngine : IDisposable
+    private readonly GameProfileRepository _profileRepo;
+    private readonly Timer _scanTimer;
+    private readonly object _monitoringGate = new();
+    private sealed class TrackedGame(GameProfile profile, Process primaryProcess, GameSessionRecord session)
     {
-        private readonly GameProfileRepository _profileRepo;
-        private readonly Timer _scanTimer;
-        private GameProfile? _activeGameProfile;
-        private Process? _activeGameProcess;
-        private int _activeProcessId = 0;
-        private int _missingHeartbeats = 0;
-        private bool _isRunning = false;
-        private const int MissingHeartbeatThreshold = 2;
+        private volatile Process _process = primaryProcess;
+        public GameProfile Profile { get; } = profile;
+        public Process Process { get => _process; set => _process = value; }
+        public GameSessionRecord Session { get; } = session;
+        public Dictionary<int, Process> Processes { get; } = new() { [primaryProcess.Id] = primaryProcess };
+    }
+    private readonly Dictionary<int, TrackedGame> _trackedGames = [];
+    private readonly Dictionary<string, TrackedGame> _trackedByProfile = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<TrackedGame> _launchedGames = [];
+    private volatile TrackedGame[] _activeGames = [];
+    private int _scanning;
+    private volatile bool _isRunning;
+    private volatile bool _discoveryEnabled;
+    private bool _disposed;
+    private int _intervalMs = 1000;
 
-        public GameProfile? ActiveGameProfile => _activeGameProfile;
-        public Process? ActiveGameProcess => _activeGameProcess;
-        public bool IsGameRunning => _activeGameProfile != null && _activeGameProcess != null && !_activeGameProcess.HasExited;
-        public bool IsMonitoring => _isRunning;
+    public GameProfile? ActiveGameProfile => _activeGames.FirstOrDefault()?.Profile;
+    public Process? ActiveGameProcess => _activeGames.FirstOrDefault()?.Process;
+    public string? ActiveSessionId => _activeGames.FirstOrDefault()?.Session.Id;
+    public bool IsGameRunning => _activeGames.Length > 0;
+    public bool IsMonitoring => _isRunning;
 
-        public event Action<GameProfile, Process>? GameStarted;
-        public event Action<GameProfile>? GameExited;
+    public (GameProfile Profile, Process Process, string SessionId)? GetActiveTarget(string? sessionId = null) =>
+        _activeGames.FirstOrDefault(g => sessionId == null || g.Session.Id == sessionId) is { } active ? (active.Profile, active.Process, active.Session.Id) : null;
 
-        public GameDetectionEngine(GameProfileRepository profileRepo)
+    public (GameProfile Profile, string SessionId)[] GetActiveSessions() => _activeGames.Select(g => (g.Profile, g.Session.Id)).ToArray();
+
+    public event Action<GameProfile, Process, GameSessionRecord>? GameStarted;
+    public event Action<GameProfile, GameSessionRecord>? GameExited;
+    public event Action? MonitoringChanged;
+
+    public GameDetectionEngine(GameProfileRepository profileRepo)
+    {
+        _profileRepo = profileRepo;
+        _scanTimer = new Timer(OnScanTick, null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    public void Start(int intervalMs = 1000)
+    {
+        bool changed;
+        lock (_monitoringGate)
         {
-            _profileRepo = profileRepo;
-            _scanTimer = new Timer(OnScanTick, null, Timeout.Infinite, Timeout.Infinite);
+            if (_disposed) return;
+            int clamped = Math.Max(1000, intervalMs);
+            bool intervalChanged = _intervalMs != clamped;
+            _intervalMs = clamped;
+            if (_discoveryEnabled)
+            {
+                if (intervalChanged && _isRunning)
+                    _scanTimer.Change(_intervalMs, _intervalMs);
+                return;
+            }
+            _discoveryEnabled = true;
+            changed = UpdateTimerLocked();
+        }
+        if (changed) NotifyMonitoringChanged();
+    }
+
+    public void Stop() => SetDiscoveryEnabled(false);
+
+    public void SetDiscoveryEnabled(bool enabled)
+    {
+        bool changed;
+        lock (_monitoringGate)
+        {
+            if (_disposed || _discoveryEnabled == enabled) return;
+            _discoveryEnabled = enabled;
+            changed = UpdateTimerLocked();
+        }
+        if (changed) NotifyMonitoringChanged();
+    }
+
+    public bool TrackLaunchedGame(GameProfile profile, Process process)
+    {
+        // Shell hand-off launchers may open a different executable or exit immediately.
+        if (!profile.IsEnabled || !MatchesExecutable(profile, process)) return false;
+        bool changed;
+        lock (_monitoringGate)
+        {
+            if (_disposed) return false;
+            _launchedGames.Enqueue(new(profile, process, NewSession(profile)));
+            changed = UpdateTimerLocked();
+        }
+        if (changed) NotifyMonitoringChanged();
+        return true;
+    }
+
+    private bool UpdateTimerLocked()
+    {
+        var needed = !_disposed && (_discoveryEnabled || _activeGames.Length > 0 || _launchedGames.Count > 0 || _scanning != 0);
+        if (_isRunning == needed) return false;
+        _isRunning = needed;
+        _scanTimer.Change(needed ? 0 : Timeout.Infinite, needed ? _intervalMs : Timeout.Infinite);
+        return true;
+    }
+
+    private void NotifyMonitoringChanged()
+    {
+        Logger.Info(_isRunning ? "Game detection engine started" : "Game detection engine stopped", "GameDetection");
+        MonitoringChanged?.Invoke();
+    }
+
+    private void OnScanTick(object? state)
+    {
+        TrackedGame[] launches;
+        lock (_monitoringGate)
+        {
+            if (!_isRunning || _disposed || _scanning != 0) return;
+            _scanning = 1;
+            launches = [.. _launchedGames];
+            _launchedGames.Clear();
         }
 
-        public void Start(int intervalMs = 1500)
+        var consumedLaunches = new HashSet<TrackedGame>();
+        var exitedSessions = new List<(int Pid, TrackedGame Game)>();
+        var procsToDispose = new List<Process>();
+        try
         {
-            if (_isRunning) return;
-            _isRunning = true;
-            _scanTimer.Change(500, Math.Max(1000, intervalMs));
-            Logger.Info("Game detection engine started", "GameDetection");
+            var exitedPids = _trackedGames.Where(e => e.Value.Processes.TryGetValue(e.Key, out var proc) && HasExited(proc)).ToArray();
+            var affectedGames = new Dictionary<TrackedGame, int>();
+            foreach (var entry in exitedPids)
+            {
+                _trackedGames.Remove(entry.Key);
+                var game = entry.Value;
+                if (game.Processes.Remove(entry.Key, out var exitedProc))
+                    procsToDispose.Add(exitedProc);
+                affectedGames[game] = entry.Key;
+            }
+
+            foreach (var (game, lastExitedPid) in affectedGames)
+            {
+                if (game.Processes.Count > 0)
+                {
+                    if (!game.Processes.Values.Any(p => ReferenceEquals(p, game.Process)))
+                        game.Process = game.Processes.Values.First();
+                }
+                else
+                {
+                    _trackedByProfile.Remove(game.Profile.Id);
+                    exitedSessions.Add((lastExitedPid, game));
+                }
+            }
+
+            if (affectedGames.Count > 0)
+                _activeGames = [.. _trackedByProfile.Values];
+
+            // Register arrivals before reporting departures so a process swap keeps shared settings active.
+            foreach (var launch in launches)
+            {
+                if (_trackedGames.TryGetValue(launch.Process.Id, out var existing))
+                {
+                    existing.Processes.TryGetValue(launch.Process.Id, out var existingProc);
+                    if (!ReferenceEquals(launch.Process, existingProc)) launch.Process.Dispose();
+                    consumedLaunches.Add(launch);
+                }
+                else if (HasExited(launch.Process))
+                {
+                    launch.Process.Dispose();
+                    consumedLaunches.Add(launch);
+                }
+                else
+                {
+                    consumedLaunches.Add(launch);
+                    Register(launch);
+                }
+            }
+
+            if (_discoveryEnabled)
+            {
+                var profiles = _profileRepo.GetAllProfiles()
+                    .Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.ProcessName))
+                    .ToLookup(p => ProcessName(p.ProcessName), StringComparer.OrdinalIgnoreCase);
+                if (profiles.Count > 0) DiscoverRunningGames(profiles);
+            }
+
+            _activeGames = [.. _trackedByProfile.Values];
+            foreach (var (pid, game) in exitedSessions)
+            {
+                Logger.Info($"Game process '{game.Profile.Name}' exited (PID: {pid})", "GameDetection");
+                try { GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = DateTime.UtcNow }); }
+                catch (Exception ex) { Logger.Error($"GameExited handler error for '{game.Profile.Name}': {ex.Message}", "GameDetection"); }
+            }
+        }
+        catch (Exception ex) { Logger.Error($"Game scan error: {ex.Message}", "GameDetection"); }
+        finally
+        {
+            foreach (var launch in launches)
+            {
+                if (!consumedLaunches.Contains(launch))
+                    try { launch.Process.Dispose(); } catch (ObjectDisposedException) { }
+            }
+
+            _activeGames = [.. _trackedByProfile.Values];
+            foreach (var exitedProc in procsToDispose)
+                try { exitedProc.Dispose(); } catch (ObjectDisposedException) { }
+
+            bool changed = false;
+            lock (_monitoringGate)
+            {
+                _scanning = 0;
+                if (_disposed) DisposeProcessesLocked();
+                else changed = UpdateTimerLocked();
+            }
+            if (changed) NotifyMonitoringChanged();
+        }
+    }
+
+    private void DiscoverRunningGames(ILookup<string, GameProfile> profiles)
+    {
+        using var processes = NativeMethods.CreateToolhelp32Snapshot(NativeMethods.TH32CS_SNAPPROCESS, 0);
+        var entry = new NativeMethods.PROCESSENTRY32 { Size = (uint)Marshal.SizeOf<NativeMethods.PROCESSENTRY32>() };
+        if (processes.IsInvalid || !NativeMethods.Process32First(processes, ref entry)) return;
+        do
+        {
+            if (!_discoveryEnabled) break;
+            if (_trackedGames.ContainsKey(entry.ProcessId)) continue;
+            if (TryTrack(entry.ProcessId, profiles[ProcessName(entry.ExecutableName ?? string.Empty)]) is { } tracked)
+                Register(tracked);
+        } while (NativeMethods.Process32Next(processes, ref entry));
+    }
+
+    private void Register(TrackedGame tracked)
+    {
+        // Group sibling PIDs of an already-tracked profile under the same session to avoid duplicate saves/logs.
+        if (_trackedByProfile.TryGetValue(tracked.Profile.Id, out var activeSession))
+        {
+            _trackedGames[tracked.Process.Id] = activeSession;
+            if (!activeSession.Processes.TryAdd(tracked.Process.Id, tracked.Process) &&
+                !ReferenceEquals(activeSession.Processes[tracked.Process.Id], tracked.Process))
+            {
+                try { tracked.Process.Dispose(); } catch (ObjectDisposedException) { }
+            }
+            return;
         }
 
-        public void Stop()
+        _trackedByProfile[tracked.Profile.Id] = tracked;
+        _trackedGames[tracked.Process.Id] = tracked;
+        _activeGames = [.. _trackedByProfile.Values];
+        tracked.Profile.LastPlayed = DateTime.Now;
+        try { _profileRepo.RecordPlayed(tracked.Profile.Id, tracked.Profile.LastPlayed); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.Warning($"Could not update game history: {ex.Message}", "GameDetection"); }
+        Logger.Info($"Game detected: '{tracked.Profile.Name}' (PID: {tracked.Process.Id})", "GameDetection");
+        try { GameStarted?.Invoke(tracked.Profile, tracked.Process, tracked.Session); }
+        catch (Exception ex) { Logger.Error($"GameStarted handler error for '{tracked.Profile.Name}': {ex.Message}", "GameDetection"); }
+    }
+
+    private static GameSessionRecord NewSession(GameProfile profile) => new() { ProfileId = profile.Id, DetectedAt = DateTime.UtcNow };
+
+    private static bool MatchesExecutable(GameProfile profile, Process process)
+    {
+        try
         {
-            if (!_isRunning) return;
+            if (process.HasExited) return false;
+            string? profilePath = TryNormalizePath(profile.ExecutablePath), processPath = TryNormalizePath(GetProcessExecutablePath(process));
+            return profilePath != null && string.Equals(profilePath, processPath, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    private TrackedGame? TryTrack(int pid, IEnumerable<GameProfile> candidates)
+    {
+        if (!candidates.Any()) return null;
+        Process? process = null;
+        try
+        {
+            process = Process.GetProcessById(pid);
+            if (HasExited(process)) return null;
+            var path = TryNormalizePath(GetProcessExecutablePath(process));
+            string processName = process.ProcessName;
+            var profile = candidates
+                .Where(c => string.Equals(ProcessName(c.ProcessName), processName, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => string.IsNullOrEmpty(c.ExecutablePath))
+                .FirstOrDefault(c => string.IsNullOrEmpty(c.ExecutablePath) || (path != null && string.Equals(TryNormalizePath(c.ExecutablePath), path, StringComparison.OrdinalIgnoreCase)));
+            if (profile == null) return null;
+            var result = new TrackedGame(profile, process, NewSession(profile));
+            process = null;
+            return result;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+        finally { process?.Dispose(); }
+    }
+
+    private static string? TryNormalizePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"'))); }
+        catch { return path; }
+    }
+
+    private static string ProcessName(string name) => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+
+    private static bool HasExited(Process process)
+    {
+        try { return process.HasExited; }
+        catch (InvalidOperationException) { return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    private static string? GetProcessExecutablePath(Process process)
+    {
+        try
+        {
+            int capacity = 2000;
+            var builder = new StringBuilder(capacity);
+            IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
+            if (hProc != IntPtr.Zero)
+            {
+                try { if (NativeMethods.QueryFullProcessImageName(hProc, 0, builder, ref capacity)) return builder.ToString(); }
+                finally { NativeMethods.CloseHandle(hProc); }
+            }
+            return process.MainModule?.FileName;
+        }
+        catch { return null; }
+    }
+
+    public void Dispose()
+    {
+        lock (_monitoringGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
             _isRunning = false;
-            _scanTimer.Change(Timeout.Infinite, Timeout.Infinite);
-            Logger.Info("Game detection engine stopped", "GameDetection");
+            _scanTimer.Dispose();
+            if (_scanning == 0) DisposeProcessesLocked();
         }
+    }
 
-        private void OnScanTick(object? state)
-        {
-            if (!_isRunning) return;
-
-            try
-            {
-                // Check if active process is still alive
-                if (_activeGameProcess != null)
-                {
-                    bool isStillRunning = false;
-                    try
-                    {
-                        if (!_activeGameProcess.HasExited)
-                        {
-                            isStillRunning = true;
-                            _missingHeartbeats = 0;
-                        }
-                    }
-                    catch
-                    {
-                        isStillRunning = false;
-                    }
-
-                    if (!isStillRunning)
-                    {
-                        _missingHeartbeats++;
-                        if (_missingHeartbeats >= MissingHeartbeatThreshold)
-                        {
-                            var exitedProfile = _activeGameProfile!;
-                            Logger.Info($"Game process '{exitedProfile.Name}' exited (PID: {_activeProcessId})", "GameDetection");
-                            _activeGameProfile = null;
-                            _activeGameProcess?.Dispose();
-                            _activeGameProcess = null;
-                            _activeProcessId = 0;
-                            _missingHeartbeats = 0;
-                            GameExited?.Invoke(exitedProfile);
-                        }
-                    }
-                    return;
-                }
-
-                // If no active game, scan running processes
-                // Only scan processes that match our known Game Profiles to minimize overhead
-                var knownNames = _profileRepo.GetAllProfiles().Select(p => p.ProcessName.ToLowerInvariant()).ToHashSet();
-                
-                var processes = Process.GetProcesses();
-                try
-                {
-                    foreach (var proc in processes)
-                    {
-                        try
-                        {
-                            if (proc.HasExited) continue;
-
-                            string processName = proc.ProcessName;
-                            if (!knownNames.Contains(processName.ToLowerInvariant())) continue;
-
-                            var profile = _profileRepo.FindByProcessName(processName);
-                            if (profile != null)
-                            {
-                                // Verify executable path if possible (prevents fake/spoofed processes)
-                                string? exePath = GetProcessExecutablePath(proc);
-                                
-                                // If ExecutablePath is configured, strictly match it
-                                if (!string.IsNullOrEmpty(profile.ExecutablePath))
-                                {
-                                    if (!string.Equals(profile.ExecutablePath, exePath, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
-                                }
-
-                                DateTime? startTime = null;
-                                try { startTime = proc.StartTime; } catch { }
-
-                                _activeGameProfile = profile;
-                                _activeGameProcess = proc;
-                                _activeProcessId = proc.Id;
-                                _missingHeartbeats = 0;
-
-                                profile.LastPlayed = DateTime.Now;
-                                _profileRepo.AddOrUpdateProfile(profile);
-
-                                string startStr = startTime.HasValue ? startTime.Value.ToString("O") : "Unknown";
-                                Logger.Info($"Game detected: '{profile.Name}' (Process: {processName}, PID: {proc.Id}, Path: {exePath ?? "Unknown"}, StartTime: {startStr})", "GameDetection");
-                                GameStarted?.Invoke(profile, proc);
-                                break;
-                            }
-                        }
-                        catch { } // Ignore access denied on individual processes
-                    }
-                }
-                finally
-                {
-                    foreach (var proc in processes)
-                    {
-                        if (_activeGameProcess != proc)
-                        {
-                            proc.Dispose();
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"Game scan error: {ex.Message}", "GameDetection");
-            }
-        }
-
-        private string? GetProcessExecutablePath(Process process)
-        {
-            try
-            {
-                // Requires PROCESS_QUERY_LIMITED_INFORMATION
-                int capacity = 2000;
-                var builder = new System.Text.StringBuilder(capacity);
-                IntPtr hProc = Veloce.Native.NativeMethods.OpenProcess(Veloce.Native.NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
-                if (hProc != IntPtr.Zero)
-                {
-                    try
-                    {
-                        if (Veloce.Native.NativeMethods.QueryFullProcessImageName(hProc, 0, builder, ref capacity))
-                        {
-                            return builder.ToString();
-                        }
-                    }
-                    finally
-                    {
-                        Veloce.Native.NativeMethods.CloseHandle(hProc);
-                    }
-                }
-                return process.MainModule?.FileName; // Fallback
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        public void Dispose()
-        {
-            Stop();
-            _scanTimer?.Dispose();
-            _activeGameProcess?.Dispose();
-        }
+    private void DisposeProcessesLocked()
+    {
+        foreach (var game in _trackedByProfile.Values)
+            foreach (var proc in game.Processes.Values)
+                proc.Dispose();
+        _trackedGames.Clear();
+        _trackedByProfile.Clear();
+        while (_launchedGames.TryDequeue(out var launch)) launch.Process.Dispose();
+        _activeGames = [];
     }
 }

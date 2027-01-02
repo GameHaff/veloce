@@ -12,36 +12,62 @@ namespace Veloce.Tests
         [Fact]
         public void BoostEngine_ContainsAllOptimizersInPriorityOrder()
         {
-            var snapshots = new SnapshotEngine();
+            using var isolation = new TestDataIsolation("boost-engine-order");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
             var engine = new BoostEngine(snapshots);
 
-            Assert.Equal(6, engine.Optimizers.Count);
-            Assert.Equal("PowerPlan", engine.Optimizers[0].Id);
-            Assert.Equal("ProcessPriority", engine.Optimizers[1].Id);
-            Assert.Equal("GameMode", engine.Optimizers[2].Id);
-            Assert.Equal("Registry", engine.Optimizers[3].Id);
-            Assert.Equal("CoreParking", engine.Optimizers[4].Id);
-            Assert.Equal("TimerResolution", engine.Optimizers[5].Id);
+            Assert.Equal(19, engine.Optimizers.Count);
+            Assert.Equal(4, engine.SystemAudits.Count);
+            Assert.DoesNotContain(engine.Optimizers, o => o.Id.Contains("Memory", StringComparison.OrdinalIgnoreCase));
+
+            string[] expectedOptimizerIds =
+            {
+                "PowerPlan",
+                "ProcessPriority",
+                "TimerResolution",
+                "ProcessEcoQos",
+                "MouseAcceleration",
+                "GameMode",
+                "Registry",
+                "CoreParking",
+                "GameDvr",
+                "WindowedGameFlip",
+                "WindowsCopilot",
+                "WindowsRecall",
+                "WindowsWidgets",
+                "BuiltInAppAi",
+                "WindowsUpdateDriverPolicy",
+                "WindowsUpdateNoAutoReboot",
+                "OsTelemetryPolicy",
+                "NvidiaTelemetry",
+                "NetworkDns"
+            };
+            Assert.Equal(expectedOptimizerIds, engine.Optimizers.Select(o => o.Id).ToArray());
+
+            Assert.Equal(5, engine.Optimizers.Count(o => o.Scope == OptimizationScope.Session));
+            Assert.Equal(14, engine.Optimizers.Count(o => o.Scope == OptimizationScope.Persistent));
+            Assert.Equal(new[] { "HAGS", "HPET", "BCD", "VbsHvci" }, engine.SystemAudits.Select(a => a.Id).ToArray());
         }
 
         [Fact]
         public async Task ManualBoostAndRestore_ExecutesCleanly()
         {
-            var snapshots = new SnapshotEngine();
+            using var isolation = new TestDataIsolation("boost-engine-run");
+            var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
             var engine = new BoostEngine(snapshots);
 
             var summary = await engine.BoostAsync("TestGame", "test", PerformanceProfileType.Safe);
+            Assert.NotEmpty(summary.Results);
+            Assert.NotNull(summary.Snapshot);
 
-            var sb = new System.Text.StringBuilder();
-            foreach (var r in summary.Results) {
-                sb.AppendLine($"BOOST: {r.OptimizerName} - {r.Status} - {r.Message}");
+            try
+            {
+                _ = await engine.RestoreSnapshotAsync(summary.Snapshot);
             }
-
-            string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "debug.log");
-            System.IO.File.WriteAllText(logPath, sb.ToString());
-
-            bool restored = await engine.RestoreSnapshotAsync(summary.Snapshot);
-            snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            finally
+            {
+                snapshots.DeleteSnapshot(summary.Snapshot.Id);
+            }
         }
     }
 }

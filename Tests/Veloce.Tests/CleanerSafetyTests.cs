@@ -25,10 +25,10 @@ namespace Veloce.Tests
         public async Task CleanerEngine_AggregatesAllModules()
         {
             var engine = new CleanerEngine();
-            Assert.Equal(4, engine.Modules.Count);
+            Assert.Equal(6, engine.Modules.Count);
 
             var scanResults = await engine.ScanAllAsync();
-            Assert.Equal(4, scanResults.Count);
+            Assert.Equal(6, scanResults.Count);
         }
     }
 }

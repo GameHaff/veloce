@@ -1,19 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <RootNamespace>Veloce.App</RootNamespace>
     <AssemblyName>Veloce</AssemblyName>
-    <Version>1.0.9</Version>
-    <AssemblyVersion>1.0.9.0</AssemblyVersion>
-    <FileVersion>1.0.9.0</FileVersion>
+    <ApplicationIcon>Assets/Veloce.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>2.0.0-rc.2</Version>
+    <AssemblyVersion>2.0.0.5</AssemblyVersion>
+    <FileVersion>2.0.0.5</FileVersion>
     <Product>Veloce Gaming System Utility</Product>
     <Description>High-performance Windows gaming system optimization utility</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/Veloce.ico" />
+    <ProjectReference Include="../Veloce.Performance/Veloce.Performance.csproj" />
     <ProjectReference Include="..\Veloce.Core\Veloce.Core.csproj" />
     <ProjectReference Include="..\Veloce.Native\Veloce.Native.csproj" />
     <ProjectReference Include="..\Veloce.Hardware\Veloce.Hardware.csproj" />
@@ -22,4 +26,54 @@
     <ProjectReference Include="..\Veloce.Cleaner\Veloce.Cleaner.csproj" />
     <ProjectReference Include="..\Veloce.Management\Veloce.Management.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Veloce.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Veloce.PowerBroker\Veloce.PowerBroker.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="CopyPowerBrokerToOutput" AfterTargets="Build">
+    <PropertyGroup>
+      <_PowerBrokerBaseDir>$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows</_PowerBrokerBaseDir>
+      <_PowerBrokerRidDir>$(_PowerBrokerBaseDir)\$(RuntimeIdentifier)</_PowerBrokerRidDir>
+      <_PowerBrokerSourceDir Condition="'$(RuntimeIdentifier)' != '' and Exists('$(_PowerBrokerRidDir)\Veloce.PowerBroker.exe')">$(_PowerBrokerRidDir)</_PowerBrokerSourceDir>
+      <_PowerBrokerSourceDir Condition="'$(_PowerBrokerSourceDir)' == ''">$(_PowerBrokerBaseDir)</_PowerBrokerSourceDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.exe"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.exe')" />
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker')" />
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.dll"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.dll')" />
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.deps.json"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.deps.json')" />
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.runtimeconfig.json"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.runtimeconfig.json')" />
+      <_PowerBrokerFile Include="$(_PowerBrokerSourceDir)\System.CodeDom.dll"
+                        Condition="Exists('$(_PowerBrokerSourceDir)\System.CodeDom.dll')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PowerBrokerFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="@(_PowerBrokerFile) != ''" />
+  </Target>
+  <Target Name="CopyPowerBrokerToPublish" AfterTargets="Publish" Condition="'$(PublishSingleFile)' != 'true' and '$(SelfContained)' != 'true'">
+    <PropertyGroup>
+      <_PowerBrokerBaseDir>$(MSBuildThisFileDirectory)..\Veloce.PowerBroker\bin\$(Configuration)\net10.0-windows</_PowerBrokerBaseDir>
+      <_PowerBrokerRidDir>$(_PowerBrokerBaseDir)\$(RuntimeIdentifier)</_PowerBrokerRidDir>
+      <_PowerBrokerSourceDir Condition="'$(RuntimeIdentifier)' != '' and Exists('$(_PowerBrokerRidDir)\Veloce.PowerBroker.exe')">$(_PowerBrokerRidDir)</_PowerBrokerSourceDir>
+      <_PowerBrokerSourceDir Condition="'$(_PowerBrokerSourceDir)' == ''">$(_PowerBrokerBaseDir)</_PowerBrokerSourceDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PowerBrokerPublishFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.exe"
+                               Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.exe')" />
+      <_PowerBrokerPublishFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.dll"
+                               Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.dll')" />
+      <_PowerBrokerPublishFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.deps.json"
+                               Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.deps.json')" />
+      <_PowerBrokerPublishFile Include="$(_PowerBrokerSourceDir)\Veloce.PowerBroker.runtimeconfig.json"
+                               Condition="Exists('$(_PowerBrokerSourceDir)\Veloce.PowerBroker.runtimeconfig.json')" />
+      <_PowerBrokerPublishFile Include="$(_PowerBrokerSourceDir)\System.CodeDom.dll"
+                               Condition="Exists('$(_PowerBrokerSourceDir)\System.CodeDom.dll')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PowerBrokerPublishFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="@(_PowerBrokerPublishFile) != ''" />
+  </Target>
 </Project>

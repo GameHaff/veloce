@@ -11,7 +11,8 @@ namespace Veloce.Tests
         [Fact]
         public void CreateAndPersistSnapshot_SavesAndRetrievesAccurately()
         {
-            var engine = new SnapshotEngine();
+            using var isolation = new TestDataIsolation("snapshot-engine");
+            var engine = new SnapshotEngine(isolation.SnapshotsDirectory);
             var snap = engine.CreateSnapshot("MapleStory", "MapleStory.exe", PerformanceProfileType.Gaming);
 
             snap.Items.Add(new SnapshotItem

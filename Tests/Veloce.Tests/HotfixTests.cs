@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using Xunit;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
+using Veloce.Core.Snapshot;
 using Veloce.Management;
 
 namespace Veloce.Tests
@@ -15,7 +16,8 @@ namespace Veloce.Tests
         [Fact]
         public void DebloatSearchTests_FiltersCorrectly()
         {
-            var vm = new MainViewModel();
+            using var isolation = new TestDataIsolation("hotfix-debloat");
+            using var vm = new MainViewModel(new SnapshotEngine(isolation.SnapshotsDirectory), null);
             var p1 = new AppxPackageItem { Name = "Microsoft.XboxApp", Publisher = "Microsoft", IsProtected = true, RecommendationCode = "Protected" };
             var p2 = new AppxPackageItem { Name = "CandyCrush", Publisher = "King", RecommendationCode = "Remove" };
             var p3 = new AppxPackageItem { Name = "UnknownApp", RecommendationCode = "Unknown" };
@@ -110,11 +112,13 @@ namespace Veloce.Tests
         {
             var darkKeys = GetResourceKeys(@"Themes\Colors.Dark.xaml");
             var lightKeys = GetResourceKeys(@"Themes\Colors.Light.xaml");
+            var iconKeys = GetResourceKeys(@"Themes\Icons.xaml");
             var themeKeys = GetResourceKeys(@"Themes\Theme.xaml");
             var appKeys = GetResourceKeys(@"App.xaml");
 
             var allDefined = new HashSet<string>(darkKeys);
             allDefined.UnionWith(lightKeys);
+            allDefined.UnionWith(iconKeys);
             allDefined.UnionWith(themeKeys);
             allDefined.UnionWith(appKeys);
 

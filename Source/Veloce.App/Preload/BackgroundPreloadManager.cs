@@ -1,4 +1,3 @@
-using Veloce.GameDetection;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -10,341 +9,156 @@ using Veloce.Cleaner;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
 using Veloce.Core.Snapshot;
+using Veloce.GameDetection;
 using Veloce.GameDetection.Discovery;
 using Veloce.Management;
 
-namespace Veloce.App.Preload
+namespace Veloce.App.Preload;
+
+public enum PreloadStatus { NotStarted, Scanning, Ready, Failed, Stale }
+
+public class PreloadModuleCache<T> : INotifyPropertyChanged
 {
-    public enum PreloadStatus
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public T? Data { get => field; set { field = value; OnPropertyChanged(); } }
+    public PreloadStatus Status { get => field; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsLoading)); OnPropertyChanged(nameof(IsReady)); } } = PreloadStatus.NotStarted;
+    public DateTime? LastUpdated { get => field; set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(LastUpdatedDisplay)); } }
+    public string? ErrorMessage { get => field; set { field = value; OnPropertyChanged(); } }
+    public bool IsLoading => Status == PreloadStatus.Scanning;
+    public bool IsReady => Status == PreloadStatus.Ready;
+    public string LastUpdatedDisplay => LastUpdated?.ToString("HH:mm:ss") ?? "--:--:--";
+    protected void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public class BackgroundPreloadManager : IDisposable
+{
+    private static BackgroundPreloadManager? _instance;
+    public static bool HasInstance => Volatile.Read(ref _instance) != null;
+    public static BackgroundPreloadManager Instance => _instance ??= new BackgroundPreloadManager();
+
+    private readonly SemaphoreSlim _concurrencyThrottler = new(3, 3);
+    private CancellationTokenSource? _preloadCts;
+    private bool _disposed;
+    private int _completedModules;
+
+    public PreloadModuleCache<List<AppxPackageItem>> DebloatCache { get; } = new();
+    public PreloadModuleCache<List<WindowsServiceItem>> ServiceCache { get; } = new();
+    public PreloadModuleCache<List<StartupItem>> StartupCache { get; } = new();
+    public PreloadModuleCache<List<DetectedSecurityModule>> SecurityCache { get; } = new();
+    public PreloadModuleCache<List<CleanerCategoryResult>> CleanerCache { get; } = new();
+    public PreloadModuleCache<List<SnapshotRecord>> SnapshotCache { get; } = new();
+    public PreloadModuleCache<List<string>> LogCache { get; } = new();
+    public PreloadModuleCache<List<GameProfile>> GameDiscoveryCache { get; } = new();
+
+    public event Action<string, int, int>? PreloadProgressChanged;
+    public event Action? PreloadCompleted;
+
+    public int TotalModules => 8;
+    public int CompletedModules => _completedModules;
+    public bool IsPreloadActive
     {
-        NotStarted,
-        Scanning,
-        Ready,
-        Failed,
-        Stale
-    }
-
-    public class PreloadModuleCache<T> : INotifyPropertyChanged
-    {
-        private T? _data;
-        private PreloadStatus _status = PreloadStatus.NotStarted;
-        private DateTime? _lastUpdated;
-        private string? _errorMessage;
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        public T? Data
+        get
         {
-            get => _data;
-            set
-            {
-                _data = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public PreloadStatus Status
-        {
-            get => _status;
-            set
-            {
-                _status = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(IsLoading));
-                OnPropertyChanged(nameof(IsReady));
-            }
-        }
-
-        public DateTime? LastUpdated
-        {
-            get => _lastUpdated;
-            set
-            {
-                _lastUpdated = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(LastUpdatedDisplay));
-            }
-        }
-
-        public string? ErrorMessage
-        {
-            get => _errorMessage;
-            set
-            {
-                _errorMessage = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public bool IsLoading => Status == PreloadStatus.Scanning;
-        public bool IsReady => Status == PreloadStatus.Ready;
-        public string LastUpdatedDisplay => LastUpdated.HasValue ? LastUpdated.Value.ToString("HH:mm:ss") : "--:--:--";
-
-        protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            var cts = Volatile.Read(ref _preloadCts);
+            if (_completedModules >= TotalModules || cts == null) return false;
+            try { return !cts.IsCancellationRequested; }
+            catch (ObjectDisposedException) { return false; }
         }
     }
 
-    public class BackgroundPreloadManager : IDisposable
+    public async Task StartPreloadAsync(SubsystemContainer container, CancellationToken externalToken = default)
     {
-        private static BackgroundPreloadManager? _instance;
-        public static BackgroundPreloadManager Instance => _instance ??= new BackgroundPreloadManager();
+        if (_disposed) return;
+        var nextCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        var prev = Interlocked.Exchange(ref _preloadCts, nextCts);
+        try { prev?.Cancel(); prev?.Dispose(); } catch { }
+        var token = nextCts.Token;
+        _completedModules = 0;
+        Logger.Info("[Preload] Starting non-blocking read-only system discovery...", "PreloadManager");
 
-        private readonly SemaphoreSlim _concurrencyThrottler = new(3, 3);
-        private CancellationTokenSource? _preloadCts;
-        private bool _disposed;
+        (string Name, Func<Task> Work)[] jobs =
+        [
+            ("Debloat", () => PreloadDebloatAsync(container.DebloatManager, token)),
+            ("Services", () => PreloadServicesAsync(container.ServiceManager, token)),
+            ("Startup", () => PreloadStartupAsync(container.StartupManager, token)),
+            ("Security", () => PreloadSecurityAsync(container.SecurityScanner, token)),
+            ("Cleaner", () => PreloadCleanerAsync(container.CleanerEngine, token)),
+            ("Snapshots", () => PreloadSnapshotsAsync(container.SnapshotEngine, token)),
+            ("Logs", () => PreloadLogsAsync(token)),
+            ("GameDiscovery", () => PreloadGamesAsync(container.DiscoveryEngine, container.GameRepo, token))
+        ];
+        await Task.WhenAll(jobs.Select(j => ExecuteBoundedTaskAsync(j.Name, j.Work, token)));
+        Logger.Info($"[Preload] All read-only preloading tasks finished ({_completedModules}/{TotalModules} ready).", "PreloadManager");
+        PreloadCompleted?.Invoke();
+    }
 
-        public PreloadModuleCache<List<AppxPackageItem>> DebloatCache { get; } = new();
-        public PreloadModuleCache<List<WindowsServiceItem>> ServiceCache { get; } = new();
-        public PreloadModuleCache<List<StartupItem>> StartupCache { get; } = new();
-        public PreloadModuleCache<List<DetectedSecurityModule>> SecurityCache { get; } = new();
-        public PreloadModuleCache<List<CleanerCategoryResult>> CleanerCache { get; } = new();
-        public PreloadModuleCache<List<SnapshotRecord>> SnapshotCache { get; } = new();
-        public PreloadModuleCache<List<string>> LogCache { get; } = new();
-        public PreloadModuleCache<List<GameProfile>> GameDiscoveryCache { get; } = new();
-
-        public event Action<string, int, int>? PreloadProgressChanged;
-        public event Action? PreloadCompleted;
-
-        private int _totalModules = 8;
-        private int _completedModules = 0;
-
-        public int TotalModules => _totalModules;
-        public int CompletedModules => _completedModules;
-        public bool IsPreloadActive => _completedModules < _totalModules && _preloadCts != null && !_preloadCts.IsCancellationRequested;
-
-        public async Task StartPreloadAsync(SubsystemContainer container, CancellationToken externalToken = default)
+    private async Task ExecuteBoundedTaskAsync(string moduleName, Func<Task> taskFunc, CancellationToken token)
+    {
+        if (_disposed || token.IsCancellationRequested) return;
+        bool entered = false;
+        try
         {
-            _preloadCts?.Cancel();
-            _preloadCts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-            var token = _preloadCts.Token;
-
-            _completedModules = 0;
-            Logger.Info("[Preload] Starting non-blocking read-only system discovery...", "PreloadManager");
-
-            var tasks = new List<Task>
-            {
-                ExecuteBoundedTaskAsync("Debloat", () => PreloadDebloatAsync(container.DebloatManager, token), token),
-                ExecuteBoundedTaskAsync("Services", () => PreloadServicesAsync(container.ServiceManager, token), token),
-                ExecuteBoundedTaskAsync("Startup", () => PreloadStartupAsync(container.StartupManager, token), token),
-                ExecuteBoundedTaskAsync("Security", () => PreloadSecurityAsync(container.SecurityScanner, token), token),
-                ExecuteBoundedTaskAsync("Cleaner", () => PreloadCleanerAsync(container.CleanerEngine, token), token),
-                ExecuteBoundedTaskAsync("Snapshots", () => PreloadSnapshotsAsync(container.SnapshotEngine, token), token),
-                ExecuteBoundedTaskAsync("Logs", () => PreloadLogsAsync(token), token),
-                ExecuteBoundedTaskAsync("GameDiscovery", () => PreloadGamesAsync(container.DiscoveryEngine, container.GameRepo, token), token)
-            };
-
-            await Task.WhenAll(tasks);
-
-            Logger.Info($"[Preload] All read-only preloading tasks finished ({_completedModules}/{_totalModules} ready).", "PreloadManager");
-            PreloadCompleted?.Invoke();
+            await _concurrencyThrottler.WaitAsync(token);
+            entered = true;
+            if (!_disposed && !token.IsCancellationRequested) await taskFunc();
         }
-
-        private async Task ExecuteBoundedTaskAsync(string moduleName, Func<Task> taskFunc, CancellationToken token)
+        catch (OperationCanceledException) { Logger.Info($"[Preload] Module {moduleName} cancelled.", "PreloadManager"); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { Logger.Error($"[Preload] Module {moduleName} error: {ex.Message}", "PreloadManager"); }
+        finally
         {
-            try
-            {
-                await _concurrencyThrottler.WaitAsync(token);
-                if (token.IsCancellationRequested) return;
-
-                await taskFunc();
-            }
-            catch (OperationCanceledException)
-            {
-                Logger.Info($"[Preload] Module {moduleName} cancelled.", "PreloadManager");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"[Preload] Module {moduleName} error: {ex.Message}", "PreloadManager");
-            }
-            finally
-            {
-                _concurrencyThrottler.Release();
-                Interlocked.Increment(ref _completedModules);
-                PreloadProgressChanged?.Invoke(moduleName, _completedModules, _totalModules);
-            }
+            if (entered) { try { _concurrencyThrottler.Release(); } catch (ObjectDisposedException) { } }
+            PreloadProgressChanged?.Invoke(moduleName, Interlocked.Increment(ref _completedModules), TotalModules);
         }
+    }
 
-        public async Task PreloadDebloatAsync(DebloatManager? debloatManager, CancellationToken token)
+    private static async Task PopulateAsync<T>(PreloadModuleCache<List<T>> cache, Func<Task<List<T>>>? load)
+    {
+        if (load == null) return;
+        cache.Status = PreloadStatus.Scanning;
+        try { cache.Data = await load(); cache.LastUpdated = DateTime.Now; cache.Status = PreloadStatus.Ready; }
+        catch (Exception ex) { cache.ErrorMessage = ex.Message; cache.Status = PreloadStatus.Failed; }
+    }
+
+    public Task PreloadDebloatAsync(DebloatManager? m, CancellationToken _) => PopulateAsync(DebloatCache, m == null ? null : async () => (await m.ScanPackagesAsync()).Packages.ToList());
+    public Task PreloadServicesAsync(ServiceManager? m, CancellationToken _) => PopulateAsync(ServiceCache, m == null ? null : async () => (await m.GetAllServicesAsync()).ToList());
+    public Task PreloadStartupAsync(StartupManager? m, CancellationToken _) => PopulateAsync(StartupCache, m == null ? null : async () => (await m.GetStartupItemsAsync()).ToList());
+    public Task PreloadSecurityAsync(SecurityScanner? m, CancellationToken _) => PopulateAsync(SecurityCache, m == null ? null : async () => (await m.ScanModulesAsync()).ToList());
+    public Task PreloadCleanerAsync(CleanerEngine? m, CancellationToken _) => PopulateAsync(CleanerCache, m == null ? null : async () => (await m.ScanAllAsync()).ToList());
+    public Task PreloadSnapshotsAsync(SnapshotEngine? e, CancellationToken _) => PopulateAsync(SnapshotCache, e == null ? null : () => Task.FromResult(e.GetAllSnapshots().ToList()));
+    public Task PreloadLogsAsync(CancellationToken _) => PopulateAsync(LogCache, () => Task.FromResult(Logger.GetRecentLogs().Select(l => l.ToString()).ToList()));
+
+    public async Task PreloadGamesAsync(GameDiscoveryEngine? discovery, GameProfileRepository? repo, CancellationToken token)
+    {
+        if (repo == null) return;
+        GameDiscoveryCache.Status = PreloadStatus.Scanning;
+        try
         {
-            if (debloatManager == null) return;
-            DebloatCache.Status = PreloadStatus.Scanning;
-            try
+            GameDiscoveryCache.Data = repo.GetAllProfiles().ToList();
+            GameDiscoveryCache.LastUpdated = DateTime.Now;
+            if (discovery != null && !token.IsCancellationRequested)
             {
-                var results = await debloatManager.ScanPackagesAsync();
-                DebloatCache.Data = results.Packages.ToList();
-                DebloatCache.LastUpdated = DateTime.Now;
-                DebloatCache.Status = PreloadStatus.Ready;
+                using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                quickCts.CancelAfter(TimeSpan.FromSeconds(3));
+                try { discovery.MergeDiscoveredIntoRepository(await discovery.DiscoverAllGamesAsync(null, quickCts.Token), repo); }
+                catch (OperationCanceledException) { }
             }
-            catch (Exception ex)
-            {
-                DebloatCache.ErrorMessage = ex.Message;
-                DebloatCache.Status = PreloadStatus.Failed;
-            }
+            GameDiscoveryCache.Data = repo.GetAllProfiles().ToList();
+            GameDiscoveryCache.LastUpdated = DateTime.Now;
+            GameDiscoveryCache.Status = PreloadStatus.Ready;
         }
+        catch (Exception ex) { GameDiscoveryCache.ErrorMessage = ex.Message; GameDiscoveryCache.Status = PreloadStatus.Failed; }
+    }
 
-        public async Task PreloadServicesAsync(ServiceManager? serviceManager, CancellationToken token)
-        {
-            if (serviceManager == null) return;
-            ServiceCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var services = await serviceManager.GetAllServicesAsync();
-                ServiceCache.Data = services.ToList();
-                ServiceCache.LastUpdated = DateTime.Now;
-                ServiceCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                ServiceCache.ErrorMessage = ex.Message;
-                ServiceCache.Status = PreloadStatus.Failed;
-            }
-        }
+    public void Cancel() { try { _preloadCts?.Cancel(); } catch { } }
 
-        public async Task PreloadStartupAsync(StartupManager? startupManager, CancellationToken token)
-        {
-            if (startupManager == null) return;
-            StartupCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var items = await startupManager.GetStartupItemsAsync();
-                StartupCache.Data = items.ToList();
-                StartupCache.LastUpdated = DateTime.Now;
-                StartupCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                StartupCache.ErrorMessage = ex.Message;
-                StartupCache.Status = PreloadStatus.Failed;
-            }
-        }
-
-        public async Task PreloadSecurityAsync(SecurityScanner? securityScanner, CancellationToken token)
-        {
-            if (securityScanner == null) return;
-            SecurityCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var mods = await securityScanner.ScanModulesAsync();
-                SecurityCache.Data = mods.ToList();
-                SecurityCache.LastUpdated = DateTime.Now;
-                SecurityCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                SecurityCache.ErrorMessage = ex.Message;
-                SecurityCache.Status = PreloadStatus.Failed;
-            }
-        }
-
-        public async Task PreloadCleanerAsync(CleanerEngine? cleanerEngine, CancellationToken token)
-        {
-            if (cleanerEngine == null) return;
-            CleanerCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var results = await cleanerEngine.ScanAllAsync();
-                CleanerCache.Data = results.ToList();
-                CleanerCache.LastUpdated = DateTime.Now;
-                CleanerCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                CleanerCache.ErrorMessage = ex.Message;
-                CleanerCache.Status = PreloadStatus.Failed;
-            }
-        }
-
-        public Task PreloadSnapshotsAsync(SnapshotEngine? snapshotEngine, CancellationToken token)
-        {
-            if (snapshotEngine == null) return Task.CompletedTask;
-            SnapshotCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var snaps = snapshotEngine.GetAllSnapshots();
-                SnapshotCache.Data = snaps.ToList();
-                SnapshotCache.LastUpdated = DateTime.Now;
-                SnapshotCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                SnapshotCache.ErrorMessage = ex.Message;
-                SnapshotCache.Status = PreloadStatus.Failed;
-            }
-            return Task.CompletedTask;
-        }
-
-        public Task PreloadLogsAsync(CancellationToken token)
-        {
-            LogCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                var logs = Logger.RecentLogs.Select(l => l.ToString()).ToList();
-                LogCache.Data = logs.ToList();
-                LogCache.LastUpdated = DateTime.Now;
-                LogCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                LogCache.ErrorMessage = ex.Message;
-                LogCache.Status = PreloadStatus.Failed;
-            }
-            return Task.CompletedTask;
-        }
-
-        public async Task PreloadGamesAsync(GameDiscoveryEngine? discoveryEngine, GameProfileRepository? repo, CancellationToken token)
-        {
-            if (repo == null) return;
-            GameDiscoveryCache.Status = PreloadStatus.Scanning;
-            try
-            {
-                // Instant load from repo first
-                var initial = repo.GetAllProfiles().ToList();
-                GameDiscoveryCache.Data = initial;
-                GameDiscoveryCache.LastUpdated = DateTime.Now;
-
-                if (discoveryEngine != null && !token.IsCancellationRequested)
-                {
-                    using var quickCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    quickCts.CancelAfter(TimeSpan.FromSeconds(3));
-                    try
-                    {
-                        var discovered = await discoveryEngine.DiscoverAllGamesAsync(null, quickCts.Token);
-                        foreach (var g in discovered)
-                        {
-                            repo.AddOrUpdateProfile(g);
-                        }
-                    }
-                    catch (OperationCanceledException) { }
-                }
-
-                var all = repo.GetAllProfiles().ToList();
-                GameDiscoveryCache.Data = all;
-                GameDiscoveryCache.LastUpdated = DateTime.Now;
-                GameDiscoveryCache.Status = PreloadStatus.Ready;
-            }
-            catch (Exception ex)
-            {
-                GameDiscoveryCache.ErrorMessage = ex.Message;
-                GameDiscoveryCache.Status = PreloadStatus.Ready;
-            }
-        }
-
-        public void Cancel()
-        {
-            _preloadCts?.Cancel();
-        }
-
-        public void Dispose()
-        {
-            if (!_disposed)
-            {
-                _disposed = true;
-                _preloadCts?.Cancel();
-                _preloadCts?.Dispose();
-                _concurrencyThrottler.Dispose();
-            }
-        }
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Interlocked.CompareExchange(ref _instance, null, this);
+        var cts = Interlocked.Exchange(ref _preloadCts, null);
+        try { cts?.Cancel(); cts?.Dispose(); } catch { }
+        _concurrencyThrottler.Dispose();
     }
 }

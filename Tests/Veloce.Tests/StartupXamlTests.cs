@@ -14,12 +14,13 @@ namespace Veloce.Tests
             await WpfTestHost.RunAsync(() =>
             {
                 Assert.NotNull(Application.Current.Resources);
-                // Assert.NotNull("BgMainBrush"));
-                // Assert.NotNull("PrimaryButton"));
-                // Assert.NotNull("ActionCardButton"));
-                // Assert.NotNull("FilterPillButton"));
-                // Assert.NotNull("SurfaceCard"));
-                // Assert.NotNull("NavButton"));
+                Assert.NotNull(Application.Current.TryFindResource("BgMainBrush"));
+                Assert.NotNull(Application.Current.TryFindResource("OnBrandBrush"));
+                Assert.NotNull(Application.Current.TryFindResource("PrimaryButton"));
+                Assert.NotNull(Application.Current.TryFindResource("ActionCardButton"));
+                Assert.NotNull(Application.Current.TryFindResource("FilterPillButton"));
+                Assert.NotNull(Application.Current.TryFindResource("SurfaceCard"));
+                Assert.NotNull(Application.Current.TryFindResource("NavButton"));
             });
         }
 

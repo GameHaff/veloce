@@ -4,256 +4,347 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Veloce.Core.Configuration;
+using Veloce.Core.Localization;
 using Veloce.Core.Logging;
 using Veloce.Core.Models;
+using Veloce.Core.PowerBroker;
 using Veloce.Core.Snapshot;
 using Veloce.Optimization.Optimizers;
 
-namespace Veloce.Optimization
+namespace Veloce.Optimization;
+
+public class BoostEngine
 {
-    public class BoostEngine
+    private readonly SnapshotEngine _snapshotEngine;
+    private readonly List<IOptimizer> _optimizers = [];
+    private readonly List<ISystemAudit> _systemAudits = [];
+    private readonly PowerBrokerClient _brokerClient;
+
+    public IReadOnlyList<IOptimizer> Optimizers => _optimizers;
+    public IReadOnlyList<ISystemAudit> SystemAudits => _systemAudits;
+    public bool SupportsProcessOnlyBoost => _optimizers.Any(o => o.Id == "ProcessPriority");
+
+    public BoostEngine(SnapshotEngine snapshotEngine) : this(snapshotEngine, CreateDefaultOptimizers(), CreateDefaultAudits(), new PowerBrokerClient()) { }
+    public BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers) : this(snapshotEngine, optimizers, Array.Empty<ISystemAudit>(), new PowerBrokerClient()) { }
+
+    internal BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers, IEnumerable<ISystemAudit> audits, PowerBrokerClient brokerClient)
     {
-        private readonly SnapshotEngine _snapshotEngine;
-        private readonly List<IOptimizer> _optimizers = new();
-        private readonly List<ISystemAudit> _systemAudits = new();
+        _snapshotEngine = snapshotEngine;
+        _optimizers.AddRange(optimizers);
+        _systemAudits.AddRange(audits);
+        _brokerClient = brokerClient;
+    }
 
-        public IReadOnlyList<IOptimizer> Optimizers => _optimizers;
-        public IReadOnlyList<ISystemAudit> SystemAudits => _systemAudits;
+    private static IOptimizer[] CreateDefaultOptimizers() =>
+    [
+        new PowerPlanOptimizer(new BrokerPowerSchemeSetter()), new ProcessPriorityOptimizer(), new TimerResolutionOptimizer(),
+        new ProcessEcoQosOptimizer(), new MouseAccelerationOptimizer(), new GameModeOptimizer(), new RegistryOptimizer(),
+        new CoreParkingOptimizer(), new GameDvrOptimizer(), new WindowedGameFlipOptimizer(), new WindowsCopilotOptimizer(),
+        new WindowsRecallOptimizer(), new WindowsWidgetsOptimizer(), new BuiltInAppAiOptimizer(),
+        new WindowsUpdateDriverPolicyOptimizer(), new WindowsUpdateNoAutoRebootOptimizer(),
+        new OsTelemetryPolicyOptimizer(), new NvidiaTelemetryOptimizer(), new NetworkDnsOptimizer()
+    ];
 
-        public BoostEngine(SnapshotEngine snapshotEngine)
+    private static ISystemAudit[] CreateDefaultAudits() =>
+        [new HagsOptimizer(), new HpetQueryOptimizer(), new BcdQueryOptimizer(), new VbsHvciQueryAudit()];
+
+    public async Task<BoostSummary> BoostAsync(
+        string gameName, string processName, PerformanceProfileType profile,
+        Process? gameProcess = null, GameSessionRecord? session = null, GameProfile? requestedProfile = null,
+        bool processOnly = false, PowerPlanApproval? approvedPowerPlan = null,
+        OptimizationScope? scopeFilter = null, IReadOnlyCollection<string>? selectedOptimizerIds = null)
+    {
+        var summary = new BoostSummary { SessionId = session?.Id ?? Guid.NewGuid().ToString("N"), GameName = gameName, Profile = profile, Timestamp = DateTime.UtcNow };
+        var config = ConfigurationManager.Current;
+        Logger.Info($"=== Initiating Veloce Boost for '{gameName}' ({profile} Profile) ===", "BoostEngine");
+
+        if (!processOnly && approvedPowerPlan == null && scopeFilter != OptimizationScope.Session && selectedOptimizerIds == null)
         {
-            _snapshotEngine = snapshotEngine;
-
-            // Register modular optimizers in priority order
-            _optimizers.Add(new PowerPlanOptimizer());
-            _optimizers.Add(new ProcessPriorityOptimizer());
-            _optimizers.Add(new GameModeOptimizer());
-            _optimizers.Add(new RegistryOptimizer());
-            _optimizers.Add(new CoreParkingOptimizer());
-            _optimizers.Add(new TimerResolutionOptimizer());
-            
-            // Register System Audits
-            _systemAudits.Add(new HagsOptimizer());
-            _systemAudits.Add(new HpetQueryOptimizer());
-            _systemAudits.Add(new BcdQueryOptimizer());
-        }
-
-        public BoostEngine(SnapshotEngine snapshotEngine, IEnumerable<IOptimizer> optimizers)
-        {
-            _snapshotEngine = snapshotEngine;
-            _optimizers.AddRange(optimizers);
-        }
-
-        public async Task<BoostSummary> BoostAsync(string gameName, string processName, PerformanceProfileType profile, Process? gameProcess = null)
-        {
-            var summary = new BoostSummary
-            {
-                SessionId = Guid.NewGuid().ToString("N"),
-                GameName = gameName,
-                Profile = profile,
-                Timestamp = DateTime.UtcNow
-            };
-
-            var config = ConfigurationManager.Current;
-            Logger.Info($"=== Initiating Veloce Boost for '{gameName}' ({profile} Profile) ===", "BoostEngine");
-
-            // 1. Run System Audits
-            foreach (var audit in _systemAudits)
+            foreach (var audit in _systemAudits.Where(a => a.Id != "HAGS" || config.EnableHagsOptimization))
             {
                 try
                 {
-                    if (audit.Id == "HAGS" && !config.EnableHagsOptimization) continue;
-
-                    var auditResult = await audit.AuditAsync();
-                    summary.Results.Add(auditResult);
-                    Logger.Info($"[🔍 AUDIT] {audit.Name}: {auditResult.Message}", "BoostEngine");
+                    var r = await audit.AuditAsync().ConfigureAwait(false);
+                    summary.Results.Add(r);
+                    Logger.Info($"[🔍 AUDIT] {audit.Name}: {r.Message}", "BoostEngine");
                 }
-                catch (Exception ex)
-                {
-                    Logger.Error($"Exception during audit {audit.Name}: {ex.Message}", "BoostEngine");
-                }
+                catch (Exception ex) { Logger.Error($"Exception during audit {audit.Name}: {ex.Message}", "BoostEngine"); }
             }
+        }
 
-            // 2. Create Pre-Optimization Snapshot and Persist BEFORE any mutation
-            var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
-            
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
-                summary.FailedCount++;
-                summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
-                return summary;
-            }
+        var snapshot = _snapshotEngine.CreateSnapshot(gameName, processName, profile);
+        snapshot.GameSession = session;
+        snapshot.RequestedProfile = requestedProfile;
+        snapshot.IsPowerPlanExperiment = approvedPowerPlan != null;
+        snapshot.IsPersistent = scopeFilter == OptimizationScope.Persistent;
+        snapshot.ApprovedPowerPlan = approvedPowerPlan;
+        summary.Snapshot = snapshot;
 
-            // 2. Execute Optimizers sequentially with config and risk filtering
-            foreach (var optimizer in _optimizers)
-            {
-                try
-                {
-                    // Evaluate Config and Policy
-                    bool shouldSkip = false;
-                    string skipReason = "";
-
-                    if (optimizer.Id == "CoreParking" && !config.EnableCoreParkingOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Core parking optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "TimerResolution" && !config.EnableTimerResolutionOptimization && profile != PerformanceProfileType.Aggressive)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Timer resolution optimization is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "MemoryWorkingSet" && !config.EnableWorkingSetOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Working set trimming is disabled by default for gaming stability";
-                    }
-                    else if (optimizer.Id == "GameMode" && !config.EnableGameModeOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Game Mode optimizer is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "ProcessPriority" && !config.EnableProcessPriorityOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Process priority adjustment is disabled in Settings";
-                    }
-                    else if (optimizer.Id == "RegistryGamingTweaks" && !config.EnableRegistryOptimization)
-                    {
-                        shouldSkip = true;
-                        skipReason = "Registry optimization is disabled in Settings";
-                    }
-
-                    if (shouldSkip)
-                    {
-                        var skippedResult = new OptimizationResult
-                        {
-                            OptimizerName = optimizer.Name,
-                            RiskLevel = optimizer.RiskLevel,
-                            Status = OptimizerStatus.Skipped,
-                            Message = skipReason,
-                            Duration = TimeSpan.Zero
-                        };
-                        summary.Results.Add(skippedResult);
-                        summary.SkippedCount++;
-                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {skipReason}", "BoostEngine");
-                        continue;
-                    }
-
-                    var result = await optimizer.ApplyAsync(snapshot, profile, gameProcess);
-                    summary.Results.Add(result);
-
-                    if (result.Status == OptimizerStatus.Success)
-                    {
-                        summary.AppliedCount++;
-                        Logger.Info($"[✓ SUCCESS] {optimizer.Name}: {result.Message}", "BoostEngine");
-                        
-                        // Atomically persist after successful mutation
-                        if (!_snapshotEngine.SaveSnapshot(snapshot))
-                        {
-                            Logger.Error($"Critical: Failed to persist snapshot after {optimizer.Name}. Halting further optimizations.", "BoostEngine");
-                            bool restored = await RestoreSnapshotAsync(snapshot);
-                            if (!restored) snapshot.RecoveryRequired = true;
-                            break; // Stop further mutations
-                        }
-                    }
-                    else if (result.Status == OptimizerStatus.Skipped || result.Status == OptimizerStatus.Unsupported)
-                    {
-                        summary.SkippedCount++;
-                        Logger.Info($"[○ SKIPPED] {optimizer.Name}: {result.Message}", "BoostEngine");
-                    }
-                    else if (result.Status == OptimizerStatus.Failed)
-                    {
-                        summary.FailedCount++;
-                        Logger.Warning($"[✕ FAILED] {optimizer.Name}: {result.Message}. Halting further optimizations.", "BoostEngine");
-                        
-                        // Stop and initiate rollback on mutation failure
-                        bool restored = await RestoreSnapshotAsync(snapshot);
-                        if (!restored) snapshot.RecoveryRequired = true;
-                        break;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    summary.FailedCount++;
-                    summary.Results.Add(new OptimizationResult
-                    {
-                        OptimizerName = optimizer.Name,
-                        RiskLevel = optimizer.RiskLevel,
-                        Status = OptimizerStatus.Failed,
-                        Message = ex.Message
-                    });
-                    Logger.Error($"Critical exception in {optimizer.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
-                    bool restored = await RestoreSnapshotAsync(snapshot);
-                    if (!restored) snapshot.RecoveryRequired = true;
-                    break;
-                }
-            }
-
-            // 3. Final persist to record all statuses
-            summary.Snapshot = snapshot;
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error($"Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
-                summary.PersistenceFailed = true;
-            }
-
-            Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
+        if (!_snapshotEngine.SaveSnapshot(snapshot))
+        {
+            Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
+            summary.FailedCount++;
+            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
+            summary.PersistenceFailed = true;
+            snapshot.IsPersisted = snapshot.IsActive = false;
+            snapshot.ApplyFailed = true;
             return summary;
         }
 
-        public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
+        var candidates = _optimizers.Where(opt =>
+            approvedPowerPlan != null ? opt.Id == "PowerPlan" :
+            processOnly ? opt.Id == "ProcessPriority" :
+            (!scopeFilter.HasValue || opt.Scope == scopeFilter.Value) && (selectedOptimizerIds == null || selectedOptimizerIds.Contains(opt.Id, StringComparer.OrdinalIgnoreCase))).ToArray();
+
+        var handledByBatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (scopeFilter == OptimizationScope.Persistent && !_brokerClient.IsElevatedInstance)
         {
-            Logger.Info($"=== Restoring Snapshot [{snapshot.Id}] for '{snapshot.GameName}' ===", "BoostEngine");
-            bool allSuccessful = true;
-
-            foreach (var optimizer in _optimizers.AsEnumerable().Reverse())
-            {
-                try
-                {
-                    var res = await optimizer.RestoreAsync(snapshot);
-                    if (res.Status == OptimizerStatus.Failed)
-                    {
-                        allSuccessful = false;
-                        Logger.Warning($"Failed to restore {optimizer.Name}: {res.Message}", "BoostEngine");
-                    }
-                    else if (res.Status == OptimizerStatus.Success)
-                    {
-                        Logger.Info($"Restored {optimizer.Name}: {res.Message}", "BoostEngine");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    allSuccessful = false;
-                    Logger.Error($"Exception restoring {optimizer.Name}: {ex.Message}", "BoostEngine");
-                }
-            }
-
-            if (allSuccessful)
-            {
-                snapshot.IsRestored = true;
-                snapshot.RestoredAt = DateTime.UtcNow;
-                snapshot.IsActive = false;
-                snapshot.RecoveryRequired = false;
-            }
-            else
-            {
-                snapshot.IsRestored = false;
-                snapshot.IsActive = true;
-                snapshot.RecoveryRequired = true;
-            }
-
-            if (!_snapshotEngine.SaveSnapshot(snapshot))
-            {
-                Logger.Error($"Critical: Failed to persist snapshot state during restore. Snapshot memory state marked as requiring recovery.", "BoostEngine");
-                snapshot.RecoveryRequired = true;
-                return false;
-            }
-
-            Logger.Info($"Restore completed for snapshot [{snapshot.Id}]. Success: {allSuccessful}", "BoostEngine");
-            return allSuccessful;
+            var batchCandidates = candidates.Where(o => o.RequiresElevation && o is IBatchBrokerCapableOptimizer && o.IsSupported() && (selectedOptimizerIds != null || BoostPolicy.IsOptimizerEnabledInConfig(o.Id, config, requestedProfile))).ToArray();
+            if (batchCandidates.Length >= 2)
+                await ExecuteElevatedBatchAsync(batchCandidates, snapshot, profile, summary, handledByBatch).ConfigureAwait(false);
         }
+
+        foreach (var opt in candidates)
+        {
+            if (handledByBatch.Contains(opt.Id) || summary.FailedCount > 0) continue;
+            try
+            {
+                bool enabled = selectedOptimizerIds != null || approvedPowerPlan != null || BoostPolicy.IsOptimizerEnabledInConfig(opt.Id, config, requestedProfile);
+                OptimizationResult res = !opt.IsSupported()
+                    ? new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Unsupported, Message = "Not supported on this Windows build or hardware." }
+                    : !enabled
+                        ? new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Skipped, MessageKey = "Opt_DisabledInSettings", Message = LocalizationManager.Instance["Opt_DisabledInSettings"] }
+                        : await opt.ApplyAsync(snapshot, profile, gameProcess).ConfigureAwait(false);
+
+                RecordApplyResult(summary, snapshot, opt, res);
+                if (res.Status == OptimizerStatus.Success && !_snapshotEngine.SaveSnapshot(snapshot))
+                {
+                    Logger.Error($"Critical: Failed to persist snapshot after {opt.Name}. Halting further optimizations.", "BoostEngine");
+                    summary.FailedCount++;
+                    summary.PersistenceFailed = true;
+                    summary.Results.Add(new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Failed, Message = "Snapshot persistence failed after optimization." });
+                    await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+                    break;
+                }
+                if (res.Status == OptimizerStatus.Failed)
+                {
+                    if (approvedPowerPlan != null && snapshot.Items.Any(i => i.NeedsRestore && i.AfterActualValue == null)) snapshot.RecoveryRequired = true;
+                    else
+                    {
+                        if (snapshot.Items.Any(i => i.Category == opt.Id && i.IsMutated))
+                            _snapshotEngine.SaveSnapshot(snapshot);
+                        await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+                    }
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                summary.FailedCount++;
+                summary.Results.Add(new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Failed, Message = ex.Message });
+                Logger.Error($"Critical exception in {opt.Name}: {ex.Message}. Halting further optimizations.", "BoostEngine");
+                _snapshotEngine.SaveSnapshot(snapshot);
+                await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+                break;
+            }
+        }
+
+        snapshot.ApplyFailed = summary.FailedCount != 0;
+        if (!snapshot.Items.Any(i => i.IsMutated)) snapshot.IsActive = false;
+        if (!_snapshotEngine.SaveSnapshot(snapshot))
+        {
+            Logger.Error("Critical: Final snapshot persistence failed. Snapshot state is memory-only and may require recovery.", "BoostEngine");
+            snapshot.IsPersisted = false;
+            summary.PersistenceFailed = true;
+        }
+        Logger.Info($"Boost completed: {summary.AppliedCount} applied, {summary.SkippedCount} skipped, {summary.FailedCount} failed", "BoostEngine");
+        return summary;
+    }
+
+    public Task<BoostSummary> ApplyPersistentTweaksAsync(IReadOnlyCollection<string> optimizerIds, PerformanceProfileType profile = PerformanceProfileType.Gaming) =>
+        BoostAsync("System Tweaks", "System", profile, scopeFilter: OptimizationScope.Persistent, selectedOptimizerIds: optimizerIds);
+
+    private static void RecordApplyResult(BoostSummary summary, SnapshotRecord snapshot, IOptimizer opt, OptimizationResult result)
+    {
+        summary.Results.Add(result);
+        if (result.Status == OptimizerStatus.Success) { summary.AppliedCount++; Logger.Info($"[✓ SUCCESS] {opt.Name}: {result.Message}", "BoostEngine"); }
+        else if (result.Status is OptimizerStatus.Skipped or OptimizerStatus.Unsupported)
+        {
+            summary.SkippedCount++;
+            snapshot.SkippedOptimizations.Add(new(opt.Name, result.Message, result.MessageKey));
+            Logger.Info($"[○ SKIPPED] {opt.Name}: {result.Message}", "BoostEngine");
+        }
+        else { summary.FailedCount++; Logger.Warning($"[✕ FAILED] {opt.Name}: {result.Message}. Halting further optimizations.", "BoostEngine"); }
+    }
+
+    private async Task ExecuteElevatedBatchAsync(IReadOnlyList<IOptimizer> batchCandidates, SnapshotRecord snapshot, PerformanceProfileType profile, BoostSummary summary, HashSet<string> handledByBatch)
+    {
+        var perOptimizer = new List<(IOptimizer Optimizer, IBatchBrokerCapableOptimizer Capable, IReadOnlyList<PreparedBrokerChange> Prepared)>();
+        var allActions = new List<PowerBrokerActionItem>();
+        foreach (var opt in batchCandidates)
+        {
+            if (opt is not IBatchBrokerCapableOptimizer capable) continue;
+            try
+            {
+                var prepared = capable.PrepareApplyBatch(snapshot, profile);
+                if (prepared.Count == 0)
+                {
+                    if (capable.HasPendingLocalChanges()) continue;
+                    handledByBatch.Add(opt.Id);
+                    RecordApplyResult(summary, snapshot, opt, RegistryDwordChange.Result(opt, OptimizerStatus.Skipped, "The setting already has the selected value."));
+                    continue;
+                }
+                perOptimizer.Add((opt, capable, prepared));
+                allActions.AddRange(prepared.Select(p => p.Action));
+            }
+            catch (Exception ex)
+            {
+                handledByBatch.Add(opt.Id);
+                foreach (var (_, _, alreadyPrepared) in perOptimizer)
+                    foreach (var p in alreadyPrepared)
+                        p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false);
+                summary.FailedCount++;
+                summary.Results.Add(RegistryDwordChange.Result(opt, OptimizerStatus.Failed, ex.Message));
+                _snapshotEngine.SaveSnapshot(snapshot);
+                await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+                return;
+            }
+        }
+        if (allActions.Count == 0) return;
+        PowerBrokerResult batchResult;
+        try { batchResult = await _brokerClient.ExecuteBatchAsync(allActions).ConfigureAwait(false); }
+        catch (OperationCanceledException ex)
+        {
+            foreach (var (opt, _, prepared) in perOptimizer)
+            {
+                handledByBatch.Add(opt.Id);
+                foreach (var p in prepared) p.SnapshotItem.RecordObservedValue(p.SnapshotItem.BeforeValue, false);
+                summary.FailedCount++;
+                summary.Results.Add(RegistryDwordChange.Result(opt, OptimizerStatus.Failed, ex.Message));
+            }
+            _snapshotEngine.SaveSnapshot(snapshot);
+            await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+            return;
+        }
+        catch (Exception ex)
+        {
+            foreach (var (opt, capable, prepared) in perOptimizer)
+            {
+                handledByBatch.Add(opt.Id);
+                var failSlice = prepared.Select((p, idx) => new PowerBrokerActionResult { Index = idx, ActionType = p.Action.ActionType, Outcome = PowerBrokerOutcome.Failed, Message = ex.Message }).ToArray();
+                try { RecordApplyResult(summary, snapshot, opt, capable.FinalizeBatchApply(snapshot, prepared, failSlice)); }
+                catch (Exception finEx)
+                {
+                    summary.FailedCount++;
+                    summary.Results.Add(RegistryDwordChange.Result(opt, OptimizerStatus.Failed, finEx.Message));
+                }
+            }
+            _snapshotEngine.SaveSnapshot(snapshot);
+            await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+            return;
+        }
+        int offset = 0;
+        foreach (var (opt, capable, prepared) in perOptimizer)
+        {
+            handledByBatch.Add(opt.Id);
+            var slice = batchResult.ActionResults.Skip(offset).Take(prepared.Count).ToArray();
+            if (slice.Length == 0 && batchResult.Outcome != PowerBrokerOutcome.Applied)
+                slice = prepared.Select((p, idx) => new PowerBrokerActionResult { Index = idx, ActionType = p.Action.ActionType, Outcome = batchResult.Outcome, Message = batchResult.Message }).ToArray();
+            try
+            {
+                RecordApplyResult(summary, snapshot, opt, capable.FinalizeBatchApply(snapshot, prepared, slice));
+            }
+            catch (Exception finEx)
+            {
+                summary.FailedCount++;
+                summary.Results.Add(RegistryDwordChange.Result(opt, OptimizerStatus.Failed, finEx.Message));
+            }
+            offset += prepared.Count;
+        }
+        if (summary.FailedCount > 0)
+        {
+            _snapshotEngine.SaveSnapshot(snapshot);
+            await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+        }
+        else if (!_snapshotEngine.SaveSnapshot(snapshot))
+        {
+            summary.FailedCount++;
+            summary.PersistenceFailed = true;
+            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Snapshot persistence failed after batch optimization." });
+            await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<bool> RestoreSnapshotAsync(SnapshotRecord snapshot)
+    {
+        var result = await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
+        return result.SettingsRestored && result.Saved;
+    }
+
+    public async Task<SnapshotRestoreResult?> ResolveRestoreConflictAsync(SnapshotRecord snapshot, int itemIndex, string expectedCurrentValue, bool keepCurrentValue)
+    {
+        if (snapshot.IsRestored || itemIndex < 0 || itemIndex >= snapshot.Items.Count) return null;
+        var item = snapshot.Items[itemIndex];
+        if (!item.HasRestoreConflict || !string.Equals(item.RestoreConflictValue, expectedCurrentValue, StringComparison.OrdinalIgnoreCase) ||
+            _optimizers.FirstOrDefault(c => c.Id == item.Category) is not { } optimizer) return null;
+        var previous = item.LastConflictDecision;
+        item.LastConflictDecision = new(expectedCurrentValue, keepCurrentValue, DateTime.UtcNow);
+        if (!_snapshotEngine.SaveSnapshot(snapshot)) { item.LastConflictDecision = previous; return new SnapshotRestoreResult(false, false); }
+        item.AuthorizeConflictDecision = true;
+        try { return await RestoreWithResultAsync(snapshot, optimizer, item).ConfigureAwait(false); }
+        finally { item.AuthorizeConflictDecision = false; }
+    }
+
+    public async Task<SnapshotRestoreResult> RestoreWithResultAsync(SnapshotRecord snapshot, IOptimizer? only = null, SnapshotItem? targetItem = null)
+    {
+        if (!snapshot.IsRestored)
+        {
+            Logger.Info($"Restoring snapshot {snapshot.Id} for {snapshot.GameName}", "BoostEngine");
+            foreach (var opt in only == null ? _optimizers.AsEnumerable().Reverse() : [only])
+            {
+                var items = snapshot.Items.Where(i => i.Category == opt.Id && i.NeedsRestore && (targetItem == null || ReferenceEquals(i, targetItem))).ToArray();
+                if (items.Length == 0) continue;
+                if (targetItem != null || items.Length > 1)
+                {
+                    foreach (var item in items)
+                    {
+                        try { ApplyRestoreOutcome(item, await opt.RestoreItemAsync(snapshot, item).ConfigureAwait(false)); }
+                        catch (Exception ex)
+                        {
+                            item.RestoreStatus = OptimizerStatus.Failed;
+                            item.RestoreError = ex.Message;
+                            Logger.Error($"Exception restoring {opt.Name} ({item.TargetName}): {ex.Message}", "BoostEngine");
+                        }
+                    }
+                }
+                else
+                {
+                    try { ApplyRestoreOutcome(items[0], await opt.RestoreAsync(snapshot).ConfigureAwait(false)); }
+                    catch (Exception ex)
+                    {
+                        items[0].RestoreStatus = OptimizerStatus.Failed;
+                        items[0].RestoreError = ex.Message;
+                        Logger.Error($"Exception restoring {opt.Name}: {ex.Message}", "BoostEngine");
+                    }
+                }
+            }
+            bool failed = snapshot.Items.Any(i => i.NeedsRestore);
+            snapshot.IsRestored = !failed && !snapshot.Items.Any(i => i.ExternalValueKept);
+            snapshot.RestoredAt = snapshot.IsRestored ? DateTime.UtcNow : null;
+            snapshot.IsActive = failed;
+            snapshot.RecoveryRequired = failed && (only == null || snapshot.Items.Any(i => i.NeedsRestore && (i.Category == only.Id || i.RestoreStatus == OptimizerStatus.Failed)));
+        }
+        bool saved = _snapshotEngine.SaveSnapshot(snapshot);
+        if (!saved) snapshot.IsPersisted = false;
+        bool satisfied = targetItem != null ? !targetItem.NeedsRestore : !snapshot.Items.Any(i => (only == null || i.Category == only.Id) && i.NeedsRestore);
+        return new SnapshotRestoreResult(satisfied, saved);
+    }
+
+    private static void ApplyRestoreOutcome(SnapshotItem item, OptimizationResult result)
+    {
+        item.RestoreStatus = result.RestoreAlreadySatisfied ? OptimizerStatus.Success : result.Status;
+        item.ExternalValueKept = result.RestoreExternalValueKept;
+        if (item.RestoreStatus == OptimizerStatus.Success || result.RestoreExternalValueKept) { item.RestoreError = null; item.RestoreConflictValue = null; }
+        else { item.RestoreError = result.Message; item.RestoreConflictValue = result.RestoreConflictValue ?? item.RestoreConflictValue; }
     }
 }

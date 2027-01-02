@@ -20,12 +20,18 @@ namespace Veloce.Core.Models
                 _ => Status.ToString()
             })
             : Status.ToString();
+        public bool RestoreAlreadySatisfied { get; set; }
+        public string? RestoreConflictValue { get; set; }
+        public bool RestoreExternalValueKept { get; set; }
         public string Message { get; set; } = string.Empty;
+        public string? MessageKey { get; set; }
         public string BeforeValue { get; set; } = string.Empty;
         public string TargetValue { get; set; } = string.Empty;
         public string ActualValue { get; set; } = string.Empty;
         public TimeSpan Duration { get; set; }
     }
+
+    public sealed record SnapshotRestoreResult(bool SettingsRestored, bool Saved);
 
     public class BoostSummary
     {

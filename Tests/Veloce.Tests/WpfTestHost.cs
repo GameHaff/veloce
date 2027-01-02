@@ -48,6 +48,14 @@ namespace Veloce.Tests
         {
             resources.MergedDictionaries.Add(new ResourceDictionary
             {
+                Source = new Uri("pack://application:,,,/Veloce;component/Themes/Colors.Dark.xaml", UriKind.Absolute)
+            });
+            resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/Veloce;component/Themes/Icons.xaml", UriKind.Absolute)
+            });
+            resources.MergedDictionaries.Add(new ResourceDictionary
+            {
                 Source = new Uri("pack://application:,,,/Veloce;component/Themes/Theme.xaml", UriKind.Absolute)
             });
             resources["BoolToVis"] = new BoolToVisibilityConverter();
@@ -58,6 +66,12 @@ namespace Veloce.Tests
             resources["CountToVis"] = new CountToVisibilityConverter();
             resources["InvertBool"] = new InverseBoolConverter();
             resources["InverseBool"] = new InverseBoolConverter();
+            resources["StatusBgConverter"] = new StatusBgConverter();
+            resources["StatusTextConverter"] = new StatusTextConverter();
+            resources["StringEquals"] = new StringEqualsConverter();
+            resources["MetricSeverity"] = new MetricSeverityConverter();
+            resources["LogLevel"] = new LogLevelConverter();
+            resources["StripEmoji"] = new StripLeadingEmojiConverter();
         }
     }
 }

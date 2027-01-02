@@ -2,19 +2,46 @@ name: Windows build and tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, development/veloce-2.0]
   pull_request:
   workflow_dispatch:
+    inputs:
+      portable:
+        description: Build and verify a self-contained Windows x64 executable
+        type: boolean
+        default: false
+      compare_performance:
+        description: Compare idle performance with previous verified builds
+        type: boolean
+        default: false
+      baseline_run_id:
+        description: Workflow run ID containing the verified baseline Veloce-Windows-x64 artifact
+        type: string
+        default: ''
+      previous_run_id:
+        description: Workflow run ID containing the previous verified veloce-portable-win-x64 artifact
+        type: string
+        default: ''
+      host_integration:
+        description: Run real Windows discovery, file, service, and crash recovery checks
+        type: boolean
+        default: false
+      record_demo:
+        description: Record a 30fps MP4 animation & layout demo video on Windows
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: windows-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.host_integration || false }}-${{ inputs.record_demo || false }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build-and-test:
+    if: github.event_name != 'workflow_dispatch' || !inputs.record_demo
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -24,10 +51,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install .NET 8 SDK
+      - name: Install .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore dependencies
         run: dotnet restore Veloce.sln
@@ -37,22 +64,257 @@ jobs:
         run: dotnet build Veloce.sln --configuration Release --no-restore
 
       - name: Build portable Windows executable
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
         run: >-
           dotnet publish Source/Veloce.App/Veloce.App.csproj --configuration Release
           --runtime win-x64 --self-contained true --output Build/Standalone
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=None -p:DebugSymbols=false
 
+      - name: Publish power broker as a self-contained executable
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        run: >-
+          dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj --configuration Release
+          --runtime win-x64 --self-contained true --output Build/Broker
+          -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+
+      - name: Place the self-contained power broker in the portable output
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: powershell
+        run: |
+          Copy-Item Build/Broker/Veloce.PowerBroker.exe Build/Standalone/Veloce.PowerBroker.exe -Force
+          Remove-Item Build/Standalone/Veloce.PowerBroker.dll, Build/Standalone/Veloce.PowerBroker.deps.json, Build/Standalone/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
+
+      - name: Build portable win-arm64 executable & broker
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          dotnet publish Source/Veloce.App/Veloce.App.csproj --configuration Release `
+            --runtime win-arm64 --self-contained true --output Build/Portable-win-arm64 `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None -p:DebugSymbols=false
+          if ($LASTEXITCODE -ne 0) { throw 'win-arm64 Veloce.App publish failed.' }
+
+          dotnet publish Source/Veloce.PowerBroker/Veloce.PowerBroker.csproj --configuration Release `
+            --runtime win-arm64 --self-contained true --output Build/Broker-arm64 `
+            -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+          if ($LASTEXITCODE -ne 0) { throw 'win-arm64 Veloce.PowerBroker publish failed.' }
+
+          Copy-Item Build/Broker-arm64/Veloce.PowerBroker.exe Build/Portable-win-arm64/Veloce.PowerBroker.exe -Force
+          Remove-Item Build/Portable-win-arm64/Veloce.PowerBroker.dll, Build/Portable-win-arm64/Veloce.PowerBroker.deps.json, Build/Portable-win-arm64/Veloce.PowerBroker.runtimeconfig.json -ErrorAction SilentlyContinue
+          if (!(Test-Path Build/Portable-win-arm64/Veloce.exe) -or !(Test-Path Build/Portable-win-arm64/Veloce.PowerBroker.exe)) {
+            throw 'Missing win-arm64 single-file outputs.'
+          }
+
+      - name: Optional Authenticode signing (when certificate secret configured)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.SIGN_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
+            Write-Host 'SIGN_CERT_BASE64 not configured; continuing with unsigned verification build.'
+            return
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing.pfx'
+          try {
+            [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+            $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signTool) { throw 'signtool.exe not found on runner.' }
+            foreach ($target in @(
+              'Build/Standalone/Veloce.exe',
+              'Build/Standalone/Veloce.PowerBroker.exe',
+              'Build/Portable-win-arm64/Veloce.exe',
+              'Build/Portable-win-arm64/Veloce.PowerBroker.exe'
+            )) {
+              if (Test-Path $target) {
+                & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD $target
+                if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target" }
+              }
+            }
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Build Windows installer
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.SIGN_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $compiler)) { throw 'Inno Setup 6 is not installed on this runner.' }
+          [xml]$appXml = Get-Content -Path Source/Veloce.App/Veloce.App.csproj -Encoding UTF8
+          $appVersion = ($appXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($appVersion)) { $appVersion = '2.0.0.0' }
+          elseif ($appVersion -match '^\d+\.\d+\.\d+$') { $appVersion = "$appVersion.0" }
+          $presentMonFile = ./Scripts/Ensure-PresentMon.ps1
+          if ([string]::IsNullOrWhiteSpace($presentMonFile) -or !(Test-Path -LiteralPath $presentMonFile)) {
+            throw 'Failed to prepare verified PresentMon 2.6.0 x64 binary for installer.'
+          }
+          & $compiler "/DAppVersion=$appVersion" "/DPresentMonFile=$presentMonFile" Installer/Veloce.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP 'veloce-signing-installer.pfx'
+            try {
+              [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+              $signTool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+              if (-not $signTool) { throw 'signtool.exe not found on runner.' }
+              & $signTool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGN_CERT_PASSWORD Build/Installer/Veloce-Setup-win-x64.exe
+              if ($LASTEXITCODE -ne 0) { throw 'signtool failed for installer.' }
+            } finally {
+              Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+            }
+          }
+
       - name: Verify app startup and capture Windows GUI
         timeout-minutes: 3
         shell: powershell
         run: |
-          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+          if (Test-Path Build/Standalone/Veloce.exe) {
             ./Scripts/Test-WindowsGui.ps1 -Executable Build/Standalone/Veloce.exe
           } else {
             ./Scripts/Test-WindowsGui.ps1
           }
+
+      - name: Verify the app runs unelevated and the broker requests administrator approval
+        shell: powershell
+        run: |
+          $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $tool = Get-ChildItem $kit -Filter mt.exe -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$tool) { throw 'Windows manifest tool is unavailable.' }
+          function Get-RequestedLevel([string]$Exe) {
+            $output = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N') + '.manifest')
+            & $tool.FullName '-nologo' "-inputresource:$Exe;#1" "-out:$output" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract the manifest from $Exe." }
+            [xml]$manifest = Get-Content -LiteralPath $output -Raw
+            return $manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
+          }
+          $appExe = if (Test-Path Build/Standalone/Veloce.exe) {
+            (Resolve-Path Build/Standalone/Veloce.exe).Path
+          } else {
+            (Resolve-Path Source/Veloce.App/bin/Release/net10.0-windows/Veloce.exe).Path
+          }
+          $appLevel = Get-RequestedLevel $appExe
+          if ($null -eq $appLevel -or $appLevel.level -ne 'asInvoker' -or $appLevel.uiAccess -ne 'false') {
+            throw 'The app does not run unelevated.'
+          }
+          $brokerExe = if (Test-Path Build/Standalone/Veloce.PowerBroker.exe) {
+            (Resolve-Path Build/Standalone/Veloce.PowerBroker.exe).Path
+          } else {
+            (Resolve-Path Source/Veloce.PowerBroker/bin/Release/net10.0-windows/Veloce.PowerBroker.exe).Path
+          }
+          $brokerLevel = Get-RequestedLevel $brokerExe
+          if ($null -eq $brokerLevel -or $brokerLevel.level -ne 'requireAdministrator' -or $brokerLevel.uiAccess -ne 'false') {
+            throw 'The power broker does not request administrator approval.'
+          }
+
+      - name: Verify power broker binary execution and security boundaries
+        shell: pwsh
+        run: |
+          $brokerExe = if (Test-Path Build/Standalone/Veloce.PowerBroker.exe) {
+            (Resolve-Path Build/Standalone/Veloce.PowerBroker.exe).Path
+          } else {
+            (Resolve-Path Source/Veloce.PowerBroker/bin/Release/net10.0-windows/Veloce.PowerBroker.exe).Path
+          }
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $brokerDir = Join-Path $env:LOCALAPPDATA 'Veloce\PowerBroker'
+          New-Item -ItemType Directory -Force -Path $brokerDir | Out-Null
+          $staleId = [guid]::NewGuid().ToString('N')
+          $staleReq = Join-Path $brokerDir ($staleId + '.request.json')
+          $staleRes = Join-Path $brokerDir ($staleId + '.result.json')
+          $foreignId = [guid]::NewGuid().ToString('N')
+          $foreignReq = Join-Path $env:RUNNER_TEMP ($foreignId + '.request.json')
+          $foreignRes = Join-Path $brokerDir ($foreignId + '.result.json')
+          try {
+            & $brokerExe
+            if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4 with no args, got $LASTEXITCODE" }
+
+            & $brokerExe --request '\\127.0.0.1\nonexistent\missing.request.json'
+            if ($LASTEXITCODE -ne 4) { throw "Expected exit code 4 for UNC path, got $LASTEXITCODE" }
+
+            $foreignPayload = @{
+              Version = 1; RequestId = $foreignId; Operation = 'SetActivePowerScheme'
+              TargetSchemeGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+              ExpectedActiveSchemeGuid = '381b4222-f694-41f0-9685-ff5bb260df2e'
+              SnapshotId = [guid]::NewGuid().ToString('N'); RequesterSid = $sid
+              CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
+            } | ConvertTo-Json
+            Set-Content -LiteralPath $foreignReq -Value $foreignPayload -Encoding UTF8
+            & $brokerExe --request $foreignReq
+            if ($LASTEXITCODE -ne 2) { throw "Expected exit code 2 for out-of-store request, got $LASTEXITCODE" }
+            if (Test-Path $foreignRes) { throw 'Broker wrote result file for out-of-store request.' }
+
+            $stalePayload = @{
+              Version = 1; RequestId = $staleId; Operation = 'SetActivePowerScheme'
+              TargetSchemeGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+              ExpectedActiveSchemeGuid = '381b4222-f694-41f0-9685-ff5bb260df2e'
+              SnapshotId = [guid]::NewGuid().ToString('N'); RequesterSid = $sid
+              CreatedUtc = (Get-Date).ToUniversalTime().AddMinutes(-10).ToString('o')
+            } | ConvertTo-Json
+            Set-Content -LiteralPath $staleReq -Value $stalePayload -Encoding UTF8
+            & $brokerExe --request $staleReq
+            if ($LASTEXITCODE -ne 2) { throw "Expected exit code 2 for stale request, got $LASTEXITCODE" }
+            if (!(Test-Path $staleRes)) { throw 'Broker did not write refusal result for in-store stale request.' }
+            $resultObj = Get-Content -LiteralPath $staleRes -Raw | ConvertFrom-Json
+            if ($resultObj.Outcome -ne 'Refused' -or [string]::IsNullOrWhiteSpace($resultObj.Message)) {
+              throw 'Broker refusal result lacked Outcome=Refused or descriptive Message.'
+            }
+
+            # Replay check: invoking again while .result.json already exists must refuse.
+            $stalePayloadFresh = @{
+              Version = 1; RequestId = $staleId; Operation = 'SetActivePowerScheme'
+              TargetSchemeGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+              ExpectedActiveSchemeGuid = '381b4222-f694-41f0-9685-ff5bb260df2e'
+              SnapshotId = [guid]::NewGuid().ToString('N'); RequesterSid = $sid
+              CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
+            } | ConvertTo-Json
+            Set-Content -LiteralPath $staleReq -Value $stalePayloadFresh -Encoding UTF8
+            & $brokerExe --request $staleReq
+            if ($LASTEXITCODE -ne 2) { throw "Expected exit code 2 for replay attempt, got $LASTEXITCODE" }
+            $global:LASTEXITCODE = 0
+            Write-Host 'Verified Veloce.PowerBroker.exe binary boundary checks.'
+          } finally {
+            $global:LASTEXITCODE = 0
+            Remove-Item -LiteralPath $staleReq, $staleRes, $foreignReq, $foreignRes -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Verify portable installation and upgrade
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: powershell
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP ('Veloce Install ' + [guid]::NewGuid().ToString('N'))
+          New-Item -Type Directory -Path $destination | Out-Null
+          try {
+            $marker = Join-Path $destination 'preserve.txt'
+            Set-Content $marker 'user file'
+            $settings = @{ InstallDir = $destination; CreateDesktopShortcut = $false; CreateStartMenuShortcut = $false; LaunchAfterInstall = $false }
+            ./Installer/Install-Veloce.ps1 @settings
+            ./Installer/Install-Veloce.ps1 @settings
+            if ((Get-Content $marker) -ne 'user file') { throw 'Installation modified an unrelated file.' }
+            $sourceHash = (Get-FileHash Build/Standalone/Veloce.exe -Algorithm SHA256).Hash
+            if ((Get-FileHash (Join-Path $destination Veloce.exe) -Algorithm SHA256).Hash -ne $sourceHash) {
+              throw 'Installed portable executable hash does not match the built package.'
+            }
+            $brokerSourceHash = (Get-FileHash Build/Standalone/Veloce.PowerBroker.exe -Algorithm SHA256).Hash
+            if ((Get-FileHash (Join-Path $destination Veloce.PowerBroker.exe) -Algorithm SHA256).Hash -ne $brokerSourceHash) {
+              throw 'Installed portable broker hash does not match the built package.'
+            }
+          } finally { Remove-Item -LiteralPath $destination -Recurse -Force }
+
+      - name: Verify installer update and optional data removal
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: powershell
+        run: ./Scripts/Test-WindowsInstaller.ps1
+
+      - name: Verify standard launch from installer completion page
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        timeout-minutes: 4
+        shell: powershell
+        run: ./Scripts/Test-WindowsInstallerLaunch.ps1
 
       - name: Upload GUI screenshots and diagnostics
         if: ${{ always() }}
@@ -72,6 +334,19 @@ jobs:
           --results-directory TestResults
           --blame-hang --blame-hang-timeout 3m
 
+      - name: Annotate failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          $report = 'TestResults/windows-tests.trx'
+          if (Test-Path $report) {
+            [xml]$results = Get-Content $report -Raw
+            $results.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | ForEach-Object {
+              $message = "$($_.testName): $($_.Output.ErrorInfo.Message)" -replace '[\r\n]+', ' '
+              Write-Host "::error::$message"
+            }
+          }
+
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -81,11 +356,244 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload verified portable executable
-        if: github.ref == 'refs/heads/main'
+      - name: Hash and package verified portable bundle
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          $appHash = (Get-FileHash Build/Standalone/Veloce.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$appHash  Veloce.exe" | Set-Content -Encoding ascii Build/Standalone/Veloce.exe.sha256
+          $brokerHash = (Get-FileHash Build/Standalone/Veloce.PowerBroker.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$brokerHash  Veloce.PowerBroker.exe" | Set-Content -Encoding ascii Build/Standalone/Veloce.PowerBroker.exe.sha256
+          "Source: $env:GITHUB_SHA" | Set-Content -Encoding ascii Build/Standalone/build.txt
+          Compress-Archive -Path `
+            Build/Standalone/Veloce.exe, `
+            Build/Standalone/Veloce.PowerBroker.exe, `
+            Build/Standalone/Veloce.exe.sha256, `
+            Build/Standalone/Veloce.PowerBroker.exe.sha256, `
+            Build/Standalone/build.txt `
+            -DestinationPath Build/Standalone/Veloce-portable-win-x64.zip -Force
+          $zipHash = (Get-FileHash Build/Standalone/Veloce-portable-win-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  Veloce-portable-win-x64.zip" | Set-Content -Encoding ascii Build/Standalone/Veloce-portable-win-x64.zip.sha256
+
+          Get-ChildItem 'Build/Standalone' -Filter '*.sha256' | ForEach-Object {
+            $targetFile = Join-Path 'Build/Standalone' ($_.Name -replace '\.sha256$', '')
+            $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) {
+              throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
+            }
+          }
+
+      - name: Upload verified portable bundle
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
         uses: actions/upload-artifact@v4
         with:
           name: veloce-portable-win-x64
-          path: Build/Standalone/Veloce.exe
+          path: |
+            Build/Standalone/Veloce.exe
+            Build/Standalone/Veloce.exe.sha256
+            Build/Standalone/Veloce.PowerBroker.exe
+            Build/Standalone/Veloce.PowerBroker.exe.sha256
+            Build/Standalone/build.txt
+            Build/Standalone/Veloce-portable-win-x64.zip
+            Build/Standalone/Veloce-portable-win-x64.zip.sha256
           if-no-files-found: error
           retention-days: 14
+
+      - name: Hash, package, and verify win-arm64 portable bundle
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          $armDir = 'Build/Portable-win-arm64'
+          $appHash = (Get-FileHash "$armDir/Veloce.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$appHash  Veloce.exe" | Set-Content -Encoding ascii "$armDir/Veloce.exe.sha256"
+          $brokerHash = (Get-FileHash "$armDir/Veloce.PowerBroker.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$brokerHash  Veloce.PowerBroker.exe" | Set-Content -Encoding ascii "$armDir/Veloce.PowerBroker.exe.sha256"
+          "Source: $env:GITHUB_SHA" | Set-Content -Encoding ascii "$armDir/build.txt"
+          Compress-Archive -Path `
+            "$armDir/Veloce.exe", `
+            "$armDir/Veloce.PowerBroker.exe", `
+            "$armDir/Veloce.exe.sha256", `
+            "$armDir/Veloce.PowerBroker.exe.sha256", `
+            "$armDir/build.txt" `
+            -DestinationPath "$armDir/Veloce-portable-win-arm64.zip" -Force
+          $zipHash = (Get-FileHash "$armDir/Veloce-portable-win-arm64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  Veloce-portable-win-arm64.zip" | Set-Content -Encoding ascii "$armDir/Veloce-portable-win-arm64.zip.sha256"
+
+          Get-ChildItem $armDir -Filter '*.sha256' | ForEach-Object {
+            $targetFile = Join-Path $armDir ($_.Name -replace '\.sha256$', '')
+            $expected = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            $actual = (Get-FileHash $targetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) {
+              throw "SHA256 verification failed for ${targetFile}: expected $expected, got $actual"
+            }
+          }
+
+      - name: Upload verified win-arm64 portable bundle
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: veloce-portable-win-arm64
+          path: |
+            Build/Portable-win-arm64/Veloce.exe
+            Build/Portable-win-arm64/Veloce.exe.sha256
+            Build/Portable-win-arm64/Veloce.PowerBroker.exe
+            Build/Portable-win-arm64/Veloce.PowerBroker.exe.sha256
+            Build/Portable-win-arm64/build.txt
+            Build/Portable-win-arm64/Veloce-portable-win-arm64.zip
+            Build/Portable-win-arm64/Veloce-portable-win-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Hash installer build
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash Build/Installer/Veloce-Setup-win-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Veloce-Setup-win-x64.exe" | Set-Content -Encoding ascii Build/Installer/Veloce-Setup-win-x64.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development/veloce-2.0' || github.event_name == 'pull_request' || inputs.portable
+        with:
+          name: veloce-installer-win-x64
+          path: Build/Installer/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-idle-comparison:
+    if: github.event_name == 'workflow_dispatch' && inputs.portable && inputs.compare_performance
+    needs: build-and-test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate comparison run inputs
+        shell: pwsh
+        env:
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_run_id }}
+        run: |
+          if ($env:BASELINE_RUN_ID -notmatch '^[0-9]+$' -or $env:PREVIOUS_RUN_ID -notmatch '^[0-9]+$') {
+            throw 'Provide numeric baseline_run_id and previous_run_id workflow inputs to compare idle performance.'
+          }
+      - name: Download the verified baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: Veloce-Windows-x64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.baseline_run_id }}
+          path: Baseline
+      - name: Download the candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: veloce-portable-win-x64
+          path: Candidate
+      - name: Download the previous verified 2.0 executable
+        uses: actions/download-artifact@v4
+        with:
+          name: veloce-portable-win-x64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_run_id }}
+          path: Previous
+      - name: Compare normal startup and idle utilization
+        shell: pwsh
+        run: ./Scripts/Measure-WindowsProcess.ps1 -Baseline Baseline/Veloce.exe -Previous Previous/Veloce.exe -Candidate Candidate/Veloce.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-idle-performance
+          path: WindowsPerformance/
+          if-no-files-found: error
+
+  windows-host-integration:
+    if: github.event_name == 'workflow_dispatch' && inputs.host_integration
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - area: discovery
+            script: Test-WindowsLauncherDiscovery.ps1
+          - area: mutations
+            script: Test-WindowsHostMutations.ps1
+          - area: crash-recovery-en-US-dark
+            script: Test-WindowsCrashRecovery.ps1
+            language: en-US
+            theme: Dark
+          - area: crash-recovery-en-US-light
+            script: Test-WindowsCrashRecovery.ps1
+            language: en-US
+            theme: Light
+          - area: crash-recovery-ko-KR-dark
+            script: Test-WindowsCrashRecovery.ps1
+            language: ko-KR
+            theme: Dark
+          - area: crash-recovery-ko-KR-light
+            script: Test-WindowsCrashRecovery.ps1
+            language: ko-KR
+            theme: Light
+          - area: performance
+            script: Test-WindowsFrameCapture.ps1
+          - area: power-overlap
+            script: Test-WindowsPowerPlanOverlap.ps1
+    name: Windows integration (${{ matrix.area }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build release solution
+        run: dotnet build Veloce.sln -c Release
+      - name: Run Windows host integration
+        shell: powershell
+        env:
+          VELOCE_TEST_LANGUAGE: ${{ matrix.language }}
+          VELOCE_TEST_THEME: ${{ matrix.theme }}
+        run: |
+          if ($env:VELOCE_TEST_LANGUAGE) {
+            ./Scripts/${{ matrix.script }} -Language $env:VELOCE_TEST_LANGUAGE -Theme $env:VELOCE_TEST_THEME
+          } else {
+            ./Scripts/${{ matrix.script }}
+          }
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-integration-${{ matrix.area }}
+          path: WindowsIntegrationResults/
+          if-no-files-found: error
+          retention-days: 14
+
+  record-animation-demo:
+    if: github.event_name == 'workflow_dispatch' && inputs.record_demo
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build Veloce.App (Release)
+        run: dotnet build Source/Veloce.App/Veloce.App.csproj -c Release
+      - name: Ensure ffmpeg is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'ffmpeg installation failed.' }
+            $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            "$machinePath;$userPath" -split ';' | Where-Object { $_ } | ForEach-Object { $_ | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Record animation demo video
+        timeout-minutes: 5
+        shell: powershell
+        run: ./Scripts/Record-AnimationDemo.ps1
+      - name: Upload animation demo video and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: animation-demo-video
+          path: DemoOutput/
+          if-no-files-found: error
+          retention-days: 7

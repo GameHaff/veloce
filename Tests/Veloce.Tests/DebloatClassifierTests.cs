@@ -11,6 +11,7 @@ namespace Veloce.Tests
         [Fact]
         public async Task AppxClassifier_ProtectsCoreSystemApplications()
         {
+            using var isolation = new TestDataIsolation("debloat-classifier");
             var debloat = new DebloatManager();
             var packages = await debloat.ScanPackagesAsync();
 
@@ -20,7 +21,7 @@ namespace Veloce.Tests
                 if (pkg.Name.Contains("Calculator") || pkg.Name.Contains("WindowsStore") || pkg.Name.Contains("Terminal"))
                 {
                     Assert.NotEqual(PackageRecommendation.Remove, pkg.Recommendation);
-                    // Assert.False(pkg.IsRemovable);
+                    Assert.False(pkg.IsRemovable);
                 }
             }
         }

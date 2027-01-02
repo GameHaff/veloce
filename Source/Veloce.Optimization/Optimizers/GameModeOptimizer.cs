@@ -1,150 +1,49 @@
-using Veloce.Core.Localization;
-using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Veloce.Core.Logging;
+using Veloce.Core.Localization;
 using Veloce.Core.Models;
 
-namespace Veloce.Optimization.Optimizers
+namespace Veloce.Optimization.Optimizers;
+
+public class GameModeOptimizer : IOptimizer
 {
-    public class GameModeOptimizer : IOptimizer
+    private const string RegistryPath = @"Software\Microsoft\GameBar";
+    private const string ValueName = "AllowAutoGameMode";
+
+    public string Id => "GameMode";
+    public string Name => LocalizationManager.Instance["Opt_GameMode"];
+    public string Description => LocalizationManager.Instance["Opt_GameMode_Desc"];
+    public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+    public OptimizationScope Scope => OptimizationScope.Persistent;
+    public string CategoryKey => "Gaming";
+    public bool RequiresElevation => false;
+    public bool RequiresReboot => false;
+    public string TechnicalTarget => $@"HKCU\{RegistryPath}\{ValueName} (REG_DWORD)";
+    public string TargetValueDisplay => "1 (Game Mode ON)";
+    public bool IsSupported() => true;
+
+    public Task<string> QueryCurrentValueAsync() => RegistryDwordChange.QueryTextAsync(true, "", () =>
     {
-        public string Id => "GameMode";
-        public string Name => LocalizationManager.Instance["Opt_GameMode"];
-        public string Description => LocalizationManager.Instance["Opt_GameMode_Desc"];
-        public OptimizationRiskLevel RiskLevel => OptimizationRiskLevel.Safe;
+        using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
+        return (int)(key?.GetValue(ValueName, 1) ?? 1) == 1 ? "Game Mode: ON" : "Game Mode: OFF";
+    });
 
-        public bool IsSupported() => true;
-
-        public Task<string> QueryCurrentValueAsync()
+    public Task<OptimizerLiveState> QueryLiveStateAsync()
+    {
+        try
         {
-            try
-            {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar");
-                int val = (int)(key?.GetValue("AllowAutoGameMode", 1) ?? 1);
-                return Task.FromResult(val == 1 ? "Game Mode: ON" : "Game Mode: OFF");
-            }
-            catch
-            {
-                return Task.FromResult("Unknown");
-            }
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
+            object? raw = key?.GetValue(ValueName);
+            int val = raw is int num ? num : 1;
+            var status = raw is int numVal && numVal == 1 ? OptimizerLiveStatus.Optimized : val == 1 ? OptimizerLiveStatus.Default : OptimizerLiveStatus.Custom;
+            return Task.FromResult(new OptimizerLiveState(status, val == 1 ? "Game Mode: ON" : "Game Mode: OFF", raw?.ToString() ?? string.Empty));
         }
-
-        public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
-        {
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                // 1. Query BEFORE
-                int beforeAutoGameMode = 1;
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
-                {
-                    if (key != null) beforeAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
-                }
-
-                // 2. Apply
-                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
-                {
-                    key.SetValue("AllowAutoGameMode", 1, RegistryValueKind.DWord);
-                }
-
-                // 3. Query ACTUAL
-                int actualAutoGameMode = 1;
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
-                {
-                    if (key != null) actualAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
-                }
-
-                // 4. Verify
-                bool success = actualAutoGameMode == 1;
-
-                snapshot.Items.Add(new SnapshotItem
-                {
-                    Category = "GameMode",
-                    TargetName = "AllowAutoGameMode",
-                    BeforeValue = beforeAutoGameMode.ToString(),
-                    TargetValue = "1",
-                    AfterActualValue = actualAutoGameMode.ToString(),
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    IsRestorable = success,
-                    IsMutated = success
-                });
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = success ? OptimizerStatus.Success : OptimizerStatus.Skipped,
-                    BeforeValue = beforeAutoGameMode == 1 ? "Enabled" : "Disabled",
-                    TargetValue = "Enabled",
-                    ActualValue = actualAutoGameMode == 1 ? "Enabled" : "Disabled",
-                    Message = success ? "Windows Game Mode verified & active" : "Failed to verify Windows Game Mode",
-                    Duration = sw.Elapsed
-                });
-            }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    RiskLevel = RiskLevel,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
-        }
-
-        public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot)
-        {
-            var sw = Stopwatch.StartNew();
-            var item = snapshot.Items.FirstOrDefault(i => i.Category == "GameMode");
-            if (item == null || !item.IsRestorable || !item.IsMutated)
-            {
-                return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Skipped, Message = "No GameMode snapshot", Duration = sw.Elapsed });
-            }
-
-            try
-            {
-                if (int.TryParse(item.BeforeValue, out int origVal))
-                {
-                    using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
-                    {
-                        key.SetValue("AllowAutoGameMode", origVal, RegistryValueKind.DWord);
-                    }
-                    
-                    int actualAutoGameMode = -1;
-                    using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar", false))
-                    {
-                        if (key != null) actualAutoGameMode = Convert.ToInt32(key.GetValue("AllowAutoGameMode", 1));
-                    }
-                    
-                    if (actualAutoGameMode != origVal)
-                    {
-                        return Task.FromResult(new OptimizationResult { OptimizerName = Name, Status = OptimizerStatus.Failed, Message = "Failed to verify restoration of GameMode setting", Duration = sw.Elapsed });
-                    }
-                }
-
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    Status = OptimizerStatus.Success,
-                    Message = "Restored Windows Game Mode settings",
-                    Duration = sw.Elapsed
-                });
-            }
-            catch (Exception ex)
-            {
-                return Task.FromResult(new OptimizationResult
-                {
-                    OptimizerName = Name,
-                    Status = OptimizerStatus.Failed,
-                    Message = ex.Message,
-                    Duration = sw.Elapsed
-                });
-            }
-        }
+        catch { return Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Unknown, "Unknown")); }
     }
+
+    public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null) =>
+        Task.FromResult(RegistryDwordChange.Apply(this, snapshot, Registry.CurrentUser, RegistryPath, ValueName, 1));
+    public Task<OptimizationResult> RestoreAsync(SnapshotRecord snapshot) =>
+        Task.FromResult(RegistryDwordChange.Restore(this, snapshot, Registry.CurrentUser, RegistryPath, ValueName));
 }
