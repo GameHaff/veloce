@@ -12,9 +12,29 @@ public class CleanerViewModel : ViewModelBase
 {
     private readonly CleanerEngine _cleanerEngine = new();
     private int _isOperating;
+    public CleanerViewModel()
+    {
+        CleanerResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsCleanerEmpty));
+    }
+
     public LocalizationManager Loc => LocalizationManager.Instance;
     public ObservableCollection<CleanerCategoryResult> CleanerResults { get; } = [];
-    public CleanerStage CleanerStage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = CleanerStage.ReadyToScan;
+    internal bool IsOperating => System.Threading.Volatile.Read(ref _isOperating) != 0;
+    public CleanerStage CleanerStage
+    {
+        get => field;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            OnPropertyChanged(nameof(CleanerFreedSummary));
+            OnPropertyChanged(nameof(IsCleanerReadyToScan));
+            OnPropertyChanged(nameof(IsCleanerScanning));
+            OnPropertyChanged(nameof(IsCleanerEmpty));
+        }
+    } = CleanerStage.ReadyToScan;
+    public bool IsCleanerReadyToScan => CleanerStage == CleanerStage.ReadyToScan;
+    public bool IsCleanerScanning => CleanerStage == CleanerStage.Scanning;
+    public bool IsCleanerEmpty => CleanerStage == CleanerStage.CleanableSummary && CleanerResults.Count == 0;
     public string CleanableBytesFormatted { get; set => SetProperty(ref field, value); } = "0 MB";
     public string FreedBytesFormatted { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = "0 MB";
     public long SkippedFilesCount { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } }
@@ -24,8 +44,8 @@ public class CleanerViewModel : ViewModelBase
     public string CleanerLastUpdated { get; set => SetProperty(ref field, value); } = "-";
     public Action<bool, string> SetBusyAction { get; set; } = delegate { };
 
-    public ICommand ScanCleanerCommand => field ??= new RelayCommand(async _ => await ScanCleanerAsync(), _ => System.Threading.Volatile.Read(ref _isOperating) == 0);
-    public ICommand ExecuteCleanCommand => field ??= new RelayCommand(async _ => await CleanStorageAsync(), _ => System.Threading.Volatile.Read(ref _isOperating) == 0 && CleanerResults.Any(r => r.IsSelected));
+    public ICommand ScanCleanerCommand => field ??= new RelayCommand(async _ => await ScanCleanerAsync(), _ => !IsOperating);
+    public ICommand ExecuteCleanCommand => field ??= new RelayCommand(async _ => await CleanStorageAsync(), _ => !IsOperating && CleanerResults.Any(r => r.IsSelected));
     public ICommand SelectAllCleanerCommand => field ??= new RelayCommand(_ => SetAllCleanerSelected(true));
     public ICommand DeselectAllCleanerCommand => field ??= new RelayCommand(_ => SetAllCleanerSelected(false));
     public ICommand ToggleCleanerItemCommand => field ??= new RelayCommand(_ => UpdateCleanableTotal());

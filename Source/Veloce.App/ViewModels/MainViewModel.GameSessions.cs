@@ -245,8 +245,14 @@ public partial class MainViewModel
         {
             try
             {
-                await _boostEngine.BoostAsync(profile.Name, profile.ProcessName, profile.ProfileType, target, session, profile,
-                    approvedPowerPlan: null, scopeFilter: OptimizationScope.Session, selectedOptimizerIds: processOptIds).ConfigureAwait(false);
+                bool anyApplied = false;
+                foreach (var opt in _boostEngine.Optimizers.Where(o => processOptIds.Contains(o.Id, StringComparer.OrdinalIgnoreCase) && o.IsSupported()))
+                {
+                    var res = await opt.ApplyAsync(existingSnap, profile.ProfileType, target).ConfigureAwait(false);
+                    if (res.Status == OptimizerStatus.Success) anyApplied = true;
+                }
+                if (anyApplied)
+                    TrackSave(existingSnap, _snapshotEngine.SaveSnapshot(existingSnap));
             }
             finally { target.Dispose(); }
         });

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -174,21 +175,21 @@ public sealed class V2StableWave1Tests
 
             // (b) In-game starts -> GameStarted
             Assert.True(detector.TrackLaunchedGame(profile, Process.GetProcessById(match1.Id)));
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref started) == 1);
             Assert.Equal(1, started);
             Assert.False(detector.IsAnySessionInLobby);
 
             // (c) In-game exits while companion alive -> lobby wait, GameExited deferred
             match1.Kill();
             match1.WaitForExit(5000);
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref enteredLobby) == 1);
             Assert.Equal(1, enteredLobby);
             Assert.Equal(0, exited);
             Assert.True(detector.IsAnySessionInLobby);
 
             // (d) Next match launches while in lobby -> rejoin without duplicate GameStarted
             Assert.True(detector.TrackLaunchedGame(profile, Process.GetProcessById(match2.Id)));
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref rejoined) == 1);
             Assert.Equal(1, started);
             Assert.Equal(1, rejoined);
             Assert.False(detector.IsAnySessionInLobby);
@@ -196,27 +197,27 @@ public sealed class V2StableWave1Tests
             // (e) In-game exits, then companion exits -> GameExited fires
             match2.Kill();
             match2.WaitForExit(5000);
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref enteredLobby) == 2);
             Assert.Equal(2, enteredLobby);
             Assert.Equal(0, exited);
             companionRunning = false;
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref exited) == 1);
             Assert.Equal(1, exited);
             Assert.False(detector.IsAnySessionInLobby);
 
             // (f) Idle timeout while companion stays open -> LobbyIdleTimeoutExpired + GameExited
             companionRunning = true;
             Assert.True(detector.TrackLaunchedGame(profile, Process.GetProcessById(match3.Id)));
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref started) == 2);
             Assert.Equal(2, started);
             match3.Kill();
             match3.WaitForExit(5000);
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref enteredLobby) == 3);
             Assert.Equal(3, enteredLobby);
             Assert.Equal(0, timedOut);
 
             fakeNow = fakeNow.AddMinutes(31);
-            detector.RunScanTickForTesting();
+            WaitForTick(detector, () => Volatile.Read(ref timedOut) == 1 && Volatile.Read(ref exited) == 2);
             Assert.Equal(1, timedOut);
             Assert.Equal(2, exited);
         }
@@ -225,6 +226,19 @@ public sealed class V2StableWave1Tests
             foreach (var p in new[] { match1, match2, match3 })
                 if (!p.HasExited) { p.Kill(); p.WaitForExit(5000); }
         }
+    }
+
+    private static void WaitForTick(GameDetectionEngine detector, Func<bool> predicate, int timeoutMs = 3000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            detector.RunScanTickForTesting();
+            if (predicate()) return;
+            Thread.Sleep(25);
+        }
+        detector.RunScanTickForTesting();
+        Assert.True(predicate(), $"Timed out after {timeoutMs}ms waiting for GameDetectionEngine scan tick condition.");
     }
 
     [Fact]

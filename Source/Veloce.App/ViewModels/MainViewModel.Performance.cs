@@ -636,7 +636,34 @@ public partial class MainViewModel
     }
 
     internal void SetTelemetryVisibility(bool visible) { _telemetryVisible = visible; UpdateTelemetryDemand(); }
-    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard"), IsCapturingFrames || DetectedGame != null ? Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000) : 10000);
+    internal int ResolveTelemetryIntervalMs() => Math.Clamp(Config.HardwareMonitoringIntervalMs, 500, 10000);
+    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard"), ResolveTelemetryIntervalMs());
+    public int HardwareMonitoringIntervalMs
+    {
+        get => ResolveTelemetryIntervalMs();
+        set
+        {
+            int clamped = Math.Clamp(value, 500, 10000);
+            if (Config.HardwareMonitoringIntervalMs == clamped) return;
+            Config.HardwareMonitoringIntervalMs = clamped;
+            ConfigurationManager.Save(Config);
+            UpdateTelemetryDemand();
+            Notify(nameof(HardwareMonitoringIntervalMs),
+                nameof(IsTelemetryInterval500), nameof(IsTelemetryInterval1000), nameof(IsTelemetryInterval2000),
+                nameof(IsTelemetryInterval5000), nameof(IsTelemetryInterval10000));
+        }
+    }
+    public bool IsTelemetryInterval500 => HardwareMonitoringIntervalMs == 500;
+    public bool IsTelemetryInterval1000 => HardwareMonitoringIntervalMs == 1000;
+    public bool IsTelemetryInterval2000 => HardwareMonitoringIntervalMs == 2000;
+    public bool IsTelemetryInterval5000 => HardwareMonitoringIntervalMs == 5000;
+    public bool IsTelemetryInterval10000 => HardwareMonitoringIntervalMs == 10000;
+    public ICommand SetTelemetryIntervalCommand => field ??= new RelayCommand(p =>
+    {
+        if (p is int ms) HardwareMonitoringIntervalMs = ms;
+        else if (int.TryParse(p?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+            HardwareMonitoringIntervalMs = parsed;
+    });
     private void LoadSessionPerformance(string? id) { try { _selectedSessionPerformance = id == null ? null : _frameCaptureStore.ReadSummary(id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { _selectedSessionPerformance = null; AddLog(ex.Message); } OnPropertyChanged(nameof(SessionPerformanceDisplay)); }
     public bool IsCapturingFrames => _captureCancellation != null;
     public string LiveFrameDisplay => _collectCaptureHardware && FrameStatistics is { } s ? string.Format(Loc["Perf_LiveFps"], s.AverageFps) : string.Empty;

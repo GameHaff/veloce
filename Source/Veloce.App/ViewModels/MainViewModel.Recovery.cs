@@ -162,7 +162,9 @@ public partial class MainViewModel
                 nameof(CaptureDurationSeconds), nameof(CaptureDurationInput), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
                 nameof(IsCaptureDuration30), nameof(IsCaptureDuration60), nameof(IsCaptureDuration180), nameof(IsCaptureDuration300),
                 nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText),
-                nameof(LobbyIdleRestoreMinutes), nameof(IsLobbyIdle30), nameof(IsLobbyIdle60), nameof(IsLobbyIdleOff)); _ = RefreshOptimizerStatesAsync();
+                nameof(LobbyIdleRestoreMinutes), nameof(IsLobbyIdle30), nameof(IsLobbyIdle60), nameof(IsLobbyIdleOff),
+                nameof(HardwareMonitoringIntervalMs), nameof(IsTelemetryInterval500), nameof(IsTelemetryInterval1000),
+                nameof(IsTelemetryInterval2000), nameof(IsTelemetryInterval5000), nameof(IsTelemetryInterval10000)); _ = RefreshOptimizerStatesAsync();
             CaptureSavedSettingsSnapshot();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");
         }

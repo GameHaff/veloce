@@ -12,6 +12,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Veloce.App.Controls;
 using Veloce.App.ViewModels;
 using Veloce.Core.Localization;
@@ -490,27 +491,30 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (version != _pageAnimVersion) return;
-        PageHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
-            EasingFunction = Motion.EaseOutCubic,
-            FillBehavior = FillBehavior.Stop
-        });
-        PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(175))
-        {
-            EasingFunction = Motion.EaseOutQuart,
-            FillBehavior = FillBehavior.Stop
-        });
-        PageTitleText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(150))
-        {
-            EasingFunction = Motion.EaseOutCubic,
-            FillBehavior = FillBehavior.Stop
-        });
-        PageTitleTranslate?.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160))
-        {
-            EasingFunction = Motion.EaseOutQuart,
-            FillBehavior = FillBehavior.Stop
-        });
+            if (_isClosed || version != _pageAnimVersion || PageHost == null || PageTitleText == null || !Motion.CanAnimate(PageHost)) return;
+            PageHost.BeginAnimation(OpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = Motion.EaseOutCubic,
+                FillBehavior = FillBehavior.Stop
+            }));
+            PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, Motion.WithFrameRate(new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(175))
+            {
+                EasingFunction = Motion.EaseOutQuart,
+                FillBehavior = FillBehavior.Stop
+            }));
+            PageTitleText.BeginAnimation(OpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = Motion.EaseOutCubic,
+                FillBehavior = FillBehavior.Stop
+            }));
+            PageTitleTranslate?.BeginAnimation(TranslateTransform.XProperty, Motion.WithFrameRate(new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = Motion.EaseOutQuart,
+                FillBehavior = FillBehavior.Stop
+            }));
+        }));
     }
 
     internal void BeginThemeCrossfade()
@@ -561,7 +565,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var fade = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(190)) { EasingFunction = Motion.EaseOutCubic };
+        var fade = Motion.WithFrameRate(new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(190)) { EasingFunction = Motion.EaseOutCubic });
         fade.Completed += (_, _) =>
         {
             if (!_isClosed && version == _themeFadeVersion && ThemeCrossfadeOverlay != null)
@@ -585,6 +589,7 @@ public partial class MainWindow : Window
 
         if (duration.TimeSpan == TimeSpan.Zero)
         {
+            Motion.ClearTransientCache(DetailDrawer);
             DetailDrawer.BeginAnimation(OpacityProperty, null);
             DetailDrawerTranslate.BeginAnimation(TranslateTransform.XProperty, null);
             DetailDrawer.Opacity = open ? 1.0 : 0.0;
@@ -593,8 +598,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var fade = new DoubleAnimation(open ? 1.0 : 0.0, duration) { EasingFunction = ease };
-        var slide = new DoubleAnimation(open ? 0.0 : 28.0, duration) { EasingFunction = ease };
+        var fade = Motion.WithFrameRate(new DoubleAnimation(open ? 1.0 : 0.0, duration) { EasingFunction = ease });
+        var slide = Motion.WithFrameRate(new DoubleAnimation(open ? 0.0 : 28.0, duration) { EasingFunction = ease });
         if (!open)
         {
             fade.Completed += (_, _) =>
@@ -603,6 +608,7 @@ public partial class MainWindow : Window
                     DetailDrawer.Visibility = Visibility.Collapsed;
             };
         }
+        Motion.AttachTransientCache(DetailDrawer, fade);
         DetailDrawer.BeginAnimation(OpacityProperty, fade);
         DetailDrawerTranslate.BeginAnimation(TranslateTransform.XProperty, slide);
     }
@@ -669,15 +675,15 @@ public partial class MainWindow : Window
 
         if (SidebarToggleScale != null)
         {
-            var pressX = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(140), FillBehavior = FillBehavior.Stop };
+            var pressX = Motion.WithFrameRate(new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(140), FillBehavior = FillBehavior.Stop });
             pressX.KeyFrames.Add(new EasingDoubleKeyFrame(0.90, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(55)), Motion.EaseOutCubic));
             pressX.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140)), Motion.EaseOutCubic));
-            var pressY = pressX.Clone();
+            var pressY = Motion.WithFrameRate(pressX.Clone());
             SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleXProperty, pressX);
             SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleYProperty, pressY);
         }
 
-        var widthAnim = new DoubleAnimation(targetWidth, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart };
+        var widthAnim = Motion.WithFrameRate(new DoubleAnimation(targetWidth, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
         widthAnim.Completed += (_, _) =>
         {
             if (!_isClosed && version == _sidebarAnimVersion)
@@ -690,15 +696,15 @@ public partial class MainWindow : Window
 
         if (collapsed)
         {
-            BeginAnimation(SidebarTextOpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic });
-            BeginAnimation(SidebarTextOffsetXProperty, new DoubleAnimation(-6.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic });
-            BeginAnimation(SidebarDividerOpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = Motion.EaseOutCubic });
+            BeginAnimation(SidebarTextOpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic }));
+            BeginAnimation(SidebarTextOffsetXProperty, Motion.WithFrameRate(new DoubleAnimation(-6.0, TimeSpan.FromMilliseconds(85)) { EasingFunction = Motion.EaseInCubic }));
+            BeginAnimation(SidebarDividerOpacityProperty, Motion.WithFrameRate(new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = Motion.EaseOutCubic }));
         }
         else
         {
-            BeginAnimation(SidebarDividerOpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(80)) { EasingFunction = Motion.EaseInCubic });
-            BeginAnimation(SidebarTextOpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { BeginTime = TimeSpan.FromMilliseconds(50), EasingFunction = Motion.EaseOutCubic });
-            BeginAnimation(SidebarTextOffsetXProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(40), EasingFunction = Motion.EaseOutQuart });
+            BeginAnimation(SidebarDividerOpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(80)) { EasingFunction = Motion.EaseInCubic }));
+            BeginAnimation(SidebarTextOpacityProperty, Motion.WithFrameRate(new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { BeginTime = TimeSpan.FromMilliseconds(50), EasingFunction = Motion.EaseOutCubic }));
+            BeginAnimation(SidebarTextOffsetXProperty, Motion.WithFrameRate(new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(40), EasingFunction = Motion.EaseOutQuart }));
         }
     }
 
@@ -804,6 +810,7 @@ public partial class MainWindow : Window
         var duration = GetTransitionDuration();
         if (duration.TimeSpan == TimeSpan.Zero)
         {
+            Motion.ClearTransientCache(CommandPaletteDialog);
             CommandPaletteBackdrop.BeginAnimation(OpacityProperty, null);
             CommandPaletteDialog.BeginAnimation(OpacityProperty, null);
             CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, null);
@@ -813,10 +820,12 @@ public partial class MainWindow : Window
         }
         else
         {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            CommandPaletteBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease });
-            CommandPaletteDialog.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease });
-            CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-12.0, 0.0, duration) { EasingFunction = ease });
+            var ease = Motion.EaseOutCubic;
+            var dialogFade = Motion.WithFrameRate(new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease });
+            Motion.AttachTransientCache(CommandPaletteDialog, dialogFade);
+            CommandPaletteBackdrop.BeginAnimation(OpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease }));
+            CommandPaletteDialog.BeginAnimation(OpacityProperty, dialogFade);
+            CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, Motion.WithFrameRate(new DoubleAnimation(-12.0, 0.0, duration) { EasingFunction = ease }));
         }
 
         Dispatcher.BeginInvoke(() =>
@@ -840,6 +849,7 @@ public partial class MainWindow : Window
         var duration = GetTransitionDuration();
         if (duration.TimeSpan == TimeSpan.Zero)
         {
+            Motion.ClearTransientCache(CommandPaletteDialog);
             CommandPaletteBackdrop.BeginAnimation(OpacityProperty, null);
             CommandPaletteDialog.BeginAnimation(OpacityProperty, null);
             CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, null);
@@ -850,16 +860,17 @@ public partial class MainWindow : Window
         }
         else
         {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-            var fade = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+            var ease = Motion.EaseInCubic;
+            var fade = Motion.WithFrameRate(new DoubleAnimation(0.0, duration) { EasingFunction = ease });
             fade.Completed += (_, _) =>
             {
                 if (!_isClosed && version == _paletteAnimVersion && !IsCommandPaletteOpen)
                     CommandPaletteOverlay.Visibility = Visibility.Collapsed;
             };
-            CommandPaletteBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, duration) { EasingFunction = ease });
+            Motion.AttachTransientCache(CommandPaletteDialog, fade);
+            CommandPaletteBackdrop.BeginAnimation(OpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, duration) { EasingFunction = ease }));
             CommandPaletteDialog.BeginAnimation(OpacityProperty, fade);
-            CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10.0, duration) { EasingFunction = ease });
+            CommandPaletteTranslate.BeginAnimation(TranslateTransform.YProperty, Motion.WithFrameRate(new DoubleAnimation(-10.0, duration) { EasingFunction = ease }));
         }
 
         if (restoreTarget is UIElement { IsVisible: true, IsEnabled: true, Focusable: true } uiTarget)

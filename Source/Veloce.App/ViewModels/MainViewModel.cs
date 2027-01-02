@@ -313,6 +313,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string CurrentGameFilter { get; set => SetProperty(ref field, value); } = "All";
     public string GameSearchQuery { get; set { if (SetProperty(ref field, value)) ApplyGameFilters(); } } = "";
     public CleanerStage CleanerStage => CleanerVM.CleanerStage;
+    public bool IsCleanerReadyToScan => CleanerVM.IsCleanerReadyToScan;
+    public bool IsCleanerScanning => CleanerVM.IsCleanerScanning;
+    public bool IsCleanerEmpty => CleanerVM.IsCleanerEmpty;
     public string CleanableBytesFormatted => CleanerVM.CleanableBytesFormatted;
     public string FreedBytesFormatted => CleanerVM.FreedBytesFormatted;
     public long SkippedFilesCount => CleanerVM.SkippedFilesCount;
@@ -573,7 +576,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public Task ExecuteOneClickBoostAsync() => ExecuteBoostForProfileAsync(
         DetectedGame ?? Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault() ?? new GameProfile { Name = "Global Gaming", ProcessName = "System", ProfileType = PerformanceProfileType.Gaming });
-    public async Task ExecuteOneClickCleanAsync() { CurrentView = "Cleaner"; await CleanerVM.ScanCleanerAsync(); }
+    public async Task ExecuteOneClickCleanAsync() { _loadedPages.Add("Cleaner"); CurrentView = "Cleaner"; if (!CleanerVM.IsOperating) await CleanerVM.ScanCleanerAsync(); }
     public Task ExecuteOneClickRestoreAsync() => ExecuteRestoreAsync();
     public Task ExecuteBoostForProfileAsync(GameProfile? profile) => ExecuteBoostForProfileAsync(profile, selectedOptimizerIds: null);
 
@@ -693,8 +696,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (page == "Performance") { await LoadGraphicsAdaptersAsync(); return; }
         if (page is "Optimizer" or "Boost") { await RefreshOptimizerStatesAsync(); return; }
         if (page == "Snapshots") { ReloadRecoveryLedgers(); return; }
-        if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat") || !_loadedPages.Add(page)) return;
-        try { await (page switch { "Games" => ScanGamesAsync(), "Services" => RefreshServicesAsync(), "Startup" => RefreshStartupAsync(), "Security" => RefreshSecurityAsync(), "Debloat" => DebloatVM.RefreshDebloatAsync(), _ => Task.CompletedTask }); }
+        if (!_pageDataReady || page is not ("Games" or "Services" or "Startup" or "Security" or "Debloat" or "Cleaner") || !_loadedPages.Add(page)) return;
+        try { await (page switch { "Games" => ScanGamesAsync(), "Services" => RefreshServicesAsync(), "Startup" => RefreshStartupAsync(), "Security" => RefreshSecurityAsync(), "Debloat" => DebloatVM.RefreshDebloatAsync(), "Cleaner" => CleanerVM.ScanCleanerAsync(), _ => Task.CompletedTask }); }
         catch (Exception ex) { _loadedPages.Remove(page); Logger.Warning($"Could not load {page}: {ex.Message}", "MainViewModel"); }
     }
 

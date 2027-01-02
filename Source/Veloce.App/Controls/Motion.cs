@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -86,7 +87,129 @@ public sealed class MotionSettings : INotifyPropertyChanged
 
 public static class Motion
 {
+    private const int EnumCurrentSettings = -1;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEVMODEW
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public ushort dmSpecVersion;
+        public ushort dmDriverVersion;
+        public ushort dmSize;
+        public ushort dmDriverExtra;
+        public uint dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public uint dmDisplayOrientation;
+        public uint dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel;
+        public uint dmPelsWidth;
+        public uint dmPelsHeight;
+        public uint dmDisplayFlags;
+        public uint dmDisplayFrequency;
+        public uint dmICMMethod;
+        public uint dmICMIntent;
+        public uint dmMediaType;
+        public uint dmDitherType;
+        public uint dmReserved1;
+        public uint dmReserved2;
+        public uint dmPanningWidth;
+        public uint dmPanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string? lpszDeviceName, int iModeNum, ref DEVMODEW lpDevMode);
+
+    private static int _targetFrameRate = ReadDisplayRefreshRate();
+
     public static MotionSettings Settings { get; } = new();
+
+    public static int TargetFrameRate => _targetFrameRate;
+
+    public static int ClampRefreshRate(int hz) => Math.Clamp(hz <= 0 ? 60 : hz, 60, 144);
+
+    public static void RefreshDisplayFrameRate() => _targetFrameRate = ReadDisplayRefreshRate();
+
+    private static int ReadDisplayRefreshRate()
+    {
+        if (!OperatingSystem.IsWindows()) return 60;
+        try
+        {
+            var devMode = new DEVMODEW
+            {
+                dmDeviceName = string.Empty,
+                dmFormName = string.Empty,
+                dmSize = (ushort)Marshal.SizeOf<DEVMODEW>()
+            };
+            if (EnumDisplaySettingsW(null, EnumCurrentSettings, ref devMode) && devMode.dmDisplayFrequency > 1)
+                return ClampRefreshRate((int)Math.Min(devMode.dmDisplayFrequency, int.MaxValue));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
+        {
+            return 60;
+        }
+        return 60;
+    }
+
+    public static T WithFrameRate<T>(T timeline) where T : Timeline
+    {
+        if (timeline != null)
+            Timeline.SetDesiredFrameRate(timeline, _targetFrameRate);
+        return timeline!;
+    }
+
+    private static readonly DependencyProperty TransientCacheVersionProperty = DependencyProperty.RegisterAttached(
+        "TransientCacheVersion",
+        typeof(int),
+        typeof(Motion),
+        new PropertyMetadata(0));
+
+    private static readonly DependencyProperty TransientCacheProperty = DependencyProperty.RegisterAttached(
+        "TransientCache",
+        typeof(BitmapCache),
+        typeof(Motion),
+        new PropertyMetadata(null));
+
+    public static void AttachTransientCache(FrameworkElement element, Timeline primaryTimeline)
+    {
+        if (element == null || primaryTimeline == null) return;
+        var existingTransient = element.GetValue(TransientCacheProperty) as BitmapCache;
+        if (element.CacheMode != null && !ReferenceEquals(element.CacheMode, existingTransient)) return;
+        int version = (int)element.GetValue(TransientCacheVersionProperty) + 1;
+        element.SetValue(TransientCacheVersionProperty, version);
+        var cache = existingTransient ?? new BitmapCache { EnableClearType = true, SnapsToDevicePixels = true };
+        element.SetValue(TransientCacheProperty, cache);
+        element.CacheMode = cache;
+        primaryTimeline.Completed += (_, _) =>
+        {
+            if ((int)element.GetValue(TransientCacheVersionProperty) == version && ReferenceEquals(element.CacheMode, cache))
+            {
+                element.CacheMode = null;
+                element.ClearValue(TransientCacheProperty);
+            }
+        };
+    }
+
+    public static void ClearTransientCache(FrameworkElement element)
+    {
+        if (element == null) return;
+        int version = (int)element.GetValue(TransientCacheVersionProperty) + 1;
+        element.SetValue(TransientCacheVersionProperty, version);
+        if (element.GetValue(TransientCacheProperty) is BitmapCache tc && ReferenceEquals(element.CacheMode, tc))
+        {
+            element.CacheMode = null;
+            element.ClearValue(TransientCacheProperty);
+        }
+    }
 
     public static readonly TimeSpan DurationMicro = TimeSpan.FromMilliseconds(130);
     public static readonly TimeSpan DurationFast = TimeSpan.FromMilliseconds(150);
@@ -182,6 +305,7 @@ public static class Motion
 
     private static void ClearRevealAnimations(FrameworkElement el)
     {
+        ClearTransientCache(el);
         el.BeginAnimation(UIElement.OpacityProperty, null);
         el.BeginAnimation(FrameworkElement.HeightProperty, null);
         if (el.RenderTransform is TranslateTransform tt)
@@ -337,7 +461,7 @@ public static class Motion
 
             if (double.IsFinite(desiredHeight) && desiredHeight > 0.5)
             {
-                var heightAnim = new DoubleAnimation(startHeight, desiredHeight, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart };
+                var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, desiredHeight, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart });
                 heightAnim.Completed += (_, _) =>
                 {
                     if ((int)el.GetValue(RevealVersionProperty) != version) return;
@@ -345,11 +469,12 @@ public static class Motion
                     el.BeginAnimation(FrameworkElement.HeightProperty, null);
                     el.Height = double.NaN;
                 };
+                AttachTransientCache(el, heightAnim);
                 el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
             }
 
-            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic });
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart });
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic }));
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart }));
         }
         else
         {
@@ -360,11 +485,12 @@ public static class Motion
                 return;
             }
 
-            var heightAnim = new DoubleAnimation(startHeight, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic };
+            var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic });
             heightAnim.Completed += onCloseCompleted;
+            AttachTransientCache(el, heightAnim);
             el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
-            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = EaseInCubic });
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, -4.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic });
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = EaseInCubic }));
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(0.0, -4.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic }));
         }
     }
 
@@ -385,15 +511,15 @@ public static class Motion
         var tt = EnsureTranslateTransform(el);
         if (visible)
         {
-            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic });
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(enterOffsetY, 0.0, DurationNormal) { EasingFunction = EaseOutQuart });
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic }));
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(enterOffsetY, 0.0, DurationNormal) { EasingFunction = EaseOutQuart }));
         }
         else
         {
-            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic };
+            var fade = WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
             fade.Completed += onCloseCompleted;
             el.BeginAnimation(UIElement.OpacityProperty, fade);
-            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, exitOffsetY, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(0.0, exitOffsetY, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic }));
         }
     }
 
@@ -402,19 +528,19 @@ public static class Motion
         var (scale, tt) = EnsurePopTransforms(el);
         if (visible)
         {
-            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic });
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart });
-            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(8.0, 0.0, DurationNormal) { EasingFunction = EaseOutQuart });
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, DurationNormal) { EasingFunction = EaseOutCubic }));
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, WithFrameRate(new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart }));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, WithFrameRate(new DoubleAnimation(0.92, 1.0, DurationNormal) { EasingFunction = EaseOutQuart }));
+            tt.BeginAnimation(TranslateTransform.XProperty, WithFrameRate(new DoubleAnimation(8.0, 0.0, DurationNormal) { EasingFunction = EaseOutQuart }));
         }
         else
         {
-            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic };
+            var fade = WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
             fade.Completed += onCloseCompleted;
             el.BeginAnimation(UIElement.OpacityProperty, fade);
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
-            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(4.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, WithFrameRate(new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic }));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, WithFrameRate(new DoubleAnimation(0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic }));
+            tt.BeginAnimation(TranslateTransform.XProperty, WithFrameRate(new DoubleAnimation(4.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic }));
         }
     }
 
@@ -422,11 +548,11 @@ public static class Motion
     {
         if (visible)
         {
-            el.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic });
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic }));
         }
         else
         {
-            var fade = new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = EaseInCubic };
+            var fade = WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = EaseInCubic });
             fade.Completed += onCloseCompleted;
             el.BeginAnimation(UIElement.OpacityProperty, fade);
         }
@@ -448,30 +574,30 @@ public static class Motion
         }
 
         var duration = TimeSpan.FromMilliseconds(durationMs);
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(fromOpacity, 1.0, duration)
+        element.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(fromOpacity, 1.0, duration)
         {
             EasingFunction = EaseOutCubic,
             FillBehavior = FillBehavior.Stop
-        });
+        }));
 
         if (offsetX != 0 || offsetY != 0)
         {
             var tt = EnsureTranslateTransform(element);
             if (offsetX != 0)
             {
-                tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(offsetX, 0.0, duration)
+                tt.BeginAnimation(TranslateTransform.XProperty, WithFrameRate(new DoubleAnimation(offsetX, 0.0, duration)
                 {
                     EasingFunction = EaseOutQuart,
                     FillBehavior = FillBehavior.Stop
-                });
+                }));
             }
             if (offsetY != 0)
             {
-                tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(offsetY, 0.0, duration)
+                tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(offsetY, 0.0, duration)
                 {
                     EasingFunction = EaseOutQuart,
                     FillBehavior = FillBehavior.Stop
-                });
+                }));
             }
         }
     }
@@ -484,21 +610,21 @@ public static class Motion
             return;
         }
 
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(durationMs))
+        element.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(durationMs))
         {
             EasingFunction = EaseOutCubic,
             FillBehavior = FillBehavior.Stop
-        });
+        }));
     }
 
     public static void PulseSubtleFeedback(FrameworkElement element)
     {
         if (!CanAnimate(element)) return;
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.86, 1.0, DurationFast)
+        element.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.86, 1.0, DurationFast)
         {
             EasingFunction = EaseOutCubic,
             FillBehavior = FillBehavior.Stop
-        });
+        }));
     }
 
     public static Border? FindParentCard(DependencyObject? source)

@@ -42,7 +42,7 @@
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Recovery_OpenSnapshots], Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Snapshots" MinHeight="26" Padding="10,2" FontSize="12" VerticalAlignment="Center" AutomationProperties.AutomationId="Dashboard.RecoveryShortcut"/>
 </WrapPanel>
 <TextBlock Text="{Binding LiveFrameDisplay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding LiveFrameDisplay, Converter={StaticResource StringToVis}}"/>
-<UniformGrid Columns="3" Margin="0,12,0,0">
+<UniformGrid x:Name="DashboardFlowSteps" Columns="2" Margin="0,12,0,0">
 <Border Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
 <Border.Style>
 <Style TargetType="Border">
@@ -56,7 +56,7 @@
 </Border.Style>
 <TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="01&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowDetectStep], Mode=OneWay}"/></TextBlock>
 </Border>
-<Border Margin="0,0,8,0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
+<Border Margin="0" Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
 <Border.Style>
 <Style TargetType="Border">
 <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
@@ -68,19 +68,6 @@
 </Style>
 </Border.Style>
 <TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="02&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowBoostStep], Mode=OneWay}"/></TextBlock>
-</Border>
-<Border Padding="8,6" CornerRadius="{StaticResource ControlRadius}">
-<Border.Style>
-<Style TargetType="Border">
-<Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-<Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
-<Setter Property="BorderThickness" Value="1"/>
-<Style.Triggers>
-<DataTrigger Binding="{Binding DashboardFlow.HighlightedStep}" Value="3"><Setter Property="Background" Value="{DynamicResource BgCardActiveBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger>
-</Style.Triggers>
-</Style>
-</Border.Style>
-<TextBlock FontSize="12" TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="03&#160;" Foreground="{DynamicResource AccentCyanBrush}"/><Run Text="{Binding Loc[Ui_FlowRestoreStep], Mode=OneWay}"/></TextBlock>
 </Border>
 </UniformGrid>
 </StackPanel>

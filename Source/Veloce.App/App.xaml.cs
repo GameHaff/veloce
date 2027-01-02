@@ -137,6 +137,12 @@ public partial class App : Application
         }
     }
 
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (_exiting) return;
+        Motion.RefreshDisplayFrameRate();
+    }
+
     private void OnSystemUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
         if (_exiting) return;
@@ -252,6 +258,7 @@ public partial class App : Application
                 if (!_userPreferenceSubscribed)
                 {
                     SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+                    SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
                     _userPreferenceSubscribed = true;
                 }
                 _windowStylesLoaded = true;
@@ -357,6 +364,7 @@ public partial class App : Application
         if (_userPreferenceSubscribed)
         {
             SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             _userPreferenceSubscribed = false;
         }
         try { _showWindowWaitHandle?.Unregister(null); } catch { }

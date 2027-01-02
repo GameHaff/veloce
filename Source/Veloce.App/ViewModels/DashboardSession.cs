@@ -16,7 +16,7 @@ public sealed record DashboardSession(string Title, string NextStep, int Highlig
         if (state is OptimizationState.Error or OptimizationState.RecoveryRequired)
             return Show(state == OptimizationState.Error ? "State_Error" : "State_RecoveryRequired", "Ui_FlowReview");
         if (state == OptimizationState.Restoring)
-            return Show("State_Restoring", "Ui_FlowWait", 3);
+            return Show("State_Restoring", "Ui_FlowWait", 0);
         if (state is OptimizationState.Snapshotting or OptimizationState.Boosting)
             return Show(state == OptimizationState.Snapshotting ? "State_Snapshotting" : "State_Boosting", "Ui_FlowWait", 2);
         if (restore.ItemCount > 0 || restore.HasActiveChanges || state == OptimizationState.BoostActive)
@@ -37,7 +37,7 @@ public sealed record DashboardSession(string Title, string NextStep, int Highlig
             return new DashboardSession(string.Format(loc["Ui_FlowGameRunning"], game),
                 loc["Ui_FlowManual"], 1);
         if (restore.LatestWasRestored)
-            return Show("Ui_FlowRestored", monitoring ? "Ui_FlowLaunch" : "Ui_FlowManual", 3);
+            return Show("Ui_FlowRestored", monitoring ? "Ui_FlowLaunch" : "Ui_FlowManual", 0);
         if (monitoring)
             return Show("Ui_FlowListening", autoBoost ? "Ui_FlowLaunch" : "Ui_FlowManual", 1);
         return Show("Ui_NotListening", "Ui_FlowManual");
