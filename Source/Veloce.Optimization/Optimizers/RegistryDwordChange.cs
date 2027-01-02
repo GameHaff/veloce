@@ -64,7 +64,7 @@ internal static class RegistryDwordChange
         catch { string obs = before; try { obs = Read(root, path, name); } catch { } item.RecordObservedValue(obs, false); throw; }
         var actual = Read(root, path, name);
         item.RecordObservedValue(actual, actual == target);
-        return Result(optimizer, item.Status, actual == target ? "Verified registry change." : "Could not verify registry change.", before: before, target: target, actual: actual);
+        return Result(optimizer, item.Status, actual == target ? "Verified registry change." : "Could not verify registry change.", before: before, target: target, actual: actual, messageKey: actual == target ? null : "Opt_Fail_RegistryVerify");
     }
 
     public static PreparedBrokerChange? PrepareHklmApply(IOptimizer optimizer, SnapshotRecord snapshot, string path, string name, int desired)
@@ -101,7 +101,8 @@ internal static class RegistryDwordChange
         }
         return Result(optimizer, allOk ? OptimizerStatus.Success : OptimizerStatus.Failed,
             allOk ? "Verified registry change." : (string.IsNullOrWhiteSpace(firstErr) ? "Could not verify registry change." : firstErr),
-            before: entries[0].Change.SnapshotItem.BeforeValue, target: entries[0].Change.SnapshotItem.TargetValue, actual: lastActual);
+            before: entries[0].Change.SnapshotItem.BeforeValue, target: entries[0].Change.SnapshotItem.TargetValue, actual: lastActual,
+            messageKey: !allOk && string.IsNullOrWhiteSpace(firstErr) ? "Opt_Fail_RegistryVerify" : null);
     }
 
     public static OptimizationResult Restore(IOptimizer optimizer, SnapshotRecord snapshot, RegistryKey root, string path, string name) =>
@@ -122,7 +123,7 @@ internal static class RegistryDwordChange
         if (root == Registry.LocalMachine && !PowerBrokerClient.IsElevated())
         {
             var br = await (brokerClient ?? new PowerBrokerClient()).ExecuteBatchAsync([BuildBrokerAction(optimizer.Id, snapshot.Id, path, name, item.BeforeValue, current, item.BeforeValue.Length == 0, true)]).ConfigureAwait(false);
-            if (br.Outcome != PowerBrokerOutcome.Applied) return Result(optimizer, OptimizerStatus.Failed, string.IsNullOrWhiteSpace(br.Message) ? "Could not verify registry restoration." : br.Message);
+            if (br.Outcome != PowerBrokerOutcome.Applied) return Result(optimizer, OptimizerStatus.Failed, string.IsNullOrWhiteSpace(br.Message) ? "Could not verify registry restoration." : br.Message, messageKey: string.IsNullOrWhiteSpace(br.Message) ? "Opt_Fail_RegistryRestoreVerify" : null);
         }
         else
         {
@@ -131,7 +132,7 @@ internal static class RegistryDwordChange
             else key.SetValue(name, int.Parse(item.BeforeValue), RegistryValueKind.DWord);
         }
         bool restored = Read(root, path, name) == item.BeforeValue;
-        return Result(optimizer, restored ? OptimizerStatus.Success : OptimizerStatus.Failed, restored ? "Verified registry restoration." : "Could not verify registry restoration.");
+        return Result(optimizer, restored ? OptimizerStatus.Success : OptimizerStatus.Failed, restored ? "Verified registry restoration." : "Could not verify registry restoration.", messageKey: restored ? null : "Opt_Fail_RegistryRestoreVerify");
     }
 
     public static string Read(RegistryKey root, string path, string name)
@@ -186,9 +187,9 @@ internal static class RegistryDwordChange
         return summary;
     }
 
-    internal static OptimizationResult Result(IOptimizer opt, OptimizerStatus status, string message, bool alreadySatisfied = false, string? before = null, string? target = null, string? actual = null, TimeSpan duration = default) => new()
+    internal static OptimizationResult Result(IOptimizer opt, OptimizerStatus status, string message, bool alreadySatisfied = false, string? before = null, string? target = null, string? actual = null, TimeSpan duration = default, string? messageKey = null, string[]? messageArgs = null) => new()
     {
-        OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = status, Message = message,
+        OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = status, Message = message, MessageKey = messageKey, MessageArgs = messageArgs,
         RestoreAlreadySatisfied = alreadySatisfied, BeforeValue = before ?? string.Empty, TargetValue = target ?? string.Empty, ActualValue = actual ?? string.Empty, Duration = duration
     };
 

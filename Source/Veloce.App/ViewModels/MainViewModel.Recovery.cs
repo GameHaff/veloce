@@ -158,7 +158,7 @@ public partial class MainViewModel
             if (_gameDetectionEngine != null) _gameDetectionEngine.LobbyIdleRestoreMinutes = Config.LobbyIdleRestoreMinutes;
             SyncMonitoringSettingsFromConfig();
             if (!App.IsSafeMode) ApplyMonitoringSettings();
-            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset), nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff),
+            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff),
                 nameof(CaptureDurationSeconds), nameof(CaptureDurationInput), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
                 nameof(IsCaptureDuration30), nameof(IsCaptureDuration60), nameof(IsCaptureDuration180), nameof(IsCaptureDuration300),
                 nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText),

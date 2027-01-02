@@ -69,14 +69,14 @@ namespace Veloce.Tests
             var preview = PresetService.PreviewImport(presetPath, targetConfig, targetGames);
             Assert.True(preview.HasChanges);
             Assert.Equal(1, preview.MatchedGamesCount);
-            Assert.Contains(preview.Changes, c => c.Field == "PreferredDnsPreset");
+            Assert.DoesNotContain(preview.Changes, c => c.Field == "PreferredDnsPreset");
             Assert.Contains(preview.Changes, c => c.Field == "Game:Valorant");
 
             var updated = PresetService.ApplyImport(preview, targetConfig, targetGames);
             Assert.Single(updated);
-            Assert.Equal("Quad9", targetConfig.PreferredDnsPreset);
+            Assert.Equal("Cloudflare", targetConfig.PreferredDnsPreset);
             Assert.Equal("Light", targetConfig.Theme);
-            Assert.True(targetConfig.EnableNetworkDnsOptimization);
+            Assert.False(targetConfig.EnableNetworkDnsOptimization);
             Assert.True(updated[0].AutoBoost);
             Assert.True(updated[0].DisableMouseAcceleration);
             Assert.Equal(ProcessPriorityLevel.High, updated[0].Priority);
@@ -135,7 +135,7 @@ namespace Veloce.Tests
 
             PresetService.ApplyImport(preview, targetConfig, Array.Empty<GameProfile>());
             Assert.Equal("Light", targetConfig.Theme);
-            Assert.Equal("Google", targetConfig.PreferredDnsPreset);
+            Assert.Equal("Cloudflare", targetConfig.PreferredDnsPreset);
             Assert.True(targetConfig.EnableGameDvrOptimization);
         }
 

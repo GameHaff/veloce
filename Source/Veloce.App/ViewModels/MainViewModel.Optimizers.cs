@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Veloce.Core.Configuration;
 using Veloce.Core.Models;
-using Veloce.Core.PowerBroker;
 using Veloce.Optimization;
 
 namespace Veloce.App.ViewModels;
@@ -18,20 +17,6 @@ public partial class MainViewModel
     public ObservableCollection<OptimizerCardViewModel> OptimizerCards { get; } = [];
     public ObservableCollection<OptimizerCardViewModel> FilteredOptimizerCards { get; } = [];
     public ObservableCollection<OptimizerCardViewModel> SessionOptimizerCards { get; } = [];
-    public IReadOnlyList<string> AvailableDnsPresets { get; } = NetworkDnsPresets.All.Select(p => p.Id).ToArray();
-
-    public string SelectedDnsPreset
-    {
-        get => Config.PreferredDnsPreset;
-        set
-        {
-            if (string.IsNullOrWhiteSpace(value) || Config.PreferredDnsPreset.Equals(value, StringComparison.OrdinalIgnoreCase)) return;
-            Config.PreferredDnsPreset = value;
-            ConfigurationManager.Save(Config);
-            OnPropertyChanged(nameof(SelectedDnsPreset));
-            _ = RefreshOptimizerStatesAsync();
-        }
-    }
 
     public string OptimizerCategoryFilter { get; set { if (SetProperty(ref field, value)) ApplyOptimizerCategoryFilter(); } } = "All";
     public GameProfile? SelectedBoostProfile { get => field ?? DetectedGame ?? Games.FirstOrDefault(g => g.IsExecutableFound) ?? Games.FirstOrDefault(); set => SetProperty(ref field, value); }
@@ -70,7 +55,7 @@ public partial class MainViewModel
             FilteredOptimizerCards.Clear();
             var filtered = OptimizerCategoryFilter switch
             {
-                "Gaming" or "Ai" or "UpdateTelemetry" or "Network" => OptimizerCards.Where(c => !c.IsAudit && c.CategoryKey == OptimizerCategoryFilter),
+                "Gaming" or "Ai" or "UpdateTelemetry" => OptimizerCards.Where(c => !c.IsAudit && c.CategoryKey == OptimizerCategoryFilter),
                 "Audit" => OptimizerCards.Where(c => c.IsAudit || c.CategoryKey == "Audit"),
                 _ => OptimizerCards
             };
@@ -104,10 +89,14 @@ public partial class MainViewModel
     {
         if (_boostEngine == null || _snapshotEngine == null) return Task.CompletedTask;
         string[] selectedIds; lock (_optimizerCardsLock) selectedIds = FilteredOptimizerCards.Where(c => c.CanSelectForBatch && c.IsSelectedForBatch).Select(c => c.Id).ToArray();
-        return selectedIds.Length == 0 ? Task.CompletedTask : RunPersistentApplyAsync(selectedIds, Loc["Opt_Title"], summary =>
+        return selectedIds.Length == 0 ? Task.CompletedTask : RunPersistentApplyAsync(selectedIds, "Opt_Title", Loc["Opt_Title"], summary =>
         {
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results, () => { lock (_optimizerCardsLock) foreach (var c in OptimizerCards) c.IsSelectedForBatch = false; });
-            if (summary.FailedCount > 0) ShowError(Loc["Opt_Title"], Loc["Session_ApplyFailed"], summary.Results.FirstOrDefault(r => r.Status == OptimizerStatus.Failed)?.Message ?? string.Empty);
+            if (summary.FailedCount > 0)
+            {
+                var failed = summary.Results.FirstOrDefault(r => r.Status == OptimizerStatus.Failed);
+                ShowLocalizedError("Opt_Title", Loc["Opt_Title"], "Session_ApplyFailed", Loc["Session_ApplyFailed"], failed?.MessageKey, failed?.Message ?? string.Empty, failed?.MessageArgs);
+            }
             AddLog($"[Optimizer Batch] Applied {summary.AppliedCount}, Skipped {summary.SkippedCount}, Failed {summary.FailedCount}");
         });
     }
@@ -116,15 +105,16 @@ public partial class MainViewModel
     {
         if (card?.Optimizer == null || _boostEngine == null) return;
         if (card.Scope == OptimizationScope.Session) { await ExecuteBoostForProfileAsync(SelectedBoostProfile, [card.Id]).ConfigureAwait(false); await RefreshOptimizerStatesAsync().ConfigureAwait(false); ReloadRecoveryLedgers(); return; }
-        await RunPersistentApplyAsync([card.Id], card.Name, summary =>
+        await RunPersistentApplyAsync([card.Id], null, card.Name, summary =>
         {
             var res = summary.Results.FirstOrDefault(r => string.Equals(r.OptimizerName, card.Name, StringComparison.OrdinalIgnoreCase)) ?? summary.Results.FirstOrDefault();
-            if (res?.Status == OptimizerStatus.Failed) ShowError(card.Name, Loc["Session_ApplyFailed"], res.Message);
-            AddLog($"[Optimizer] {card.Name}: {res?.Message ?? summary.AppliedCount.ToString()}");
+            if (res?.Status == OptimizerStatus.Failed)
+                ShowLocalizedError(null, card.Name, "Session_ApplyFailed", Loc["Session_ApplyFailed"], res.MessageKey, res.Message, res.MessageArgs);
+            AddLog($"[Optimizer] {card.Name}: {res?.MessageDisplay ?? summary.AppliedCount.ToString()}");
         }).ConfigureAwait(false);
     }
 
-    private Task RunPersistentApplyAsync(string[] ids, string errorTitle, Action<BoostSummary> onCompleted) => _boostEngine == null ? Task.CompletedTask : RunOptimizationAsync(() => RunBusyAsync(async () =>
+    private Task RunPersistentApplyAsync(string[] ids, string? errorTitleKey, string errorTitle, Action<BoostSummary> onCompleted) => _boostEngine == null ? Task.CompletedTask : RunOptimizationAsync(() => RunBusyAsync(async () =>
     {
         try
         {
@@ -134,7 +124,7 @@ public partial class MainViewModel
             if (summary.AppliedCount > 0 || summary.FailedCount > 0) NotifyIfEnabled(errorTitle, summary.FailedCount > 0 ? Loc["Session_ApplyFailed"] : $"{Loc["State_BoostActive"]} ({summary.AppliedCount})");
             ReloadSnapshots(); await RefreshOptimizerStatesAsync(); ReloadRecoveryLedgers();
         }
-        catch (Exception ex) { ShowError(errorTitle, Loc["Session_ApplyFailed"], ex.Message); }
+        catch (Exception ex) { ShowLocalizedError(errorTitleKey, errorTitle, "Session_ApplyFailed", Loc["Session_ApplyFailed"], null, ex.Message); }
     }, Loc["State_Boosting"]));
 
     public async Task RestoreOptimizerCardAsync(OptimizerCardViewModel? card) { if (card?.Optimizer != null) { await RestoreSingleOptimizerAsync(card.Optimizer).ConfigureAwait(false); await RefreshOptimizerStatesAsync().ConfigureAwait(false); ReloadRecoveryLedgers(); } }

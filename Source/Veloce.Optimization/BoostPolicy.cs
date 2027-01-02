@@ -28,7 +28,7 @@ public static class BoostPolicy
         "WindowsUpdateNoAutoReboot" => config.EnableWindowsUpdateNoAutoReboot,
         "OsTelemetryPolicy" => config.EnableOsTelemetryControl,
         "NvidiaTelemetry" => config.EnableNvidiaTelemetryControl,
-        "NetworkDns" => config.EnableNetworkDnsOptimization,
+        "NetworkDns" => false,
         _ => true
     };
 

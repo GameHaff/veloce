@@ -233,21 +233,35 @@ namespace Veloce.Tests
 
                     var toggle = Assert.IsType<Button>(mainWindow.FindName("SidebarToggleButton"));
                     var shell = Assert.IsType<Border>(mainWindow.FindName("SidebarShell"));
-                    Assert.Equal(232.0, shell.Width);
+                    var railColumn = Assert.IsType<ColumnDefinition>(mainWindow.FindName("SidebarColumn"));
+                    var backdrop = Assert.IsType<Border>(mainWindow.FindName("SidebarOverlayBackdrop"));
 
-                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    // Default state: permanent 60px icon rail (collapsed overlay)
                     Assert.True(mainWindow.IsSidebarCollapsed);
                     Assert.Equal(60.0, shell.Width);
+                    Assert.Equal(60.0, railColumn.Width.Value);
                     Assert.Equal(0.0, mainWindow.SidebarTextOpacity);
                     Assert.Equal(1.0, mainWindow.SidebarDividerOpacity);
+                    Assert.Equal(Visibility.Collapsed, backdrop.Visibility);
 
+                    // Expand overlay drawer: rail stays 60px (zero content reflow)
+                    toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.False(mainWindow.IsSidebarCollapsed);
+                    Assert.Equal(232.0, shell.Width);
+                    Assert.Equal(60.0, railColumn.Width.Value);
+                    Assert.Equal(1.0, mainWindow.SidebarTextOpacity);
+                    Assert.Equal(0.0, mainWindow.SidebarDividerOpacity);
+                    Assert.Equal(Visibility.Visible, backdrop.Visibility);
+
+                    // Collapse back with animations enabled
                     vm.SetUiAnimationModeCommand.Execute("On");
                     Assert.Equal("On", vm.SelectedUiAnimationMode);
                     Assert.True(vm.IsUiAnimationOn);
                     Assert.Equal("On", Motion.Settings.Mode);
 
                     toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Assert.False(mainWindow.IsSidebarCollapsed);
+                    Assert.True(mainWindow.IsSidebarCollapsed);
+                    Assert.Equal(60.0, railColumn.Width.Value);
 
                     vm.CurrentView = "Settings";
                     mainWindow.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);

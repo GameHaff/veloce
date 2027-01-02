@@ -52,6 +52,7 @@ public class SnapshotItem
         IsMutated = !string.Equals(BeforeValue, value, StringComparison.OrdinalIgnoreCase);
     }
 
+    [JsonIgnore] public string? RestoreErrorDisplay => string.IsNullOrWhiteSpace(RestoreError) ? null : OptimizationMessageLocalizer.Localize(RestoreError);
     [JsonIgnore] public string RestoreDisplay => LocalizationManager.Instance[!IsRestorable ? "Session_NotRestorable" : ExternalValueKept ? "Conflict_Kept" :
         HasRestoreConflict ? "Conflict_Title" : RestoreStatus == OptimizerStatus.Success ? "Session_ItemRestored" : RestoreStatus == OptimizerStatus.Failed ? "Session_ItemFailed" : "Session_Unknown"];
     [JsonIgnore] public string AppliedValueDisplay => AfterActualValue ?? LocalizationManager.Instance["Session_Unknown"];

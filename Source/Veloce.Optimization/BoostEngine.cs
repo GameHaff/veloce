@@ -35,6 +35,8 @@ public class BoostEngine
         _brokerClient = brokerClient;
     }
 
+    private static readonly IOptimizer[] LegacyRestoreOptimizers = [new NetworkDnsOptimizer()];
+
     private static IOptimizer[] CreateDefaultOptimizers() =>
     [
         new PowerPlanOptimizer(new BrokerPowerSchemeSetter()), new ProcessPriorityOptimizer(), new TimerResolutionOptimizer(),
@@ -42,7 +44,7 @@ public class BoostEngine
         new CoreParkingOptimizer(), new GameDvrOptimizer(), new WindowedGameFlipOptimizer(), new WindowsCopilotOptimizer(),
         new WindowsRecallOptimizer(), new WindowsWidgetsOptimizer(), new BuiltInAppAiOptimizer(),
         new WindowsUpdateDriverPolicyOptimizer(), new WindowsUpdateNoAutoRebootOptimizer(),
-        new OsTelemetryPolicyOptimizer(), new NvidiaTelemetryOptimizer(), new NetworkDnsOptimizer()
+        new OsTelemetryPolicyOptimizer(), new NvidiaTelemetryOptimizer()
     ];
 
     private static ISystemAudit[] CreateDefaultAudits() =>
@@ -84,7 +86,7 @@ public class BoostEngine
         {
             Logger.Error("Failed to persist initial snapshot. Aborting optimization to maintain safety.", "BoostEngine");
             summary.FailedCount++;
-            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Initial Snapshot Persistence Failed" });
+            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, MessageKey = "Opt_Fail_SnapshotInitial", Message = "Initial Snapshot Persistence Failed" });
             summary.PersistenceFailed = true;
             snapshot.IsPersisted = snapshot.IsActive = false;
             snapshot.ApplyFailed = true;
@@ -111,7 +113,7 @@ public class BoostEngine
             {
                 bool enabled = selectedOptimizerIds != null || approvedPowerPlan != null || BoostPolicy.IsOptimizerEnabledInConfig(opt.Id, config, requestedProfile);
                 OptimizationResult res = !opt.IsSupported()
-                    ? new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Unsupported, Message = "Not supported on this Windows build or hardware." }
+                    ? new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Unsupported, MessageKey = "Opt_Fail_NotSupported", Message = "Not supported on this Windows build or hardware." }
                     : !enabled
                         ? new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Skipped, MessageKey = "Opt_DisabledInSettings", Message = LocalizationManager.Instance["Opt_DisabledInSettings"] }
                         : await opt.ApplyAsync(snapshot, profile, gameProcess).ConfigureAwait(false);
@@ -122,7 +124,7 @@ public class BoostEngine
                     Logger.Error($"Critical: Failed to persist snapshot after {opt.Name}. Halting further optimizations.", "BoostEngine");
                     summary.FailedCount++;
                     summary.PersistenceFailed = true;
-                    summary.Results.Add(new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Failed, Message = "Snapshot persistence failed after optimization." });
+                    summary.Results.Add(new OptimizationResult { OptimizerName = opt.Name, RiskLevel = opt.RiskLevel, Status = OptimizerStatus.Failed, MessageKey = "Opt_Fail_SnapshotPost", Message = "Snapshot persistence failed after optimization." });
                     await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
                     break;
                 }
@@ -270,7 +272,7 @@ public class BoostEngine
         {
             summary.FailedCount++;
             summary.PersistenceFailed = true;
-            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, Message = "Snapshot persistence failed after batch optimization." });
+            summary.Results.Add(new OptimizationResult { Status = OptimizerStatus.Failed, MessageKey = "Opt_Fail_SnapshotBatch", Message = "Snapshot persistence failed after batch optimization." });
             await RestoreWithResultAsync(snapshot).ConfigureAwait(false);
         }
     }
@@ -286,7 +288,7 @@ public class BoostEngine
         if (snapshot.IsRestored || itemIndex < 0 || itemIndex >= snapshot.Items.Count) return null;
         var item = snapshot.Items[itemIndex];
         if (!item.HasRestoreConflict || !string.Equals(item.RestoreConflictValue, expectedCurrentValue, StringComparison.OrdinalIgnoreCase) ||
-            _optimizers.FirstOrDefault(c => c.Id == item.Category) is not { } optimizer) return null;
+            (_optimizers.FirstOrDefault(c => c.Id == item.Category) ?? LegacyRestoreOptimizers.FirstOrDefault(c => c.Id == item.Category)) is not { } optimizer) return null;
         var previous = item.LastConflictDecision;
         item.LastConflictDecision = new(expectedCurrentValue, keepCurrentValue, DateTime.UtcNow);
         if (!_snapshotEngine.SaveSnapshot(snapshot)) { item.LastConflictDecision = previous; return new SnapshotRestoreResult(false, false); }
@@ -300,7 +302,10 @@ public class BoostEngine
         if (!snapshot.IsRestored)
         {
             Logger.Info($"Restoring snapshot {snapshot.Id} for {snapshot.GameName}", "BoostEngine");
-            foreach (var opt in only == null ? _optimizers.AsEnumerable().Reverse() : [only])
+            var restoreOrder = only == null
+                ? _optimizers.AsEnumerable().Reverse().Concat(LegacyRestoreOptimizers)
+                : [only];
+            foreach (var opt in restoreOrder)
             {
                 var items = snapshot.Items.Where(i => i.Category == opt.Id && i.NeedsRestore && (targetItem == null || ReferenceEquals(i, targetItem))).ToArray();
                 if (items.Length == 0) continue;

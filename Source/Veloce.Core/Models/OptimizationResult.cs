@@ -25,6 +25,8 @@ namespace Veloce.Core.Models
         public bool RestoreExternalValueKept { get; set; }
         public string Message { get; set; } = string.Empty;
         public string? MessageKey { get; set; }
+        public string[]? MessageArgs { get; set; }
+        public string MessageDisplay => OptimizationMessageLocalizer.Localize(Message, MessageKey, MessageArgs);
         public string BeforeValue { get; set; } = string.Empty;
         public string TargetValue { get; set; } = string.Empty;
         public string ActualValue { get; set; } = string.Empty;

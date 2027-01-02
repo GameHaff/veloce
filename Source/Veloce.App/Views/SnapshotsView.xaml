@@ -54,7 +54,7 @@
 <TextBlock Text="{Binding ResultDisplay}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 <ItemsControl ItemsSource="{Binding ChangedItems}" Margin="0,4,0,0">
 <ItemsControl.ItemTemplate><DataTemplate>
-<TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2"><Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding BeforeValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" → "/><Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" "/><Run Text="{Binding RestoreError, Mode=OneWay}"/></TextBlock>
+<TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2"><Run Text="{Binding TargetName, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding BeforeValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" → "/><Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/><Run Text=" "/><Run Text="{Binding RestoreErrorDisplay, Mode=OneWay}"/></TextBlock>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>
 </StackPanel>
@@ -187,7 +187,7 @@
 <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Before], Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding BeforeValue, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/></TextBlock>
 <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"><Run Text="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Session_Applied], Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding AppliedValueDisplay, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/></TextBlock>
 <TextBlock Text="{Binding RestoreDisplay}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
-<TextBlock Text="{Binding RestoreError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentOrangeBrush}"/>
+<TextBlock Text="{Binding RestoreErrorDisplay}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AccentOrangeBrush}"/>
 </StackPanel>
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>

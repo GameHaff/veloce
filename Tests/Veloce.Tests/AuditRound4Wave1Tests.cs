@@ -319,7 +319,7 @@ namespace Veloce.Tests
         }
 
         [Fact]
-        public void PresetService_FallsBackToConfigDns_AndDeduplicatesGameTemplates()
+        public void PresetService_IgnoresLegacyConfigDns_AndDeduplicatesGameTemplates()
         {
             using var isolation = new TestDataIsolation("wave1-preset");
             string presetPath = Path.Combine(isolation.RootDirectory, "test.veloce-preset.json");
@@ -340,14 +340,14 @@ namespace Veloce.Tests
             var localGame = new GameProfile { Name = "Sample", ProcessName = "samplegame", ExecutablePath = @"C:\Games\samplegame.exe", AutoBoost = false };
             var preview = PresetService.PreviewImport(presetPath, targetConfig, [localGame]);
 
-            Assert.Equal("Google", preview.Package.PreferredDnsPreset);
+            Assert.DoesNotContain(preview.Changes, c => c.Field == "PreferredDnsPreset");
             Assert.Equal(1, preview.MatchedGamesCount);
             Assert.Equal(ProcessPriorityLevel.Unchanged, preview.Package.GameTemplates[0].Priority);
             Assert.Equal(GameProfile.KeepCurrentPowerPlan, preview.Package.GameTemplates[0].PowerPlanGuid);
 
             var updated = PresetService.ApplyImport(preview, targetConfig, [localGame]);
             Assert.Single(updated);
-            Assert.Equal("Google", targetConfig.PreferredDnsPreset);
+            Assert.Equal("Cloudflare", targetConfig.PreferredDnsPreset);
         }
     }
 }

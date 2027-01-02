@@ -61,39 +61,36 @@
 </Window.Resources>
 <Grid x:Name="RootLayoutGrid">
 <Grid.ColumnDefinitions>
-<ColumnDefinition x:Name="SidebarColumn" Width="Auto"/>
+<ColumnDefinition x:Name="SidebarColumn" Width="60"/>
 <ColumnDefinition Width="*"/>
 </Grid.ColumnDefinitions>
-<!-- Layout spacer for zero-relayout GPU-composited sidebar transitions -->
-<Border x:Name="SidebarSpacer" Grid.Column="0" Width="232" IsHitTestVisible="False"/>
-<!-- Collapsible L1 Sidebar Shell -->
-<Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="10" Width="232" ClipToBounds="True" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+<!-- Overlay backdrop scrim for expanded sidebar (zero content reflow) -->
+<Border x:Name="SidebarOverlayBackdrop" Grid.Column="1" Panel.ZIndex="9" Background="{DynamicResource BackdropScrimBrush}" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False" MouseLeftButtonDown="SidebarBackdropClick"/>
+<!-- Collapsible L1 Sidebar Shell (permanent 60px rail + 232px overlay drawer) -->
+<Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="10" Width="60" ClipToBounds="True" Background="{DynamicResource BgSecondaryBrush}" BorderThickness="0">
 <Grid>
 <Grid.RowDefinitions>
 <RowDefinition Height="56"/>
 <RowDefinition Height="*"/>
 <RowDefinition Height="Auto"/>
 </Grid.RowDefinitions>
-<!-- Brand + Sidebar Collapse Toggle -->
+<!-- Brand + Sidebar Collapse Toggle (hamburger fixed in 60px rail) -->
 <Border Grid.Row="0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="8,0">
 <Grid x:Name="SidebarHeaderContent" VerticalAlignment="Center">
-<StackPanel x:Name="SidebarBrandPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,44,0" Style="{StaticResource SidebarBrandPanelStyle}">
+<Button x:Name="SidebarToggleButton" Width="36" Height="36" Margin="4,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Style="{StaticResource WindowButton}" Content="&#xE700;" Click="ToggleSidebarClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.AutomationId="Navigation.SidebarToggle" AutomationProperties.Name="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}" ToolTip="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}">
+<Button.RenderTransform>
+<ScaleTransform x:Name="SidebarToggleScale" ScaleX="1" ScaleY="1"/>
+</Button.RenderTransform>
+</Button>
+<StackPanel x:Name="SidebarBrandPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="48,0,8,0" Style="{StaticResource SidebarBrandPanelStyle}">
 <controls:BrandMark Width="28" Height="28" Margin="0,0,10,0"/>
 <TextBlock Text="Veloce" AutomationProperties.Name="VELOCE" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
 </StackPanel>
-<Button x:Name="SidebarToggleButton" Width="36" Height="36" Margin="0,0,3,0" HorizontalAlignment="Right" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Style="{StaticResource WindowButton}" Content="&#xE700;" Click="ToggleSidebarClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.AutomationId="Navigation.SidebarToggle" AutomationProperties.Name="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}" ToolTip="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}">
-<Button.RenderTransform>
-<TransformGroup>
-<ScaleTransform x:Name="SidebarToggleScale" ScaleX="1" ScaleY="1"/>
-<TranslateTransform x:Name="SidebarToggleTranslate" X="0"/>
-</TransformGroup>
-</Button.RenderTransform>
-</Button>
 </Grid>
 </Border>
 <!-- 3-Group Navigation -->
 <ScrollViewer x:Name="SidebarNavScroll" Grid.Row="1" Margin="0,4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-<StackPanel x:Name="SidebarNavStack">
+<StackPanel x:Name="SidebarNavStack" ButtonBase.Click="OnSidebarNavClick">
 <!-- Group 1: Monitoring & Gaming -->
 <Grid Height="26" Margin="0,4,0,2">
 <Border Style="{StaticResource SidebarGroupDividerStyle}"/>
@@ -204,7 +201,7 @@
 </ScrollViewer>
 <!-- Bottom Pinned Settings + Status Card -->
 <Border Grid.Row="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,8">
-<StackPanel x:Name="SidebarFooterStack">
+<StackPanel x:Name="SidebarFooterStack" ButtonBase.Click="OnSidebarNavClick">
 <RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Settings}" Command="{Binding NavigateCommand}" CommandParameter="Settings" AutomationProperties.AutomationId="Navigation.Settings" AutomationProperties.Name="{Binding Loc[Nav_Settings], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Settings], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -238,11 +235,14 @@
 </Border>
 </Grid>
 </Border>
-<!-- Main Content Column -->
+<!-- Moving 1px right border tracking sidebar overlay width -->
+<Border x:Name="SidebarEdgeBorder" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="11" Width="1" Background="{DynamicResource BorderSubtleBrush}" IsHitTestVisible="False">
+<Border.RenderTransform>
+<TranslateTransform x:Name="SidebarEdgeTranslate" X="59"/>
+</Border.RenderTransform>
+</Border>
+<!-- Main Content Column (fixed position & width, zero reflow on sidebar toggle) -->
 <Grid x:Name="MainContentColumn" Grid.Column="1">
-<Grid.RenderTransform>
-<TranslateTransform x:Name="MainContentTranslate" X="0"/>
-</Grid.RenderTransform>
 <Grid.RowDefinitions>
 <RowDefinition Height="56"/>
 <RowDefinition Height="*"/>

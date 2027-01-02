@@ -461,7 +461,7 @@ public static class Motion
 
             if (double.IsFinite(desiredHeight) && desiredHeight > 0.5)
             {
-                var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, desiredHeight, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart });
+                var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, desiredHeight, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutQuart });
                 heightAnim.Completed += (_, _) =>
                 {
                     if ((int)el.GetValue(RevealVersionProperty) != version) return;
@@ -469,12 +469,11 @@ public static class Motion
                     el.BeginAnimation(FrameworkElement.HeightProperty, null);
                     el.Height = double.NaN;
                 };
-                AttachTransientCache(el, heightAnim);
                 el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
             }
 
-            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutCubic }));
-            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = EaseOutQuart }));
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseOutCubic }));
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(-6.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseOutQuart }));
         }
         else
         {
@@ -485,12 +484,11 @@ public static class Motion
                 return;
             }
 
-            var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic });
+            var heightAnim = WithFrameRate(new DoubleAnimation(startHeight, 0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic });
             heightAnim.Completed += onCloseCompleted;
-            AttachTransientCache(el, heightAnim);
             el.BeginAnimation(FrameworkElement.HeightProperty, heightAnim);
-            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = EaseInCubic }));
-            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(0.0, -4.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = EaseInCubic }));
+            el.BeginAnimation(UIElement.OpacityProperty, WithFrameRate(new DoubleAnimation(el.Opacity, 0.0, TimeSpan.FromMilliseconds(110)) { EasingFunction = EaseInCubic }));
+            tt.BeginAnimation(TranslateTransform.YProperty, WithFrameRate(new DoubleAnimation(0.0, -4.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseInCubic }));
         }
     }
 

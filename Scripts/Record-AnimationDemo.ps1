@@ -343,9 +343,9 @@ try {
     # 1. Sidebar collapse / expand animation
     $toggleBtn = Find-ById $window 'Navigation.SidebarToggle'
     Click-Element $toggleBtn 750
-    Add-Step 'Sidebar collapsed (232 -> 60px)'
+    Add-Step 'Sidebar overlay expanded (60 -> 232px)'
     Click-Element $toggleBtn 750
-    Add-Step 'Sidebar expanded (60 -> 232px)'
+    Add-Step 'Sidebar overlay collapsed (232 -> 60px)'
 
     # 2. Performance page + auto-capture accordion + Expander chevron/accordion
     $perfNav = Find-ById $window 'Navigation.Performance'
