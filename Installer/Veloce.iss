@@ -62,7 +62,7 @@ Name: "{group}\Uninstall Veloce"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Veloce"; Filename: "{app}\Veloce.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Veloce.exe"; Description: "{cm:LaunchProgram,Veloce}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\Veloce.exe"; Description: "{cm:LaunchProgram,Veloce}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Code]
 var

@@ -46,11 +46,11 @@
 | 영역 | 설명 |
 | :--- | :--- |
 | **대시보드 & 실시간 텔레메트리** | 12컬럼 Bento 대시보드, CPU/GPU/RAM 실시간 모니터링 및 스파크라인, 현재 게임/복원 상태 요약 |
-| **게임 자동 검색 엔진** | 주요 PC 런처 10종 및 사용자 정의 폴더 자동 탐색, 실행 파일 검증, 중복 병합 |
-| **PresentMon 성능 측정** | 공식 PresentMon 2.6.0 원클릭 다운로드(SHA-256 검증), 인게임 전역 단축키, 빠른 측정 / 고급 실험 2단 구조 |
-| **시스템 관리 & 안전 정리** | 부스트, 서비스, 시작 프로그램, 예약 작업, 디블로트, 보안, 임시 캐시 정리(개인 데이터 무접촉) |
-| **스냅샷 & 세션 이력** | 변경 원장·스냅샷 복원 지점 관리, 외부 변경 충돌 표시, 게임 성능 세션 검색·비교 및 JSON 내보내기 |
-| **Obsidian Precision UI & 모션** | 다크/라이트 테마, 확장/축소 사이드바(`232px ↔ 60px`), OS 연동 모션 애니메이션, `Ctrl+K` 커맨드 팔레트 |
+| **게임 자동 검색 엔진** | 주요 PC 런처 12종+(HoYoPlay·서브컬쳐 PC 게임 포함) 및 사용자 정의 폴더 자동 탐색, 비게임 런처/유틸리티 자동 제외, 중복 병합 |
+| **PresentMon 성능 측정** | 공식 PresentMon 2.6.0 원클릭 다운로드(SHA-256 검증), 인게임 전역 단축키, 측정 시간 사용자 지정(`10~600초`), 빠른 측정 / 고급 실험 2단 구조 |
+| **시스템 관리 & 안전 정리** | 부스트, 서비스, 시작 프로그램, 예약 작업, 디블로트, 보안, 안전 정리 자동 분석 및 잠긴 임시 파일 사전 필터(개인 데이터 무접촉) |
+| **스냅샷 & 세션 이력** | 전체 변경 기록·스냅샷 복원 지점 관리, 외부 변경 충돌 표시, 게임 성능 세션 검색·비교 및 JSON 내보내기 |
+| **Obsidian Precision UI & 모션** | 다크/라이트 테마, 확장/축소 사이드바(`232px ↔ 60px`), 고주사율(`60~144fps`) OS 연동 모션·토글 슬라이더 애니메이션, `Ctrl+K` 커맨드 팔레트 |
 
 ### 게임 자동 검색 엔진 (Game Discovery Engine)
 
@@ -58,15 +58,16 @@
 | :--- | :--- |
 | **Steam** | 레지스트리, `libraryfolders.vdf`, `appmanifest_*.acf` 파싱으로 모든 드라이브 자동 탐색 |
 | **Epic Games** | `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item` JSON 파싱 |
-| **Riot Games** | VALORANT, League of Legends, Teamfight Tactics 등 Riot Client 설치 위치 감지 |
+| **Riot Games** | VALORANT, League of Legends, Teamfight Tactics 등 Riot Client 설치 위치 감지(런처 유지 시 로비 대기·무활동 자동 복원 지원) |
 | **Nexon** | MapleStory, Sudden Attack, Dungeon & Fighter, KartRider: Drift, Mabinogi 등 자동 감지 |
 | **Blizzard Battle.net** | Overwatch 2, Diablo IV, World of Warcraft, StarCraft II, Hearthstone 감지 |
 | **EA App** | `C:\Program Files\EA Games`, `Electronic Arts` 설치 게임 감지 |
 | **GOG · Roblox Player** | 레지스트리 설치 기록 및 Roblox 버전 디렉터리 탐색(업데이트 후에도 AutoBoost 설정 유지) |
+| **HoYoPlay & 서브컬쳐 PC 게임** | 붕괴: 스타레일, 원신, 젠레스 존 제로, 붕괴3rd, 명조, 니케, 소녀전선 2 등 인게임 실행 파일 자동 감지(런처 제외) |
 | **Xbox / Microsoft Store · Ubisoft Connect** | 접근 가능한 `MicrosoftGame.config` 및 설치 정보의 실행 파일 탐색(미확인 항목은 수동 등록 가능) |
 | **사용자 정의 폴더** | 사용자가 직접 지정한 게임 설치 폴더 검색 |
 
-- **실행 파일 검증**: 실제 디스크에 존재하는 유효한 `.exe`만 등록하고, 헬퍼 실행 파일은 자동 제외합니다.
+- **실행 파일 검증 및 비게임 제외**: 실제 디스크에 존재하는 유효한 `.exe`만 등록하고, 헬퍼·런처(`NexonPlug`, `HYP`, `LeagueClient`, `Minecraft Launcher` 등) 및 유틸리티(`Lossless Scaling` 등)는 자동 제외합니다.
 - **중복 제거 및 병합**: 동일 게임이 여러 경로·런처에서 발견되어도 정규화된 키로 단일 병합하며 기존 AutoBoost·우선순위 설정을 보존합니다.
 - **상태 뱃지**: `AUTO DISCOVERED · <LAUNCHER>`, `MANUAL`(직접 등록), `MISSING EXECUTABLE`(삭제/이동 경고)로 출처를 구분합니다.
 
@@ -99,7 +100,7 @@
 | `Veloce.exe` / `Veloce.PowerBroker.exe` | Windows x64 단독 실행 파일 |
 | `*.sha256` | 배포 파일 무결성 검증용 SHA-256 체크섬 |
 
-> **최소 권한 실행 구조**: Veloce 본체(`Veloce.exe`)는 일반 사용자 권한(`asInvoker`)으로 안전하게 실행됩니다. 전원 계획 전환이나 코어 파킹 등 관리자 권한이 필요한 작업에서만 검증된 동반 프로세스(`Veloce.PowerBroker.exe`)를 통해 UAC 승인을 요청합니다.
+> **관리자 권한 실행 구조**: Veloce 본체(`Veloce.exe`)는 시작 시 관리자 권한(`requireAdministrator`)을 요청해 PresentMon 프레임 측정 및 시스템 최적화를 추가 UAC 팝업 없이 실행합니다. `Veloce.PowerBroker.exe` 화이트리스트·보호 서비스 차단·스냅샷 가역성·수동 동의 정책은 그대로 유지됩니다.
 
 ---
 

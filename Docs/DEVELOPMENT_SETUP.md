@@ -91,7 +91,7 @@ dotnet run --project Source/Veloce.App/Veloce.App.csproj
 ```
 
 ### 5) 릴리스 배포 패키징 (Publish + PowerBroker 번들)
-`Veloce.exe`는 일반 사용자 권한(`asInvoker`)으로 동작하며, 전원 계획 변경 시 같은 폴더의 `Veloce.PowerBroker.exe`를 통해 UAC 승인을 요청합니다. 배포 시 두 실행 파일을 함께 패키징해야 합니다.
+`Veloce.exe`는 시작 시 관리자 권한(`requireAdministrator`)을 요청해 PresentMon 측정과 시스템 최적화 시 추가 UAC 팝업 없이 즉시 동작합니다. 호환성 및 화이트리스트 보호 규칙 유지를 위해 배포 시 같은 폴더의 `Veloce.PowerBroker.exe`를 함께 패키징해야 합니다.
 
 ```powershell
 # [A] 런타임 종속형 경량 릴리스 빌드

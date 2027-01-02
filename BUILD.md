@@ -35,9 +35,10 @@ interactive desktop fails the GUI check explicitly. Tests still run if the GUI
 check fails after a successful build.
 
 ## 2. Publish Release Binaries & Power Broker Sidecar
-`Veloce.exe` runs as a standard user (`asInvoker`) and delegates verified active
-power scheme switches to the elevated sidecar `Veloce.PowerBroker.exe` located
-next to it. Portable builds must bundle both executables together as a ZIP archive.
+`Veloce.exe` requests administrator privileges (`requireAdministrator`) at launch
+so PresentMon capture and system tuning work without repeated UAC prompts, while
+still keeping `Veloce.PowerBroker.exe` beside it for whitelist/safety compatibility.
+Portable builds must bundle both executables together as a ZIP archive.
 
 ```powershell
 # Framework-Dependent Release Build

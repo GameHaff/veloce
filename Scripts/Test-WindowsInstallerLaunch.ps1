@@ -46,8 +46,8 @@ public static class VeloceTokenCheck {
 }
 '@
 $issContent = Get-Content -LiteralPath 'Installer/Veloce.iss' -Raw
-if ($issContent -match 'runascurrentuser' -or $issContent -notmatch 'runasoriginaluser') {
-    throw 'Installer/Veloce.iss must launch Veloce with runasoriginaluser and not runascurrentuser.'
+if ($issContent -match 'runasoriginaluser' -or $issContent -notmatch 'runascurrentuser') {
+    throw 'Installer/Veloce.iss must launch Veloce with runascurrentuser and not runasoriginaluser.'
 }
 $setupPath = (Resolve-Path $Setup).Path
 $destination = Join-Path $env:RUNNER_TEMP ('Veloce Launch ' + [guid]::NewGuid().ToString('N'))
@@ -76,13 +76,14 @@ try {
         }
     }
     if (!$startedFromSetup) { throw 'Veloce did not start from the installer finish page.' }
+    $appElevated = [VeloceTokenCheck]::IsElevated($app.Handle)
     $appElevationType = [VeloceTokenCheck]::GetElevationType($app.Handle)
     $selfElevationType = [VeloceTokenCheck]::GetElevationType([Diagnostics.Process]::GetCurrentProcess().Handle)
-    Write-Host "Token elevation types: app=$appElevationType, launching context=$selfElevationType (1=Default, 2=Full, 3=Limited)"
-    if ($appElevationType -eq 2 -and $selfElevationType -ne 2) { throw 'The app started with an elevated token.' }
+    Write-Host "Elevation check: appElevated=$appElevated, appType=$appElevationType, launchingContextType=$selfElevationType (1=Default, 2=Full, 3=Limited)"
+    if (!$appElevated) { throw 'The app did not start with administrator privileges.' }
     $brokerRunning = Get-Process -Name Veloce.PowerBroker -ErrorAction SilentlyContinue
     if ($brokerRunning) { throw 'The elevated power broker started unexpectedly at launch.' }
-    Write-Host 'The installer finish page launched Veloce without elevating or starting the power broker.'
+    Write-Host 'The installer finish page launched Veloce elevated without starting the power broker.'
 } finally {
     if ($app) {
         $app.Refresh()
