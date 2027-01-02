@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('en-US', 'ko-KR')] [string]$Language = 'en-US',
     [ValidateSet('Dark', 'Light')] [string]$Theme = 'Dark'
 )
