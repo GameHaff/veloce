@@ -118,10 +118,10 @@
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120"><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
-<BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120"><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
 </MultiDataTrigger.ExitActions>
 </MultiDataTrigger>
 <MultiDataTrigger>
@@ -344,12 +344,12 @@
 <Trigger Property="IsChecked" Value="True"><Setter TargetName="CheckBorder" Property="Background" Value="{DynamicResource AccentBrush}"/><Setter TargetName="CheckBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/></Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.5" To="1.0" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.5" To="1.0" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" From="0.0" To="1.0" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
@@ -392,8 +392,8 @@
 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentCyanBrush}"/></Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
@@ -419,7 +419,7 @@
 </Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
@@ -449,7 +449,7 @@
 </MultiDataTrigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="False"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
@@ -563,7 +563,7 @@
 <ControlTemplate.Triggers>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsDropDownOpen, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
@@ -601,8 +601,8 @@
 <ControlTemplate.Triggers>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
@@ -639,21 +639,21 @@
 <ControlTemplate.Triggers>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="False"/>
 </MultiDataTrigger.Conditions>
 <Setter TargetName="PrimaryChrome" Property="Opacity" Value="0.92"/>
 </MultiDataTrigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="Opacity" To="0.92" Duration="0:0:0.12">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -662,7 +662,7 @@
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="Opacity" To="1.0" Duration="0:0:0.12" FillBehavior="Stop">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -672,18 +672,18 @@
 </MultiDataTrigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="PrimaryChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
@@ -755,11 +755,11 @@
 </Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.2" To="1.0" Duration="0:0:0.15"><DoubleAnimation.EasingFunction><QuarticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" From="0.0" To="1.0" Duration="0:0:0.13" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
@@ -797,21 +797,21 @@
 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource BgCardHoverBrush}"/><Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource BorderMediumBrush}"/></Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="False"/>
 </MultiDataTrigger.Conditions>
 <Setter TargetName="CardBorder" Property="Opacity" Value="0.94"/>
 </MultiDataTrigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="Opacity" To="0.94" Duration="0:0:0.12">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -820,7 +820,7 @@
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="Opacity" To="1.0" Duration="0:0:0.12" FillBehavior="Stop">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -883,18 +883,18 @@
 <Trigger Property="IsChecked" Value="True"><Setter TargetName="Border" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/><Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Foreground" Value="{DynamicResource AccentCyanBrush}"/></Trigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="Border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="Border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="Border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="Border" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
@@ -920,21 +920,21 @@
 <ControlTemplate.Triggers>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="False"/>
 </MultiDataTrigger.Conditions>
 <Setter TargetName="CardBorder" Property="Opacity" Value="0.92"/>
 </MultiDataTrigger>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="Opacity" To="0.92" Duration="0:0:0.12">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -943,7 +943,7 @@
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
 <BeginStoryboard>
-<Storyboard>
+<Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="CardBorder" Storyboard.TargetProperty="Opacity" To="1.0" Duration="0:0:0.12" FillBehavior="Stop">
 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
 </DoubleAnimation>
@@ -982,10 +982,10 @@
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120"><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
-<BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120"><DoubleAnimation Storyboard.TargetName="Chevron" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.14"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard>
 </MultiDataTrigger.ExitActions>
 </MultiDataTrigger>
 <MultiDataTrigger>
@@ -1050,18 +1050,18 @@
 <ControlTemplate.Triggers>
 <MultiDataTrigger>
 <MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+<Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
 <Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
 </MultiDataTrigger.Conditions>
 <MultiDataTrigger.EnterActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="SegmentChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="SegmentChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.98" Duration="0:0:0.09"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>
 </MultiDataTrigger.EnterActions>
 <MultiDataTrigger.ExitActions>
-<BeginStoryboard><Storyboard>
+<BeginStoryboard><Storyboard Timeline.DesiredFrameRate="120">
 <DoubleAnimation Storyboard.TargetName="SegmentChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 <DoubleAnimation Storyboard.TargetName="SegmentChrome" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12" FillBehavior="Stop"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
 </Storyboard></BeginStoryboard>

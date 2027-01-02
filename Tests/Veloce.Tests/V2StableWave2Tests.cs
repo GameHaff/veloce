@@ -118,6 +118,14 @@ public sealed class V2StableWave2Tests
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
                     window.UpdateLayout();
                     Assert.Equal(new Thickness(2, 0, 0, 0), thumb.Margin);
+                    Assert.Equal(20.0, translate.X, 1);
+                    Assert.Equal(1.0, activeTrack.Opacity, 2);
+
+                    toggle.IsChecked = false;
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                    window.UpdateLayout();
+                    Assert.Equal(0.0, translate.X, 1);
+                    Assert.Equal(0.0, activeTrack.Opacity, 2);
 
                     // ActionButton / SecondaryButton propagates HorizontalContentAlignment & VerticalContentAlignment
                     var presenter = FindDescendant<ContentPresenter>(button);
@@ -141,6 +149,9 @@ public sealed class V2StableWave2Tests
         string themePath = Path.Combine(FindRepoRoot(), "Source", "Veloce.App", "Themes", "Theme.xaml");
         string themeXaml = File.ReadAllText(themePath);
         Assert.DoesNotContain("Property=\"Margin\" Value=\"22,0,0,0\"", themeXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("<Condition Binding=\"{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}", themeXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("<Condition Binding=\"{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}", themeXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("<Condition Binding=\"{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}", themeXaml, StringComparison.Ordinal);
     }
 
     [Fact]
