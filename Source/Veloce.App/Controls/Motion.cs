@@ -648,4 +648,108 @@ public static class Motion
         obj is Visual or System.Windows.Media.Media3D.Visual3D
             ? VisualTreeHelper.GetParent(obj) ?? LogicalTreeHelper.GetParent(obj)
             : LogicalTreeHelper.GetParent(obj);
+
+    public static readonly DependencyProperty ToggleSlideProperty = DependencyProperty.RegisterAttached(
+        "ToggleSlide",
+        typeof(bool),
+        typeof(Motion),
+        new PropertyMetadata(false, OnToggleSlideChanged));
+
+    public static bool GetToggleSlide(DependencyObject obj) => (bool)obj.GetValue(ToggleSlideProperty);
+    public static void SetToggleSlide(DependencyObject obj, bool value) => obj.SetValue(ToggleSlideProperty, value);
+
+    private static void OnToggleSlideChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.Primitives.ToggleButton toggle) return;
+        toggle.Loaded -= OnToggleLoaded;
+        toggle.Checked -= OnToggleCheckedChanged;
+        toggle.Unchecked -= OnToggleCheckedChanged;
+        toggle.MouseEnter -= OnToggleHoverChanged;
+        toggle.MouseLeave -= OnToggleHoverChanged;
+
+        if ((bool)e.NewValue)
+        {
+            toggle.Loaded += OnToggleLoaded;
+            toggle.Checked += OnToggleCheckedChanged;
+            toggle.Unchecked += OnToggleCheckedChanged;
+            toggle.MouseEnter += OnToggleHoverChanged;
+            toggle.MouseLeave += OnToggleHoverChanged;
+            if (toggle.IsLoaded)
+                ApplyToggleVisual(toggle, animate: false);
+        }
+    }
+
+    private static void OnToggleLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Primitives.ToggleButton toggle)
+            ApplyToggleVisual(toggle, animate: false);
+    }
+
+    private static void OnToggleCheckedChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Primitives.ToggleButton toggle)
+            ApplyToggleVisual(toggle, animate: toggle.IsLoaded && Settings.IsEnabled);
+    }
+
+    private static void OnToggleHoverChanged(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton toggle) return;
+        if (toggle.Template?.FindName("Thumb", toggle) is not FrameworkElement thumb) return;
+        if (thumb.RenderTransform is not TransformGroup group || group.Children.Count < 1 || group.Children[0] is not ScaleTransform scale) return;
+
+        double target = toggle.IsMouseOver && toggle.IsEnabled ? 1.08 : 1.0;
+        if (!Settings.IsEnabled || !toggle.IsLoaded)
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleX = target;
+            scale.ScaleY = target;
+            return;
+        }
+
+        var animX = WithFrameRate(new DoubleAnimation(target, TimeSpan.FromMilliseconds(110)) { EasingFunction = EaseOutCubic });
+        var animY = WithFrameRate(new DoubleAnimation(target, TimeSpan.FromMilliseconds(110)) { EasingFunction = EaseOutCubic });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animX);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animY);
+    }
+
+    private static void ApplyToggleVisual(System.Windows.Controls.Primitives.ToggleButton toggle, bool animate)
+    {
+        if (toggle.Template == null) return;
+        bool isOn = toggle.IsChecked == true;
+        double targetX = isOn ? 20.0 : 0.0;
+        double targetOpacity = isOn ? 1.0 : 0.0;
+
+        var activeTrack = toggle.Template.FindName("ActiveTrack", toggle) as UIElement;
+        var thumb = toggle.Template.FindName("Thumb", toggle) as FrameworkElement;
+        TranslateTransform? translate = thumb?.RenderTransform is TransformGroup group && group.Children.Count >= 2
+            ? group.Children[1] as TranslateTransform
+            : null;
+
+        if (!animate)
+        {
+            if (translate != null)
+            {
+                translate.BeginAnimation(TranslateTransform.XProperty, null);
+                translate.X = targetX;
+            }
+            if (activeTrack != null)
+            {
+                activeTrack.BeginAnimation(UIElement.OpacityProperty, null);
+                activeTrack.Opacity = targetOpacity;
+            }
+            return;
+        }
+
+        if (translate != null)
+        {
+            var slide = WithFrameRate(new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(170)) { EasingFunction = EaseOutQuart });
+            translate.BeginAnimation(TranslateTransform.XProperty, slide);
+        }
+        if (activeTrack != null)
+        {
+            var fade = WithFrameRate(new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(170)) { EasingFunction = EaseOutCubic });
+            activeTrack.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+    }
 }

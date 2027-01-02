@@ -368,6 +368,7 @@
 <Setter Property="FontSize" Value="13"/>
 <Setter Property="Cursor" Value="Hand"/>
 <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+<Setter Property="controls:Motion.ToggleSlide" Value="True"/>
 <Setter Property="Template">
 <Setter.Value>
 <ControlTemplate TargetType="{x:Type CheckBox}">
@@ -390,85 +391,10 @@
 </Grid>
 <ControlTemplate.Triggers>
 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentCyanBrush}"/></Trigger>
-<MultiDataTrigger>
-<MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
-</MultiDataTrigger.Conditions>
-<MultiDataTrigger.EnterActions>
-<BeginStoryboard>
-<Storyboard Timeline.DesiredFrameRate="120">
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.11"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.11"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.EnterActions>
-<MultiDataTrigger.ExitActions>
-<BeginStoryboard>
-<Storyboard Timeline.DesiredFrameRate="120">
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.11"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.11"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.ExitActions>
-</MultiDataTrigger>
 <Trigger Property="IsChecked" Value="True">
 <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
 <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnBrandBrush}"/>
 </Trigger>
-<MultiDataTrigger>
-<MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="True"/>
-</MultiDataTrigger.Conditions>
-<MultiDataTrigger.EnterActions>
-<BeginStoryboard>
-<Storyboard Timeline.DesiredFrameRate="120">
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)" To="20" Duration="0:0:0.17">
-<DoubleAnimation.EasingFunction><QuarticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-</DoubleAnimation>
-<DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.17">
-<DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-</DoubleAnimation>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.EnterActions>
-<MultiDataTrigger.ExitActions>
-<BeginStoryboard>
-<Storyboard Timeline.DesiredFrameRate="120">
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)" To="0" Duration="0:0:0.17">
-<DoubleAnimation.EasingFunction><QuarticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-</DoubleAnimation>
-<DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.17">
-<DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-</DoubleAnimation>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.ExitActions>
-</MultiDataTrigger>
-<MultiDataTrigger>
-<MultiDataTrigger.Conditions>
-<Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True"/>
-<Condition Binding="{Binding IsEnabled, Source={x:Static controls:Motion.Settings}}" Value="False"/>
-</MultiDataTrigger.Conditions>
-<MultiDataTrigger.EnterActions>
-<BeginStoryboard>
-<Storyboard>
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)" To="20" Duration="0:0:0"/>
-<DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0"/>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.EnterActions>
-<MultiDataTrigger.ExitActions>
-<BeginStoryboard>
-<Storyboard>
-<DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)" To="0" Duration="0:0:0"/>
-<DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0"/>
-</Storyboard>
-</BeginStoryboard>
-</MultiDataTrigger.ExitActions>
-</MultiDataTrigger>
 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
 </ControlTemplate.Triggers>
 </ControlTemplate>
