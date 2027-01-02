@@ -56,7 +56,7 @@ public class PowerPlanOptimizer : IOptimizer
         try
         {
             Guid current = _readActive();
-            if (current == Guid.Empty) return RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Failed to query current power scheme", duration: sw.Elapsed);
+            if (current == Guid.Empty) return RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Failed to query current power scheme", duration: sw.Elapsed, messageKey: "Opt_Fail_PowerPlanQuery");
             string beforeStr = GetPlanFriendlyName(current);
             var schemes = _readSchemes();
             Guid target = SelectHighPerformanceScheme(schemes);
@@ -73,7 +73,7 @@ public class PowerPlanOptimizer : IOptimizer
                 if (schemes.Any(p => p.Guid == preferred)) target = preferred;
                 else if (preferred != NativeMethods.GUID_MIN_POWER_SAVINGS) throw new InvalidOperationException("The selected game power plan is unavailable.");
             }
-            if (target == Guid.Empty) return RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Could not locate a valid high performance scheme on this system.", duration: sw.Elapsed);
+            if (target == Guid.Empty) return RegistryDwordChange.Result(this, OptimizerStatus.Failed, "Could not locate a valid high performance scheme on this system.", duration: sw.Elapsed, messageKey: "Opt_Fail_PowerPlanLocate");
 
             string targetStr = GetPlanFriendlyName(target);
             if (current == target)
@@ -94,7 +94,7 @@ public class PowerPlanOptimizer : IOptimizer
             bool success = result == 0 && actual == target;
             item.RecordObservedValue(actual.ToString(), success);
             string actualStr = GetPlanFriendlyName(actual);
-            return RegistryDwordChange.Result(this, item.Status, success ? $"Power plan set to {actualStr}" : "Failed to set power scheme", before: beforeStr, target: targetStr, actual: actualStr, duration: sw.Elapsed);
+            return RegistryDwordChange.Result(this, item.Status, success ? $"Power plan set to {actualStr}" : "Failed to set power scheme", before: beforeStr, target: targetStr, actual: actualStr, duration: sw.Elapsed, messageKey: success ? null : "Opt_Fail_PowerPlanApply");
         }
         catch (Exception ex) { return RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed); }
     }
@@ -120,7 +120,7 @@ public class PowerPlanOptimizer : IOptimizer
             string actualStr = GetPlanFriendlyName(actual);
             bool success = res == 0 && actual == origGuid;
             return RegistryDwordChange.Result(this, success ? OptimizerStatus.Success : OptimizerStatus.Failed,
-                success ? $"Restored power plan to {actualStr}" : "Failed to restore original power plan", before: beforeStr, target: origStr, actual: actualStr, duration: sw.Elapsed);
+                success ? $"Restored power plan to {actualStr}" : "Failed to restore original power plan", before: beforeStr, target: origStr, actual: actualStr, duration: sw.Elapsed, messageKey: success ? null : "Opt_Fail_PowerPlanRestore");
         }
         catch (Exception ex) { return RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed); }
     }

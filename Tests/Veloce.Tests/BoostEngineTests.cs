@@ -16,9 +16,10 @@ namespace Veloce.Tests
             var snapshots = new SnapshotEngine(isolation.SnapshotsDirectory);
             var engine = new BoostEngine(snapshots);
 
-            Assert.Equal(19, engine.Optimizers.Count);
+            Assert.Equal(18, engine.Optimizers.Count);
             Assert.Equal(4, engine.SystemAudits.Count);
             Assert.DoesNotContain(engine.Optimizers, o => o.Id.Contains("Memory", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(engine.Optimizers, o => string.Equals(o.Id, "NetworkDns", StringComparison.OrdinalIgnoreCase));
 
             string[] expectedOptimizerIds =
             {
@@ -39,13 +40,12 @@ namespace Veloce.Tests
                 "WindowsUpdateDriverPolicy",
                 "WindowsUpdateNoAutoReboot",
                 "OsTelemetryPolicy",
-                "NvidiaTelemetry",
-                "NetworkDns"
+                "NvidiaTelemetry"
             };
             Assert.Equal(expectedOptimizerIds, engine.Optimizers.Select(o => o.Id).ToArray());
 
             Assert.Equal(5, engine.Optimizers.Count(o => o.Scope == OptimizationScope.Session));
-            Assert.Equal(14, engine.Optimizers.Count(o => o.Scope == OptimizationScope.Persistent));
+            Assert.Equal(13, engine.Optimizers.Count(o => o.Scope == OptimizationScope.Persistent));
             Assert.Equal(new[] { "HAGS", "HPET", "BCD", "VbsHvci" }, engine.SystemAudits.Select(a => a.Id).ToArray());
         }
 

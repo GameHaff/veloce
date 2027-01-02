@@ -76,8 +76,7 @@ public static class PresetService
         ("EnableWindowsUpdateDriverPolicy", c => c.EnableWindowsUpdateDriverPolicy, (c, v) => c.EnableWindowsUpdateDriverPolicy = v, "WindowsUpdateDriverPolicy"),
         ("EnableWindowsUpdateNoAutoReboot", c => c.EnableWindowsUpdateNoAutoReboot, (c, v) => c.EnableWindowsUpdateNoAutoReboot = v, "WindowsUpdateNoAutoReboot"),
         ("EnableOsTelemetryControl", c => c.EnableOsTelemetryControl, (c, v) => c.EnableOsTelemetryControl = v, "OsTelemetryPolicy"),
-        ("EnableNvidiaTelemetryControl", c => c.EnableNvidiaTelemetryControl, (c, v) => c.EnableNvidiaTelemetryControl = v, "NvidiaTelemetry"),
-        ("EnableNetworkDnsOptimization", c => c.EnableNetworkDnsOptimization, (c, v) => c.EnableNetworkDnsOptimization = v, "NetworkDns")
+        ("EnableNvidiaTelemetryControl", c => c.EnableNvidiaTelemetryControl, (c, v) => c.EnableNvidiaTelemetryControl = v, "NvidiaTelemetry")
     ];
 
     public static VelocePresetPackage CreatePackage(AppConfig config, IEnumerable<GameProfile> games)
@@ -88,7 +87,7 @@ public static class PresetService
         {
             SchemaVersion = SupportedSchemaVersion, ExportedAtUtc = DateTime.UtcNow, AppVersion = "2.0.0-rc.4", Config = sanitized,
             EnabledPersistentOptimizers = BoolSettings.Where(s => s.OptimizerId != null && s.Get(sanitized)).Select(s => s.OptimizerId!).ToList(),
-            PreferredDnsPreset = sanitized.PreferredDnsPreset,
+            PreferredDnsPreset = string.Empty,
             GameTemplates = games.Where(g => !string.IsNullOrWhiteSpace(g.ProcessName) || !string.IsNullOrWhiteSpace(g.ExecutablePath)).Select(g => new GameProfileTemplate
             {
                 Name = g.Name, ProcessName = g.ProcessName, ExecutableFileName = string.IsNullOrWhiteSpace(g.ExecutablePath) ? string.Empty : Path.GetFileName(g.ExecutablePath.Trim()),
@@ -144,7 +143,6 @@ public static class PresetService
 
         var diffs = BoolSettings.Select(s => (s.Name, B: s.Get(currentConfig), A: s.Get(package.Config))).Where(x => x.B != x.A).Select(x => new PresetDiffItem(x.Name, x.B.ToString(), x.A.ToString())).ToList();
         if (currentConfig.HardwareMonitoringIntervalMs != package.Config.HardwareMonitoringIntervalMs) diffs.Add(new("HardwareMonitoringIntervalMs", currentConfig.HardwareMonitoringIntervalMs.ToString(), package.Config.HardwareMonitoringIntervalMs.ToString()));
-        if (!string.Equals(currentConfig.PreferredDnsPreset, package.Config.PreferredDnsPreset, StringComparison.OrdinalIgnoreCase)) diffs.Add(new("PreferredDnsPreset", currentConfig.PreferredDnsPreset, package.Config.PreferredDnsPreset));
         if (package.Config.Theme is "Dark" or "Light" or "System" && !string.Equals(currentConfig.Theme, package.Config.Theme, StringComparison.OrdinalIgnoreCase)) diffs.Add(new("Theme", currentConfig.Theme, package.Config.Theme));
 
         int matchedGames = 0;
@@ -167,7 +165,6 @@ public static class PresetService
     {
         var src = preview.Package.Config;
         foreach (var (_, get, set, _) in BoolSettings) set(targetConfig, get(src));
-        targetConfig.PreferredDnsPreset = preview.Package.PreferredDnsPreset;
         targetConfig.HardwareMonitoringIntervalMs = Math.Clamp(src.HardwareMonitoringIntervalMs, 500, 60000);
         if (src.Theme is "Dark" or "Light" or "System") targetConfig.Theme = src.Theme;
         ConfigurationManager.Save(targetConfig);
@@ -203,8 +200,6 @@ public static class PresetService
 
     private static void NormalizePackage(VelocePresetPackage package)
     {
-        var preset = NetworkDnsPresets.FindPreset(package.PreferredDnsPreset) ?? NetworkDnsPresets.FindPreset(package.Config.PreferredDnsPreset) ?? NetworkDnsPresets.Cloudflare;
-        package.PreferredDnsPreset = package.Config.PreferredDnsPreset = preset.Id;
         package.Config.HardwareMonitoringIntervalMs = Math.Clamp(package.Config.HardwareMonitoringIntervalMs, 500, 60000);
         package.Config.EnableWorkingSetOptimization = false;
         package.GameTemplates = (package.GameTemplates ?? []).Where(t => t != null).ToList();

@@ -344,6 +344,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string ErrorTitle { get; set => SetProperty(ref field, value); } = "";
     public string ErrorSummary { get; set => SetProperty(ref field, value); } = "";
     public string ErrorDetails { get; set => SetProperty(ref field, value); } = "";
+    private string? _activeErrorTitleKey;
+    private string _activeErrorTitleRaw = "";
+    private string? _activeErrorSummaryKey;
+    private string _activeErrorSummaryRaw = "";
+    private string? _activeErrorDetailsKey;
+    private string _activeErrorDetailsRaw = "";
+    private string[]? _activeErrorDetailsArgs;
     private CancellationTokenSource? _updateCheckCts;
     private Veloce.Core.Updates.UpdateCheckStatus? _lastUpdateCheckStatus;
     internal Func<string, CancellationToken, Task<Veloce.Core.Updates.UpdateCheckOutcome>>? UpdateCheckerOverride { get; set; }
@@ -839,8 +846,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             UpdateStatusDisplay();
             UpdateTrayTooltip();
             RefreshDiscoveryStatusForLanguage();
+            RefreshLocalizedErrorBanner();
+            RefreshLocalizedBoostResults();
             Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(StatusDisplay), nameof(BusyDisplayMessage), nameof(HardwareSummary), nameof(CleanableBytesFormatted), nameof(FreedBytesFormatted), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
                 nameof(DiscoveryStatusText), nameof(ActiveGameName), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay), nameof(VersionDisplay), nameof(DeploymentDisplay), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus),
+                nameof(ScheduledTaskRows), nameof(ScheduledTasksSortOptions), nameof(ScheduledTasksCountText), nameof(ScheduledTaskDetails),
                 nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
                 nameof(RecoveryReasonText), nameof(HasRecoveryBanner), nameof(DashboardFlow), nameof(UpdateBannerMessage),
                 nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText),
@@ -853,7 +863,43 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private void NotifyLocalizedCardsAndLedgers() { lock (_optimizerCardsLock) { foreach (var card in OptimizerCards) card.NotifyLocalizedProperties(); } DebloatVM.RefreshLocalizedText(); DebloatVM.RefreshHistory(); ReloadRecoveryLedgers(); }
     private async Task QueryActivePowerPlanAsync() { try { if (_boostEngine?.Optimizers.OfType<PowerPlanOptimizer>().FirstOrDefault() is { } opt) CurrentPowerPlan = await opt.QueryCurrentValueAsync().ConfigureAwait(false); } catch { } }
     private void AddLog(string msg) { Logger.Info(msg, "App"); RunOnUI(() => { lock (_logsLock) { RecentLogs.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {msg}"); if (RecentLogs.Count > 50) RecentLogs.RemoveAt(RecentLogs.Count - 1); } }); }
-    private void ShowError(string title, string summary, string details) => RunOnUI(() => { ErrorTitle = title; ErrorSummary = summary; ErrorDetails = details; HasErrorMessage = true; });
+    private void ShowError(string title, string summary, string details) => ShowLocalizedError(null, title, null, summary, null, details);
+    internal void ShowLocalizedError(string? titleKey, string rawTitle, string? summaryKey, string rawSummary, string? detailsKey, string rawDetails, string[]? detailsArgs = null) => RunOnUI(() =>
+    {
+        _activeErrorTitleKey = titleKey;
+        _activeErrorTitleRaw = rawTitle ?? string.Empty;
+        _activeErrorSummaryKey = summaryKey;
+        _activeErrorSummaryRaw = rawSummary ?? string.Empty;
+        _activeErrorDetailsKey = detailsKey;
+        _activeErrorDetailsRaw = rawDetails ?? string.Empty;
+        _activeErrorDetailsArgs = detailsArgs;
+        ApplyLocalizedErrorText();
+        HasErrorMessage = true;
+    });
+
+    private void ApplyLocalizedErrorText()
+    {
+        ErrorTitle = !string.IsNullOrWhiteSpace(_activeErrorTitleKey) ? Loc[_activeErrorTitleKey] : _activeErrorTitleRaw;
+        ErrorSummary = !string.IsNullOrWhiteSpace(_activeErrorSummaryKey) ? Loc[_activeErrorSummaryKey] : _activeErrorSummaryRaw;
+        ErrorDetails = OptimizationMessageLocalizer.Localize(_activeErrorDetailsRaw, _activeErrorDetailsKey, _activeErrorDetailsArgs);
+    }
+
+    private void RefreshLocalizedErrorBanner()
+    {
+        if (HasErrorMessage)
+            ApplyLocalizedErrorText();
+    }
+
+    private void RefreshLocalizedBoostResults()
+    {
+        OptimizationResult[] snapshot;
+        lock (_boostResultsLock)
+        {
+            if (LastBoostResults.Count == 0) return;
+            snapshot = LastBoostResults.ToArray();
+        }
+        ReplaceCollection(_boostResultsLock, LastBoostResults, snapshot);
+    }
     internal Action<string, string>? NotifyUserAction { get; set; }
     private void NotifyIfEnabled(string title, string message) { if (Config.EnableNotifications && !string.IsNullOrWhiteSpace(message)) PostToUI(() => NotifyUserAction?.Invoke(title, message)); }
 
@@ -935,10 +981,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         UpdateStatusDisplay();
         UpdateTrayTooltip();
         RefreshDiscoveryStatusForLanguage();
+        RefreshLocalizedErrorBanner();
+        RefreshLocalizedBoostResults();
         Notify(nameof(Loc), nameof(CurrentViewTitle), nameof(BusyDisplayMessage), nameof(DiscoveryStatusText), nameof(CurrentPowerPlanDisplay), nameof(GamePriorityDisplay), nameof(ProfileDisplay),
             nameof(FrameStatisticsDisplay), nameof(HasFrameStatistics), nameof(PrimaryFrameMetrics), nameof(SecondaryFrameMetrics), nameof(LiveFrameDisplay), nameof(CaptureStatus), nameof(CaptureComparisonText), nameof(BoostBenchmarkStatus),
             nameof(BoostBenchmarkResultDisplay), nameof(MonitoringText), nameof(CaptureEvidence), nameof(SessionPerformanceDisplay), nameof(GraphicsAdaptersDisplay),
-            nameof(ScheduledTaskRows), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
+            nameof(ScheduledTaskRows), nameof(ScheduledTasksSortOptions), nameof(ScheduledTasksCountText), nameof(ScheduledTaskDetails), nameof(BatchApplySummaryText), nameof(ExperimentPowerStatus), nameof(SkippedFilesCount), nameof(CleanerFreedSummary),
             nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
             nameof(RecoveryReasonText), nameof(HasRecoveryBanner), nameof(DashboardFlow), nameof(UpdateBannerMessage),
             nameof(UpdateStatusMessage), nameof(HasUpdateStatusMessage), nameof(UpdateChannelDisplay), nameof(CheckForUpdatesButtonText));

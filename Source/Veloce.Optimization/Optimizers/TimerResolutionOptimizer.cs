@@ -68,7 +68,8 @@ public class TimerResolutionOptimizer : IOptimizer
             item.AfterActualValue = success ? afterCur.ToString() : beforeCur.ToString();
             return Task.FromResult(RegistryDwordChange.Result(this, item.Status,
                 success ? $"Timer resolution adjusted to {afterCur / 10000.0:0.00}ms" : $"NtSetTimerResolution call failed with NTSTATUS 0x{status:X8}",
-                before: $"{beforeCur / 10000.0:0.00}ms", target: "0.50ms", actual: $"{afterCur / 10000.0:0.00}ms", duration: sw.Elapsed));
+                before: $"{beforeCur / 10000.0:0.00}ms", target: "0.50ms", actual: $"{afterCur / 10000.0:0.00}ms", duration: sw.Elapsed,
+                messageKey: success ? null : "Opt_Fail_TimerNtStatus", messageArgs: success ? null : [$"0x{status:X8}"]));
         }
         catch (Exception ex) { return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Failed, ex.Message, duration: sw.Elapsed)); }
     }
@@ -104,7 +105,7 @@ public class TimerResolutionOptimizer : IOptimizer
                 }
             }
             return Task.FromResult(status != 0
-                ? RegistryDwordChange.Result(this, OptimizerStatus.Failed, $"NtSetTimerResolution failed with NTSTATUS 0x{status:X8}", duration: sw.Elapsed)
+                ? RegistryDwordChange.Result(this, OptimizerStatus.Failed, $"NtSetTimerResolution failed with NTSTATUS 0x{status:X8}", duration: sw.Elapsed, messageKey: "Opt_Fail_TimerNtStatus", messageArgs: [$"0x{status:X8}"])
                 : RegistryDwordChange.Result(this, OptimizerStatus.Success,
                     revoked ? $"Revoked timer resolution request. Current active resolution: {cur / 10000.0:0.00}ms" : "Released shared timer resolution reference; another active session still holds it.", duration: sw.Elapsed));
         }

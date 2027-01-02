@@ -49,7 +49,7 @@ public partial class MainViewModel
             hasActiveSession = _gameSessions.Values.Any(g => !g.Ended);
 
         if (hasActiveSession || (!keepCurrentValue && snapshots.Any(o => o.Id != snapshot.Id && o.IsActive && o.Items.Any(i => i.NeedsRestore && i.Category == row.Category))))
-        { ShowError(Loc["Conflict_Title"], Loc["Conflict_Blocked"], string.Empty); return; }
+        { ShowLocalizedError("Conflict_Title", Loc["Conflict_Title"], "Conflict_Blocked", Loc["Conflict_Blocked"], null, string.Empty); return; }
 
         await RunBusyAsync(async () =>
         {
@@ -60,11 +60,11 @@ public partial class MainViewModel
                 TrackSave(snapshot, result.Saved);
                 UpdateRestoreState([result]);
                 var changed = snapshot.Items[row.ItemIndex];
-                if (!result.Saved) ShowError(Loc["Conflict_Title"], Loc["Conflict_SaveFailed"], string.Empty);
-                else if (!result.SettingsRestored) ShowError(Loc["Conflict_Title"], Loc["Conflict_Review"], changed.RestoreError ?? string.Empty);
+                if (!result.Saved) ShowLocalizedError("Conflict_Title", Loc["Conflict_Title"], "Conflict_SaveFailed", Loc["Conflict_SaveFailed"], null, string.Empty);
+                else if (!result.SettingsRestored) ShowLocalizedError("Conflict_Title", Loc["Conflict_Title"], "Conflict_Review", Loc["Conflict_Review"], null, changed.RestoreError ?? string.Empty);
                 AddLog($"[{snapshot.Id}] {row.Target} · {changed.RestoreDisplay}");
             }
-            else ShowError(Loc["Conflict_Title"], Loc["Conflict_Review"], string.Empty);
+            else ShowLocalizedError("Conflict_Title", Loc["Conflict_Title"], "Conflict_Review", Loc["Conflict_Review"], null, string.Empty);
 
             HasUnfinishedSessions = ReadSnapshots().Any(i => i.RecoveryRequired || i.IsActive);
             if (HasUnfinishedSessions && result?.Saved != false) _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);

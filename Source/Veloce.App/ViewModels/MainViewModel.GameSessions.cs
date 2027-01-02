@@ -70,7 +70,7 @@ public partial class MainViewModel
         await _optimizationGate.WaitAsync().ConfigureAwait(false);
         Interlocked.Increment(ref _optimizationOperationVersion);
         try { await operation().ConfigureAwait(false); }
-        catch (Exception ex) { _stateMachine.TransitionTo(OptimizationState.Error); ShowError(Loc["State_Error"], Loc["State_Error"], ex.Message); }
+        catch (Exception ex) { _stateMachine.TransitionTo(OptimizationState.Error); ShowLocalizedError("State_Error", Loc["State_Error"], "State_Error", Loc["State_Error"], null, ex.Message); }
         finally { _optimizationGate.Release(); }
     }
 
@@ -307,6 +307,11 @@ public partial class MainViewModel
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results);
             _stateMachine.TransitionTo(snapshot.RecoveryRequired ? OptimizationState.RecoveryRequired : snapshot.ApplyFailed || summary.PersistenceFailed ? OptimizationState.Error :
                 (!snapshot.IsPersistent && snapshot.IsActive) || ReadSnapshots().Any(i => !i.IsPersistent && i.IsActive && !i.RecoveryRequired) ? OptimizationState.BoostActive : OptimizationState.Idle, profile.Name);
+            if (summary.FailedCount > 0)
+            {
+                var failed = summary.Results.FirstOrDefault(r => r.Status == OptimizerStatus.Failed);
+                ShowLocalizedError(null, profile.Name, "Session_ApplyFailed", Loc["Session_ApplyFailed"], failed?.MessageKey, failed?.Message ?? string.Empty, failed?.MessageArgs);
+            }
             Notify(nameof(RecoveryReasonText), nameof(HasRecoveryBanner));
             ReloadSnapshots(); AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}"); NotifyIfEnabled("Veloce", $"{profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;

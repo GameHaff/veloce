@@ -66,10 +66,21 @@
 <Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Text="{Binding OptimizerName}" ToolTip="{Binding OptimizerName}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-<TextBlock Grid.Column="1" Text="{Binding StatusDisplay}" Foreground="{DynamicResource AccentGreenBrush}" FontWeight="SemiBold" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
+<TextBlock Grid.Column="1" Text="{Binding StatusDisplay}" FontWeight="SemiBold" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center">
+<TextBlock.Style>
+<Style TargetType="TextBlock">
+<Setter Property="Foreground" Value="{DynamicResource AccentGreenBrush}"/>
+<Style.Triggers>
+<DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="{DynamicResource AccentRedBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding Status}" Value="Unsupported"><Setter Property="Foreground" Value="{DynamicResource AccentOrangeBrush}"/></DataTrigger>
+<DataTrigger Binding="{Binding Status}" Value="Skipped"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/></DataTrigger>
+</Style.Triggers>
+</Style>
+</TextBlock.Style>
+</TextBlock>
 <TextBlock Grid.Column="2" Text="{Binding Duration, StringFormat={}{0:mm\\:ss\\.fff}}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 </Grid>
-<TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+<TextBlock Text="{Binding MessageDisplay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
 </StackPanel>
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>

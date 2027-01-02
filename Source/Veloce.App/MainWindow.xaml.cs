@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     private static readonly Duration OverlayDuration = TimeSpan.FromMilliseconds(180);
 
     public static readonly DependencyProperty IsSidebarCollapsedProperty =
-        DependencyProperty.Register(nameof(IsSidebarCollapsed), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+        DependencyProperty.Register(nameof(IsSidebarCollapsed), typeof(bool), typeof(MainWindow), new PropertyMetadata(true));
 
     public bool IsSidebarCollapsed
     {
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
     }
 
     public static readonly DependencyProperty SidebarTextOpacityProperty =
-        DependencyProperty.Register(nameof(SidebarTextOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(1.0));
+        DependencyProperty.Register(nameof(SidebarTextOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(0.0));
 
     public double SidebarTextOpacity
     {
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
     }
 
     public static readonly DependencyProperty SidebarDividerOpacityProperty =
-        DependencyProperty.Register(nameof(SidebarDividerOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(0.0));
+        DependencyProperty.Register(nameof(SidebarDividerOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(1.0));
 
     public double SidebarDividerOpacity
     {
@@ -64,7 +64,7 @@ public partial class MainWindow : Window
     }
 
     public static readonly DependencyProperty SidebarTextOffsetXProperty =
-        DependencyProperty.Register(nameof(SidebarTextOffsetX), typeof(double), typeof(MainWindow), new PropertyMetadata(0.0, OnSidebarTextOffsetXChanged));
+        DependencyProperty.Register(nameof(SidebarTextOffsetX), typeof(double), typeof(MainWindow), new PropertyMetadata(-6.0, OnSidebarTextOffsetXChanged));
 
     public double SidebarTextOffsetX
     {
@@ -305,6 +305,10 @@ public partial class MainWindow : Window
         CommandPaletteDialog?.BeginAnimation(OpacityProperty, null);
         CommandPaletteTranslate?.BeginAnimation(TranslateTransform.YProperty, null);
         SidebarShell?.BeginAnimation(WidthProperty, null);
+        if (SidebarShell?.Clip is RectangleGeometry closedClip)
+            closedClip.BeginAnimation(RectangleGeometry.RectProperty, null);
+        SidebarOverlayBackdrop?.BeginAnimation(OpacityProperty, null);
+        SidebarEdgeTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
         SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         PageHost?.BeginAnimation(OpacityProperty, null);
@@ -646,26 +650,55 @@ public partial class MainWindow : Window
         AnimateSidebar(IsSidebarCollapsed);
     }
 
+    private void SidebarBackdropClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsSidebarCollapsed)
+        {
+            IsSidebarCollapsed = true;
+            AnimateSidebar(true);
+            e.Handled = true;
+        }
+    }
+
+    private void OnSidebarNavClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is RadioButton && !IsSidebarCollapsed)
+        {
+            IsSidebarCollapsed = true;
+            AnimateSidebar(true);
+        }
+    }
+
     private void AnimateSidebar(bool collapsed, bool instant = false)
     {
         if (_isClosed || SidebarShell == null) return;
         int version = ++_sidebarAnimVersion;
         double targetWidth = collapsed ? SidebarCollapsedWidth : SidebarExpandedWidth;
+        double targetEdgeX = targetWidth - 1.0;
         double targetTextOpacity = collapsed ? 0.0 : 1.0;
         double targetDividerOpacity = collapsed ? 1.0 : 0.0;
         double targetOffsetX = collapsed ? -6.0 : 0.0;
+        double targetBackdropOpacity = collapsed ? 0.0 : 0.45;
 
         if (instant || !Motion.Settings.IsEnabled || !IsLoaded || WindowState == WindowState.Minimized)
         {
             SidebarShell.BeginAnimation(WidthProperty, null);
+            if (SidebarShell.Clip is RectangleGeometry existingImmediateClip)
+                existingImmediateClip.BeginAnimation(RectangleGeometry.RectProperty, null);
             SidebarShell.Clip = null;
-            if (SidebarSpacer != null) SidebarSpacer.Width = targetWidth;
             SidebarShell.Width = targetWidth;
-            SidebarToggleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
-            if (SidebarToggleTranslate != null) SidebarToggleTranslate.X = 0.0;
-            MainContentTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
-            if (MainContentTranslate != null) MainContentTranslate.X = 0.0;
-            if (MainContentColumn != null) Motion.ClearTransientCache(MainContentColumn);
+
+            SidebarEdgeTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+            if (SidebarEdgeTranslate != null) SidebarEdgeTranslate.X = targetEdgeX;
+
+            if (SidebarOverlayBackdrop != null)
+            {
+                SidebarOverlayBackdrop.BeginAnimation(OpacityProperty, null);
+                SidebarOverlayBackdrop.Opacity = targetBackdropOpacity;
+                SidebarOverlayBackdrop.IsHitTestVisible = !collapsed;
+                SidebarOverlayBackdrop.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            }
+
             BeginAnimation(SidebarTextOpacityProperty, null);
             BeginAnimation(SidebarDividerOpacityProperty, null);
             BeginAnimation(SidebarTextOffsetXProperty, null);
@@ -692,14 +725,12 @@ public partial class MainWindow : Window
             SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleYProperty, pressY);
         }
 
-        // Zero-relayout GPU-composited sidebar slide: clip SidebarShell & translate MainContentColumn.
-        double delta = SidebarExpandedWidth - SidebarCollapsedWidth;
+        // Pure overlay drawer over permanent 60px rail: zero MainContentColumn reflow or BitmapCache churn.
         double startClipW = SidebarShell.Clip is RectangleGeometry existingClip && existingClip.Rect.Width > 0
             ? existingClip.Rect.Width
             : (SidebarShell.ActualWidth > 0 ? SidebarShell.ActualWidth : (collapsed ? SidebarExpandedWidth : SidebarCollapsedWidth));
         double clipHeight = Math.Max(1.0, RootLayoutGrid.ActualHeight > 0 ? RootLayoutGrid.ActualHeight : ActualHeight);
 
-        if (SidebarSpacer != null) SidebarSpacer.Width = SidebarCollapsedWidth;
         SidebarShell.BeginAnimation(WidthProperty, null);
         SidebarShell.Width = SidebarExpandedWidth;
 
@@ -712,39 +743,44 @@ public partial class MainWindow : Window
             Motion.DurationSidebar)
         { EasingFunction = Motion.EaseOutQuart });
 
-        if (MainContentColumn != null)
-            Motion.AttachTransientCache(MainContentColumn, clipAnim);
-
-        double startContentX = Math.Clamp(startClipW - SidebarCollapsedWidth, 0.0, delta);
-        double endContentX = collapsed ? 0.0 : delta;
-        if (MainContentTranslate != null)
-        {
-            var contentSlide = Motion.WithFrameRate(new DoubleAnimation(startContentX, endContentX, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
-            MainContentTranslate.BeginAnimation(TranslateTransform.XProperty, contentSlide);
-        }
-
-        double startToggleX = Math.Clamp(startClipW - SidebarExpandedWidth, -delta, 0.0);
-        double endToggleX = collapsed ? -delta : 0.0;
-        if (SidebarToggleTranslate != null)
-        {
-            var toggleSlide = Motion.WithFrameRate(new DoubleAnimation(startToggleX, endToggleX, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
-            SidebarToggleTranslate.BeginAnimation(TranslateTransform.XProperty, toggleSlide);
-        }
-
         clipAnim.Completed += (_, _) =>
         {
             if (!_isClosed && version == _sidebarAnimVersion)
             {
                 SidebarShell.Clip = null;
-                if (SidebarSpacer != null) SidebarSpacer.Width = targetWidth;
                 SidebarShell.Width = targetWidth;
-                SidebarToggleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
-                if (SidebarToggleTranslate != null) SidebarToggleTranslate.X = 0.0;
-                MainContentTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
-                if (MainContentTranslate != null) MainContentTranslate.X = 0.0;
             }
         };
         clipGeom.BeginAnimation(RectangleGeometry.RectProperty, clipAnim);
+
+        if (SidebarEdgeTranslate != null)
+        {
+            var edgeAnim = Motion.WithFrameRate(new DoubleAnimation(startClipW - 1.0, targetEdgeX, Motion.DurationSidebar)
+            { EasingFunction = Motion.EaseOutQuart });
+            SidebarEdgeTranslate.BeginAnimation(TranslateTransform.XProperty, edgeAnim);
+        }
+
+        if (SidebarOverlayBackdrop != null)
+        {
+            if (!collapsed)
+            {
+                SidebarOverlayBackdrop.Visibility = Visibility.Visible;
+                SidebarOverlayBackdrop.IsHitTestVisible = true;
+                var scrimIn = Motion.WithFrameRate(new DoubleAnimation(targetBackdropOpacity, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutCubic });
+                SidebarOverlayBackdrop.BeginAnimation(OpacityProperty, scrimIn);
+            }
+            else
+            {
+                SidebarOverlayBackdrop.IsHitTestVisible = false;
+                var scrimOut = Motion.WithFrameRate(new DoubleAnimation(0.0, Motion.DurationSidebar) { EasingFunction = Motion.EaseInCubic });
+                scrimOut.Completed += (_, _) =>
+                {
+                    if (!_isClosed && version == _sidebarAnimVersion && IsSidebarCollapsed && SidebarOverlayBackdrop != null)
+                        SidebarOverlayBackdrop.Visibility = Visibility.Collapsed;
+                };
+                SidebarOverlayBackdrop.BeginAnimation(OpacityProperty, scrimOut);
+            }
+        }
 
         if (collapsed)
         {
@@ -818,6 +854,12 @@ public partial class MainWindow : Window
             else if (!IsOpenComboBoxFocused(focusSource) && DataContext is MainViewModel { IsDrawerOpen: true } vm && vm.CloseDrawerCommand.CanExecute(null))
             {
                 vm.CloseDrawerCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (!IsOpenComboBoxFocused(focusSource) && !IsSidebarCollapsed)
+            {
+                IsSidebarCollapsed = true;
+                AnimateSidebar(true);
                 e.Handled = true;
             }
         }

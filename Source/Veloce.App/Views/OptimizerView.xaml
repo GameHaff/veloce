@@ -6,8 +6,6 @@
 <StackPanel>
 <TextBlock Text="{Binding Loc[Opt_Subtitle], Mode=OneWay, FallbackValue='Fine-tune modular kernel, power plan, timer resolution, and memory optimizers.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap"/>
 <WrapPanel Margin="0,10,0,0" VerticalAlignment="Center">
-<TextBlock Text="{Binding Loc[Opt_DnsPresetLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,2,8,2"/>
-<ComboBox ItemsSource="{Binding AvailableDnsPresets}" SelectedItem="{Binding SelectedDnsPreset, Mode=TwoWay}" MinWidth="140" Margin="0,2,8,2" Foreground="{DynamicResource TextPrimaryBrush}"/>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Opt_RefreshStateBtn], Mode=OneWay}" Command="{Binding RefreshOptimizerStatesCommand}" MinHeight="34" Padding="14,0" Margin="0,2,0,2"/>
 </WrapPanel>
 </StackPanel>
@@ -18,7 +16,6 @@
 <RadioButton Content="{Binding Loc[Opt_Filter_Gaming], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="{Binding OptimizerCategoryFilter, Converter={StaticResource StringEquals}, ConverterParameter=Gaming, Mode=OneWay}" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Gaming" Margin="0,0,6,6"/>
 <RadioButton Content="{Binding Loc[Opt_Filter_Ai], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="{Binding OptimizerCategoryFilter, Converter={StaticResource StringEquals}, ConverterParameter=Ai, Mode=OneWay}" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Ai" Margin="0,0,6,6"/>
 <RadioButton Content="{Binding Loc[Opt_Filter_UpdateTelemetry], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="{Binding OptimizerCategoryFilter, Converter={StaticResource StringEquals}, ConverterParameter=UpdateTelemetry, Mode=OneWay}" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="UpdateTelemetry" Margin="0,0,6,6"/>
-<RadioButton Content="{Binding Loc[Opt_Filter_Network], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="{Binding OptimizerCategoryFilter, Converter={StaticResource StringEquals}, ConverterParameter=Network, Mode=OneWay}" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Network" Margin="0,0,6,6"/>
 <RadioButton Content="{Binding Loc[Opt_Filter_Audit], Mode=OneWay}" Style="{StaticResource FilterChipButton}" GroupName="OptimizerCategory" IsChecked="{Binding OptimizerCategoryFilter, Converter={StaticResource StringEquals}, ConverterParameter=Audit, Mode=OneWay}" Command="{Binding SetOptimizerCategoryFilterCommand}" CommandParameter="Audit" Margin="0,0,6,6"/>
 </WrapPanel>
 <!-- Batch Action Bar -->
