@@ -2,7 +2,7 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
-## [Unreleased] - Veloce 2.0 정식 출시 준비
+## [2.0.0-rc.3] - 2027-01-02 (Veloce 2.0 출시 후보)
 
 - **관리자 권한 시작 전환 (`requireAdministrator`)**: `Veloce.exe`가 시작 시 항상 관리자 권한으로 실행되도록 매니페스트·인스톨러(`runascurrentuser`)·CI 검증을 동기화하고, `Veloce.PowerBroker` 화이트리스트·보호 서비스 차단·스냅샷 가역성·수동 동의 정책은 그대로 유지했습니다.
 - **고주사율 전환 모션 및 토글 슬라이더 애니메이션**: 전역 60fps 기본값을 유지하면서 짧은 전환·토글·사이드바 애니메이션에만 디스플레이 주사율(`60~144fps`)을 적용하고, `ToggleSwitch`의 트랙 페이드 및 `TranslateTransform.X` 슬라이드 이동을 보강했습니다.
