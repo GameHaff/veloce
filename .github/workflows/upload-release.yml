@@ -42,8 +42,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           draft=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,targetCommitish)
-          if [[ "$BRANCH_NAME" == "main" ]]; then
-            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$BRANCH_NAME" == "main" && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             sha=$(jq -er 'select(.isDraft and (.isPrerelease | not)) | .targetCommitish' <<< "$draft")
           else
             [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]
