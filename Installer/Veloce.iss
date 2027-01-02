@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "2.0.0-rc.3"
+  #define AppVersion "2.0.0-rc.4"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\Build\Standalone"
