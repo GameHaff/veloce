@@ -131,10 +131,16 @@ public static class PresentMonCapture
         public void Dispose() => _architectureSupportedOverride = previous;
     }
 
+    internal static (string TimedArgument, TimeSpan Deadline) BuildTimedOptions(int durationSeconds)
+    {
+        int clamped = Math.Clamp(durationSeconds, 10, 600);
+        return (clamped.ToString(CultureInfo.InvariantCulture), TimeSpan.FromSeconds(clamped + 15));
+    }
+
     public static async Task<FrameCapture> RunAsync(string executable, int pid, string game, string? sessionId,
         IProgress<FrameStatistics?>? progress = null, CancellationToken cancellationToken = default,
         TextWriter? rawOutput = null, TextWriter? diagnostics = null, Action? startingSubmissionCapture = null,
-        Action<FrameMetric>? firstFrame = null, DateTime? expectedStartTime = null)
+        Action<FrameMetric>? firstFrame = null, DateTime? expectedStartTime = null, int durationSeconds = 30)
     {
         if (!IsCurrentArchitectureSupported())
             throw new PlatformNotSupportedException("PresentMon 2.6.0 x64 capture is not supported on Windows on ARM64.");
@@ -144,10 +150,10 @@ public static class PresentMonCapture
         if (target.HasExited || (expectedStartTime.HasValue && started != expectedStartTime.Value))
             throw new InvalidOperationException("The selected game process is no longer running.");
 
-        var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress, cancellationToken, rawOutput, diagnostics, firstFrame);
+        var displayed = await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Displayed, progress, cancellationToken, rawOutput, diagnostics, firstFrame, durationSeconds);
         if (displayed.Statistics != null || !IsRunning(pid, started)) return displayed;
         startingSubmissionCapture?.Invoke();
-        return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, progress, cancellationToken, rawOutput, diagnostics, firstFrame);
+        return await RunCaptureAsync(executable, pid, game, sessionId, FrameMetric.Submitted, progress, cancellationToken, rawOutput, diagnostics, firstFrame, durationSeconds);
     }
 
     private static bool IsRunning(int pid, DateTime started)
@@ -158,21 +164,22 @@ public static class PresentMonCapture
 
     private static async Task<FrameCapture> RunCaptureAsync(string executable, int pid, string game, string? sessionId,
         FrameMetric metric, IProgress<FrameStatistics?>? progress, CancellationToken cancellationToken,
-        TextWriter? rawOutput, TextWriter? diagnostics, Action<FrameMetric>? firstFrame)
+        TextWriter? rawOutput, TextWriter? diagnostics, Action<FrameMetric>? firstFrame, int durationSeconds = 30)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var (timedArg, timeout) = BuildTimedOptions(durationSeconds);
         var origin = Stopwatch.GetTimestamp();
         var start = DateTimeOffset.UtcNow;
         var traceName = $"Veloce-{Guid.NewGuid():N}";
         var command = CreateCommand(executable, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
             "--session_name", traceName, "--v1_metrics", "--qpc_time", "--output_stdout", "--no_console_stats",
-            "--no_track_input", "--timed", "30", "--terminate_after_timed", "--terminate_on_proc_exit");
+            "--no_track_input", "--timed", timedArg, "--terminate_after_timed", "--terminate_on_proc_exit");
         if (metric == FrameMetric.Submitted) { command.ArgumentList.Add("--no_track_gpu"); command.ArgumentList.Add("--no_track_display"); }
         if (diagnostics != null) command.ArgumentList.Add("--track_etw_status");
 
         using var process = Process.Start(command) ?? throw new InvalidOperationException("PresentMon did not start.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        deadline.CancelAfter(timeout);
         var errors = process.StandardError.ReadToEndAsync(deadline.Token);
         try
         {

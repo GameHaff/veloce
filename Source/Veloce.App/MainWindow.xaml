@@ -94,7 +94,7 @@
 <Border Style="{StaticResource SidebarGroupDividerStyle}"/>
 <TextBlock Text="{Binding Loc[Nav_Group_MonitoringGaming], Mode=OneWay}" Style="{StaticResource SidebarGroupHeaderStyle}"/>
 </Grid>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Dashboard}" Command="{Binding NavigateCommand}" CommandParameter="Dashboard" ToolTip="{Binding Loc[Nav_Dashboard], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Dashboard}" Command="{Binding NavigateCommand}" CommandParameter="Dashboard" AutomationProperties.AutomationId="Navigation.Dashboard" AutomationProperties.Name="{Binding Loc[Nav_Dashboard], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Dashboard], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE80F;"/>
@@ -115,7 +115,7 @@
 <TextBlock Grid.Column="1" Text="{Binding Loc[Ui_GameLibrary], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Boost}" Command="{Binding NavigateCommand}" CommandParameter="Boost" ToolTip="{Binding Loc[Ui_Automation], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Boost}" Command="{Binding NavigateCommand}" CommandParameter="Boost" AutomationProperties.AutomationId="Navigation.Boost" AutomationProperties.Name="{Binding Loc[Ui_Automation], Mode=OneWay}" ToolTip="{Binding Loc[Ui_Automation], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE945;"/>
@@ -127,49 +127,49 @@
 <Border Style="{StaticResource SidebarGroupDividerStyle}"/>
 <TextBlock Text="{Binding Loc[Nav_Group_SystemMgmt], Mode=OneWay}" Style="{StaticResource SidebarGroupHeaderStyle}"/>
 </Grid>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Optimizer}" Command="{Binding NavigateCommand}" CommandParameter="Optimizer" ToolTip="{Binding Loc[Nav_Optimizer], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Optimizer}" Command="{Binding NavigateCommand}" CommandParameter="Optimizer" AutomationProperties.AutomationId="Navigation.Optimizer" AutomationProperties.Name="{Binding Loc[Nav_Optimizer], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Optimizer], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE9E9;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Optimizer], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Cleaner}" Command="{Binding NavigateCommand}" CommandParameter="Cleaner" ToolTip="{Binding Loc[Nav_Cleaner], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Cleaner}" Command="{Binding NavigateCommand}" CommandParameter="Cleaner" AutomationProperties.AutomationId="Navigation.Cleaner" AutomationProperties.Name="{Binding Loc[Nav_Cleaner], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Cleaner], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE74D;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Cleaner], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Startup}" Command="{Binding NavigateCommand}" CommandParameter="Startup" ToolTip="{Binding Loc[Nav_Startup], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Startup}" Command="{Binding NavigateCommand}" CommandParameter="Startup" AutomationProperties.AutomationId="Navigation.Startup" AutomationProperties.Name="{Binding Loc[Nav_Startup], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Startup], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE7E8;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Startup], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Services}" Command="{Binding NavigateCommand}" CommandParameter="Services" ToolTip="{Binding Loc[Nav_Services], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Services}" Command="{Binding NavigateCommand}" CommandParameter="Services" AutomationProperties.AutomationId="Navigation.Services" AutomationProperties.Name="{Binding Loc[Nav_Services], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Services], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE90F;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Services], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Debloat}" Command="{Binding NavigateCommand}" CommandParameter="Debloat" ToolTip="{Binding Loc[Nav_Debloat], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Debloat}" Command="{Binding NavigateCommand}" CommandParameter="Debloat" AutomationProperties.AutomationId="Navigation.Debloat" AutomationProperties.Name="{Binding Loc[Nav_Debloat], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Debloat], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE74C;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Debloat], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Security}" Command="{Binding NavigateCommand}" CommandParameter="Security" ToolTip="{Binding Loc[Nav_Security], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Security}" Command="{Binding NavigateCommand}" CommandParameter="Security" AutomationProperties.AutomationId="Navigation.Security" AutomationProperties.Name="{Binding Loc[Nav_Security], Mode=OneWay}" ToolTip="{Binding Loc[Nav_Security], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xEA18;"/>
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Security], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=ScheduledTasks}" Command="{Binding NavigateCommand}" CommandParameter="ScheduledTasks" ToolTip="{Binding Loc[Task_Title], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=ScheduledTasks}" Command="{Binding NavigateCommand}" CommandParameter="ScheduledTasks" AutomationProperties.AutomationId="Navigation.ScheduledTasks" AutomationProperties.Name="{Binding Loc[Task_Title], Mode=OneWay}" ToolTip="{Binding Loc[Task_Title], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE787;"/>
@@ -188,7 +188,7 @@
 <TextBlock Grid.Column="1" Text="{Binding Loc[Nav_Snapshots], Mode=OneWay}" Style="{StaticResource SidebarLabelStyle}"/>
 </Grid>
 </RadioButton>
-<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Logs}" Command="{Binding NavigateCommand}" CommandParameter="Logs" ToolTip="{Binding Loc[Ui_Activity], Mode=OneWay}">
+<RadioButton GroupName="Sections" Style="{StaticResource SidebarNavButtonStyle}" IsChecked="{Binding CurrentView, Mode=OneWay, Converter={StaticResource NavigationSelection}, ConverterParameter=Logs}" Command="{Binding NavigateCommand}" CommandParameter="Logs" AutomationProperties.AutomationId="Navigation.Logs" AutomationProperties.Name="{Binding Loc[Ui_Activity], Mode=OneWay}" ToolTip="{Binding Loc[Ui_Activity], Mode=OneWay}">
 <Grid Style="{StaticResource SidebarNavContentPanelStyle}">
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource SidebarNavIconStyle}" Text="&#xE9F9;"/>
@@ -280,7 +280,12 @@
 </ContentControl.RenderTransform>
 <ContentControl.Style><Style TargetType="ContentControl"><Setter Property="ContentTemplate" Value="{StaticResource DashboardPage}"/><Style.Triggers><DataTrigger Binding="{Binding CurrentView}" Value="Performance"><Setter Property="ContentTemplate" Value="{StaticResource PerformancePage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="ScheduledTasks"><Setter Property="ContentTemplate" Value="{StaticResource ScheduledTasksPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Boost"><Setter Property="ContentTemplate" Value="{StaticResource BoostPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Games"><Setter Property="ContentTemplate" Value="{StaticResource GamesPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Optimizer"><Setter Property="ContentTemplate" Value="{StaticResource OptimizerPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Cleaner"><Setter Property="ContentTemplate" Value="{StaticResource CleanerPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Debloat"><Setter Property="ContentTemplate" Value="{StaticResource DebloatPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Services"><Setter Property="ContentTemplate" Value="{StaticResource ServicesPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Security"><Setter Property="ContentTemplate" Value="{StaticResource SecurityPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Startup"><Setter Property="ContentTemplate" Value="{StaticResource StartupPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Snapshots"><Setter Property="ContentTemplate" Value="{StaticResource SnapshotsPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Logs"><Setter Property="ContentTemplate" Value="{StaticResource LogsPage}"/></DataTrigger><DataTrigger Binding="{Binding CurrentView}" Value="Settings"><Setter Property="ContentTemplate" Value="{StaticResource SettingsPage}"/></DataTrigger></Style.Triggers></Style></ContentControl.Style>
 </ContentControl>
-<Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Style="{StaticResource SurfaceCard}" Background="{DynamicResource ElevatedBrush}" Margin="12" Panel.ZIndex="2" controls:Motion.Reveal="{Binding IsBusy}" controls:Motion.RevealMode="SlideUp"><TextBlock Text="{Binding BusyMessage}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold"/></Border>
+<Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" MinWidth="220" Style="{StaticResource SurfaceCard}" Background="{DynamicResource ElevatedBrush}" Margin="12" Padding="16,12" Panel.ZIndex="2" controls:Motion.Reveal="{Binding IsBusy}" controls:Motion.RevealMode="SlideUp" AutomationProperties.AutomationId="App.BusyBanner">
+<StackPanel>
+<TextBlock Text="{Binding BusyDisplayMessage}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+<ProgressBar IsIndeterminate="True" Height="4"/>
+</StackPanel>
+</Border>
 <Border Grid.ColumnSpan="2" VerticalAlignment="Top" HorizontalAlignment="Stretch" Style="{StaticResource SurfaceCard}" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource AccentBlueBrush}" Margin="12" Padding="14,10" Panel.ZIndex="2" controls:Motion.Reveal="{Binding HasUpdateAvailable}" controls:Motion.RevealMode="SlideDown">
 <DockPanel>
 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">

@@ -2,10 +2,9 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <!-- Unified Management Toolbar -->
-<Grid Grid.Row="0" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Services_Subtitle], Mode=OneWay, FallbackValue='실행 중인 서비스와 기능을 확인하고 필요할 때만 직접 관리할 수 있습니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<StackPanel Grid.Row="0" Margin="0,0,0,10">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Services_Subtitle], Mode=OneWay, FallbackValue='실행 중인 서비스와 기능을 확인하고 필요할 때만 직접 관리할 수 있습니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+<WrapPanel VerticalAlignment="Center">
 <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding ServicesLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
@@ -16,7 +15,7 @@
 </StackPanel>
 </Button>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Search & Filter Chip Bar -->
 <StackPanel Grid.Row="1" Margin="0,0,0,10">
 <Grid>
@@ -88,8 +87,8 @@
 <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Common_DetailBtn], Mode=OneWay, FallbackValue='자세히'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.OpenDrawerCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0"/>
-<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}" IsEnabled="{Binding IsProtected, Converter={StaticResource InvertBool}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StopServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0"/>
-<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Start], Mode=OneWay, FallbackValue='시작'}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StartServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0"/>
+<controls:ConfirmButton OfferRestorePoint="True" Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource DangerButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Stop], Mode=OneWay, FallbackValue='중지'}" IsEnabled="{Binding CanStopService}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StopServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0" Margin="0,0,6,0"/>
+<controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Ui_ConfirmService], Mode=OneWay}" Style="{StaticResource SecondaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_Start], Mode=OneWay, FallbackValue='시작'}" IsEnabled="{Binding CanStartService}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.StartServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="10,0"/>
 </StackPanel>
 <controls:ConfirmButton Prompt="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_ConfirmRestoreBackup], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Content="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.Loc[Services_Btn_RestoreBackup], Mode=OneWay}" Visibility="{Binding HasBackup, Converter={StaticResource BoolToVis}}" Command="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext.RestoreServiceCommand}" CommandParameter="{Binding}" MinHeight="30" Padding="12,0" Margin="0,6,0,0" HorizontalAlignment="Right"/>
 </StackPanel>

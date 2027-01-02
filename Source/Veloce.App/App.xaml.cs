@@ -98,8 +98,8 @@ public partial class App : Application
 
             if (existingIndex >= 0) dicts[existingIndex] = next;
             else dicts.Insert(0, next);
-            Logger.Info($"Applied theme: {dictName}", "App");
-            Logger.Info($"[ThemeSnapshot] Mode={mode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
+            Logger.Debug($"Applied theme: {dictName}", "App");
+            Logger.Debug($"[ThemeSnapshot] Mode={mode} (File={dictName}) | BgMain={app.TryFindResource("BgMainBrush")} | Surface={app.TryFindResource("SurfaceBrush")} | Card={app.TryFindResource("BgCardBrush")} | Border={app.TryFindResource("BorderBrush")} | Text={app.TryFindResource("TextPrimaryBrush")}", "App");
             foreach (Window w in app.Windows)
             {
                 ApplyTitleBarTheme(w, !useLight);
@@ -135,6 +135,12 @@ public partial class App : Application
                     stack.Push(VisualTreeHelper.GetChild(current, i));
             }
         }
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (_exiting) return;
+        Motion.RefreshDisplayFrameRate();
     }
 
     private void OnSystemUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
@@ -202,7 +208,7 @@ public partial class App : Application
         StartShowWindowListener(model);
         if (!IsSafeMode)
         {
-            try { _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray, () => MainWindow?.IsVisible == true); model.NotifyUserAction = (t, b) => _trayIcon.ShowNotification(t, b); ShutdownMode = ShutdownMode.OnExplicitShutdown; }
+            try { _trayIcon = new TrayIcon(() => ShowMainWindow(model), HideMainWindow, ExitFromTray, () => MainWindow?.IsVisible == true); model.NotifyUserAction = (t, b) => _trayIcon.ShowNotification(t, b); model.SetTrayTooltipAction = tip => _trayIcon.SetTooltip(tip); ShutdownMode = ShutdownMode.OnExplicitShutdown; }
             catch (Exception ex) { LogBoot($"Could not initialize the tray: {ex.Message}"); startMinimized = false; }
             try
             {
@@ -252,6 +258,7 @@ public partial class App : Application
                 if (!_userPreferenceSubscribed)
                 {
                     SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+                    SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
                     _userPreferenceSubscribed = true;
                 }
                 _windowStylesLoaded = true;
@@ -343,7 +350,7 @@ public partial class App : Application
         catch { }
     }
 
-    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Info(msg, "App"); AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n"); }
+    private static void LogBoot(string stage) { string msg = $"[BOOT] {stage}"; Logger.Debug(msg, "App"); AppendStartupLog($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\n"); }
 
     private static void LogCrash(string source, Exception ex)
     {
@@ -357,6 +364,7 @@ public partial class App : Application
         if (_userPreferenceSubscribed)
         {
             SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             _userPreferenceSubscribed = false;
         }
         try { _showWindowWaitHandle?.Unregister(null); } catch { }

@@ -2,16 +2,15 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <!-- Unified Management Toolbar -->
-<Grid Grid.Row="0" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Debloat_Subtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<StackPanel Grid.Row="0" Margin="0,0,0,10">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Debloat_Subtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+<WrapPanel VerticalAlignment="Center">
 <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding DebloatLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Debloat_ScanBtn], Mode=OneWay}" Command="{Binding RefreshDebloatCommand}" MinHeight="34" Padding="14,0" Margin="0,2,0,2"/>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Search & Filter Chip Bar -->
 <StackPanel Grid.Row="1" Margin="0,0,0,10">
 <Grid>
@@ -32,7 +31,8 @@
 </WrapPanel>
 </StackPanel>
 <!-- Virtualized Unified 48px+ Package Rows -->
-<ListBox Grid.Row="2" Visibility="{Binding IsShowingDebloatPackages, Converter={StaticResource BoolToVis}}" ItemsSource="{Binding DebloatItemsView}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+<Grid Grid.Row="2" Visibility="{Binding IsShowingDebloatPackages, Converter={StaticResource BoolToVis}}">
+<ListBox ItemsSource="{Binding DebloatItemsView}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemContainerStyle>
 <Style TargetType="ListBoxItem">
 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -99,6 +99,16 @@
 </DataTemplate>
 </ListBox.ItemTemplate>
 </ListBox>
+<Border Style="{StaticResource SurfaceCard}" VerticalAlignment="Top" Padding="18,16" Margin="0,0,4,0" Visibility="{Binding IsDebloatScanning, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Debloat.LoadingState">
+<StackPanel>
+<TextBlock Text="{Binding Loc[Debloat_ScanningPrompt], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+<ProgressBar IsIndeterminate="True" Height="4"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" VerticalAlignment="Top" Padding="18,16" Margin="0,0,4,0" Visibility="{Binding IsDebloatPackagesEmpty, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Debloat.EmptyState">
+<TextBlock Text="{Binding Loc[Debloat_NoResults], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap"/>
+</Border>
+</Grid>
 <!-- Removal History -->
 <Grid Grid.Row="2" Visibility="{Binding IsShowingDebloatHistory, Converter={StaticResource BoolToVis}}">
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

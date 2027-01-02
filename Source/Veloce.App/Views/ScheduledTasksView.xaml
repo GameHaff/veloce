@@ -2,6 +2,7 @@
 <DockPanel>
 <!-- Unified Management Toolbar -->
 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+<TextBlock Text="{Binding Loc[Task_Subtitle], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
 <WrapPanel VerticalAlignment="Center">
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Load], Mode=OneWay}" Command="{Binding RefreshScheduledTasksCommand}" Margin="0,0,8,6"/>
 <controls:ConfirmButton Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Task_Toggle], Mode=OneWay}" Command="{Binding ToggleScheduledTaskCommand}" IsEnabled="{Binding CanToggleTask}" Prompt="{Binding Loc[Task_ConfirmToggle], Mode=OneWay}" Margin="0,0,8,6"/>
@@ -19,7 +20,8 @@
 <Border DockPanel.Dock="Bottom" Style="{StaticResource SurfaceCard}" Background="{DynamicResource SurfaceBrush}" Margin="0,10,0,0" Padding="14,10" Visibility="{Binding ScheduledTaskDetails, Converter={StaticResource StringToVis}}">
 <TextBlock Text="{Binding ScheduledTaskDetails}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 </Border>
-<!-- Unified 48px+ List Rows -->
+<!-- Unified 48px+ List Rows + Status Cards -->
+<Grid>
 <ListBox ItemsSource="{Binding ScheduledTaskRows}" SelectedItem="{Binding SelectedTask}" Background="Transparent" BorderThickness="0" Padding="0,0,4,0" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
 <ListBox.ItemContainerStyle>
 <Style TargetType="ListBoxItem">
@@ -64,5 +66,24 @@
 </DataTemplate>
 </ListBox.ItemTemplate>
 </ListBox>
+<Border Style="{StaticResource SurfaceCard}" VerticalAlignment="Top" Padding="18,16" Margin="0,0,4,0" Visibility="{Binding IsScheduledTasksReadyToLoad, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="ScheduledTasks.ReadyState">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource AccentCyanBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding Loc[Task_ReadyPrompt], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" VerticalAlignment="Top" Padding="18,16" Margin="0,0,4,0" Visibility="{Binding IsReadingScheduledTasks, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="ScheduledTasks.LoadingState">
+<StackPanel>
+<TextBlock Text="{Binding Loc[Task_LoadingPrompt], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+<ProgressBar IsIndeterminate="True" Height="4"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" VerticalAlignment="Top" Padding="18,16" Margin="0,0,4,0" Visibility="{Binding IsScheduledTasksEmpty, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="ScheduledTasks.EmptyState">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource AccentGreenBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding Loc[Task_EmptyPrompt], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+</Grid>
 </DockPanel>
 </UserControl>

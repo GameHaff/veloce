@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Serialization;
 using Veloce.Core.Localization;
 
 namespace Veloce.Core.Models;
@@ -25,15 +27,25 @@ public class GameProfile
     public DateTime LastPlayed { get; set; }
     public DateTime LastDiscoveredAt { get; set; } = DateTime.Now;
     public bool IsCustom { get; set; }
+    public List<string> KeepSessionAliveProcessNames { get; set; } = [];
 
+    [JsonIgnore]
     public string PriorityDisplay => Priority == ProcessPriorityLevel.Unchanged ? LocalizationManager.Instance["Games_ProfileKeepCurrent"] :
         LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase)
             ? Priority switch { ProcessPriorityLevel.High => "높음", ProcessPriorityLevel.AboveNormal => "보통 이상", ProcessPriorityLevel.Normal => "보통", _ => Priority.ToString() }
             : Priority.ToString();
 
-    public GameProfile Copy() => (GameProfile)MemberwiseClone();
+    public GameProfile Copy()
+    {
+        var copy = (GameProfile)MemberwiseClone();
+        copy.KeepSessionAliveProcessNames = KeepSessionAliveProcessNames is { Count: > 0 } ? [.. KeepSessionAliveProcessNames] : [];
+        return copy;
+    }
+
+    [JsonIgnore]
     public bool IsExecutableFound => !string.IsNullOrEmpty(ExecutablePath) && File.Exists(ExecutablePath);
 
+    [JsonIgnore]
     public string DiscoveryBadge => DiscoverySource.Equals("AutoDiscovered", StringComparison.OrdinalIgnoreCase)
         ? (LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? $"자동 검색됨 · {Launcher.ToUpperInvariant()}" : $"AUTO DISCOVERED · {Launcher.ToUpperInvariant()}")
         : (LocalizationManager.Instance.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? "직접 추가" : "MANUAL");

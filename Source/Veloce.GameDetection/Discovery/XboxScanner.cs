@@ -83,7 +83,9 @@ public sealed class XboxScanner : IGameScanner
                 if (string.IsNullOrWhiteSpace(path) || Path.IsPathRooted(path)) continue;
                 var name = (string?)executable.Attribute("OverrideDisplayName") ?? shellName;
                 if (string.IsNullOrWhiteSpace(name) || name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileName(folder);
-                if (GogScanner.CreateProfile(name, content, path, "Xbox / Microsoft Store") is { } profile)
+                if (ExecutableCandidate.IsNonGameLauncherOrUtility(name, path, null, folder)) continue;
+                if (GogScanner.CreateProfile(name, content, path, "Xbox / Microsoft Store") is { } profile &&
+                    !ExecutableCandidate.IsNonGameLauncherOrUtility(profile.Name, profile.ExecutablePath, profile.ProcessName, folder))
                     return profile;
             }
             return null;

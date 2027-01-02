@@ -2,10 +2,9 @@
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <!-- Slim Top Toolbar (No duplicate 18px title) -->
-<Grid Grid.Row="0" Margin="0,0,0,12">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<TextBlock VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap" Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-<WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+<StackPanel Grid.Row="0" Margin="0,0,0,10">
+<TextBlock TextWrapping="Wrap" Text="{Binding Loc[Cleaner_HeaderSub], Mode=OneWay, FallbackValue='정리할 항목을 선택하고 불필요한 임시 파일을 안전하게 확보하세요.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+<WrapPanel VerticalAlignment="Center">
 <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,5" Margin="0,2,8,2" VerticalAlignment="Center">
 <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="12"><Run Text="{Binding Loc[Common_LastCheckedLabel], Mode=OneWay, FallbackValue='마지막 검사: '}"/><Run Text="{Binding CleanerLastUpdated, Mode=OneWay}" Foreground="{DynamicResource AccentCyanBrush}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold"/></TextBlock>
 </Border>
@@ -16,7 +15,7 @@
 </StackPanel>
 </Button>
 </WrapPanel>
-</Grid>
+</StackPanel>
 <!-- Total Cleanable KPI & Proportional Category Bar -->
 <Border Grid.Row="1" Style="{StaticResource SurfaceCard}" Margin="0,0,0,12" Padding="16">
 <StackPanel>
@@ -38,7 +37,35 @@
 </Border>
 <!-- Cleaner Categories List -->
 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-<ItemsControl ItemsSource="{Binding CleanerResults}" Margin="0,0,4,0">
+<StackPanel Margin="0,0,4,0">
+<Border Style="{StaticResource SurfaceCard}" Padding="18,16" Margin="0,0,0,8" Visibility="{Binding IsCleanerReadyToScan, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Cleaner.ReadyState">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource AccentCyanBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding Loc[Cleaner_ReadyPrompt], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" Padding="18,16" Margin="0,0,0,8" Visibility="{Binding IsCleanerScanning, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Cleaner.ScanningState">
+<StackPanel>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource AccentCyanBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding Loc[Cleaner_ScanningPrompt], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+</StackPanel>
+<ProgressBar IsIndeterminate="True" Height="4"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" Padding="18,16" Margin="0,0,0,8" Visibility="{Binding IsCleanerEmpty, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Cleaner.EmptyState">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource AccentGreenBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding Loc[Cleaner_NoItemsPrompt], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource SurfaceCard}" Padding="18,16" Margin="0,0,0,8" Visibility="{Binding CleanerStage, Converter={StaticResource StringToVis}, ConverterParameter=CleanCompleted}">
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+<Path Style="{StaticResource VectorIconBadge}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource AccentGreenBrush}" Margin="0,0,10,0"/>
+<TextBlock Text="{Binding CleanerFreedSummary}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+</StackPanel>
+</Border>
+<ItemsControl ItemsSource="{Binding CleanerResults}">
 <ItemsControl.ItemTemplate><DataTemplate>
 <Border Style="{StaticResource SurfaceCard}" MinHeight="48" Margin="0,0,0,6" Padding="14,10">
 <Grid>
@@ -61,13 +88,14 @@
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>
+</StackPanel>
 </ScrollViewer>
 <!-- Bottom Action & Safe Guarantee Bar -->
 <Border Grid.Row="3" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource PanelRadius}" Padding="14,10" Margin="0,12,0,0">
 <Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-<TextBlock Text="{Binding CleanerFreedSummary}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding CleanerStage, Converter={StaticResource StringToVis}, ConverterParameter=CleanCompleted}"/>
+<TextBlock Text="{Binding CleanerFreedSummary}" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding CleanerStage, Converter={StaticResource StringToVis}, ConverterParameter=CleanCompleted}" AutomationProperties.AutomationId="Cleaner.FreedSummary"/>
 <TextBlock Text="{Binding Loc[Cleaner_SafeGuarantee_Banner], Mode=OneWay, FallbackValue='안전 보장: 개인 파일, 게임 저장 데이터 및 레지스트리는 절대 삭제되지 않습니다.'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap"/>
 </StackPanel>
 <controls:ConfirmButton Grid.Column="1" Prompt="{Binding Loc[Ui_ConfirmClean], Mode=OneWay}" Style="{StaticResource PrimaryButton}" Command="{Binding ExecuteCleanCommand}" MinHeight="36" Padding="16,0" HorizontalAlignment="Right" VerticalAlignment="Center">

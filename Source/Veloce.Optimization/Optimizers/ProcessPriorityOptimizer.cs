@@ -22,10 +22,10 @@ public class ProcessPriorityOptimizer : IOptimizer
     public bool RequiresElevation => false;
     public bool RequiresReboot => false;
     public string TechnicalTarget => "Kernel32!SetPriorityClass (PID + StartTime + ExecutablePath verified)";
-    public string TargetValueDisplay => "High / AboveNormal (per-game session)";
+    public string TargetValueDisplay => LocalizationManager.Instance["Opt_PriorityTargetDisplay"];
     public bool IsSupported() => true;
-    public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic per game process");
-    public Task<OptimizerLiveState> QueryLiveStateAsync() => Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, "Dynamic per game process", "Session"));
+    public Task<string> QueryCurrentValueAsync() => Task.FromResult(LocalizationManager.Instance["Opt_SessionDynamic"]);
+    public Task<OptimizerLiveState> QueryLiveStateAsync() => Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, LocalizationManager.Instance["Opt_SessionDynamic"], "Session"));
 
     public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
@@ -36,7 +36,7 @@ public class ProcessPriorityOptimizer : IOptimizer
         try
         {
             if (gameProcess == null || gameProcess.HasExited)
-                return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found", duration: sw.Elapsed));
+                return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Opt_NoActiveGameTarget"], duration: sw.Elapsed));
             IntPtr hProc = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.PROCESS_SET_INFORMATION, false, gameProcess.Id);
             if (hProc == IntPtr.Zero) return Task.FromResult(AccessResult(Marshal.GetLastWin32Error() == 5, "Could not open process with required permissions", sw.Elapsed));
             try

@@ -15,10 +15,39 @@ internal static class ExecutableCandidate
     private static readonly string[] AuxTerms =
     [
         "crashhandler", "crashreport", "crashpad", "crashdump", "unins", "redist", "setup", "install",
-        "launcher", "anticheat", "anti-cheat", "nexonplug", "webhelper", "cefprocess", "overlay", "bootstrapper"
+        "launcher", "anticheat", "anti-cheat", "nexonplug", "nexonplay", "webhelper", "cefprocess", "overlay",
+        "bootstrapper", "hyphelper", "krlauncher", "kurolauncher", "nikke_launcher", "zfgamebrowser",
+        "leagueclient", "riotclient", "ubisoftconnect", "minecraftlauncher"
     ];
 
-    private static readonly string[] ExactAuxNames = ["updater", "ngm", "ngm64"];
+    private static readonly string[] ExactAuxNames = ["updater", "ngm", "ngm64", "hyp", "hoyoplay", "battle.net", "epicgameslauncher", "eadesktop"];
+
+    private static readonly HashSet<string> ExcludedProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "nexonplug", "nexonplay", "nexonlauncher", "ngm", "ngm64",
+        "hyp", "hoyoplay", "hyphelper",
+        "krlauncher", "kurolauncher", "kurogameslauncher",
+        "riotclientservices", "riotclientux", "leagueclient", "leagueclientux", "leagueclientuxrender",
+        "battle.net", "battlenet", "epicgameslauncher", "eadesktop", "ubisoftconnect", "upc",
+        "nikke_launcher", "zfgamebrowser", "minecraftlauncher",
+        "losslessscaling", "wallpaper32", "wallpaper64", "borderlessgaming", "3dmark",
+        "crosshairx", "controllercompanion", "soundpad", "obs64", "obs32",
+        "fpsmonitor", "vtube studio", "blender", "aseprite",
+        "vrserver", "vrmonitor", "ovrtoolkit", "virtualdesktop.streamer"
+    };
+
+    private static readonly HashSet<string> ExcludedDisplayNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lossless scaling", "wallpaper engine", "borderless gaming", "3dmark",
+        "crosshair x", "controller companion", "soundpad", "obs studio",
+        "fps monitor", "vtube studio", "blender", "aseprite",
+        "steamvr", "ovr toolkit", "virtual desktop", "minecraft launcher",
+        "nexonplug", "nexon play", "nexon launcher", "hoyoplay", "kuro launcher",
+        "riot client", "league client", "battle.net", "epic games launcher", "ea app",
+        "ubisoft connect", "steamworks shared", "steamworks common redistributables"
+    };
+
+    private static readonly string[] ExcludedNamePrefixes = ["proton", "steam linux runtime", "steamworks"];
 
     // Directory scans cannot determine game identity from file size alone; filter well-known helpers.
     internal static bool IsAuxiliary(string path)
@@ -26,6 +55,39 @@ internal static class ExecutableCandidate
         string name = Path.GetFileNameWithoutExtension(path);
         return AuxTerms.Any(t => name.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
                ExactAuxNames.Any(exact => name.Equals(exact, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static bool IsNonGameLauncherOrUtility(string? displayName, string? executablePath, string? processName = null, string? installDir = null)
+    {
+        if (!string.IsNullOrWhiteSpace(executablePath))
+        {
+            if (IsAuxiliary(executablePath)) return true;
+            string exeName = Path.GetFileNameWithoutExtension(executablePath);
+            if (!string.IsNullOrWhiteSpace(exeName) && ExcludedProcessNames.Contains(exeName)) return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(processName))
+        {
+            string cleanProc = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? processName[..^4] : processName;
+            if (ExcludedProcessNames.Contains(cleanProc.Trim())) return true;
+        }
+
+        if (MatchesExcludedDisplayOrFolderName(displayName)) return true;
+        if (!string.IsNullOrWhiteSpace(installDir))
+        {
+            string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(installDir));
+            if (MatchesExcludedDisplayOrFolderName(folderName)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool MatchesExcludedDisplayOrFolderName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        string trimmed = value.Trim();
+        return ExcludedDisplayNames.Contains(trimmed) ||
+               ExcludedNamePrefixes.Any(prefix => trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? TryNormalizePath(string? path)
@@ -92,7 +154,7 @@ internal static class ExecutableCandidate
         {
             if (ct.IsCancellationRequested) break;
             string? exe = normalize ? TryNormalizePath(rawExe) : rawExe;
-            if (exe != null && File.Exists(exe))
+            if (exe != null && File.Exists(exe) && !IsNonGameLauncherOrUtility(name, exe))
                 target.Add(CreateProfile(name, exe, Path.GetDirectoryName(exe) ?? string.Empty, launcher));
         }
     }
@@ -113,8 +175,9 @@ internal static class ExecutableCandidate
                 {
                     if (TryNormalizePath(sub) is not { } normSub) continue;
                     if (target.Any(g => g.InstallationDirectory.Equals(normSub, StringComparison.OrdinalIgnoreCase))) continue;
-                    if (FindLargestTopLevelExe(normSub) is { } mainExe)
-                        target.Add(CreateProfile(Path.GetFileName(normSub), mainExe, normSub, launcher));
+                    string folderName = Path.GetFileName(normSub);
+                    if (FindLargestTopLevelExe(normSub) is { } mainExe && !IsNonGameLauncherOrUtility(folderName, mainExe, null, normSub))
+                        target.Add(CreateProfile(folderName, mainExe, normSub, launcher));
                 }
                 catch { }
             }

@@ -24,6 +24,8 @@ public class GameDetectionEngine : IDisposable
         public Process Process { get => _process; set => _process = value; }
         public GameSessionRecord Session { get; } = session;
         public Dictionary<int, Process> Processes { get; } = new() { [primaryProcess.Id] = primaryProcess };
+        public bool IsInLobby { get; set; }
+        public DateTime? LobbyEnteredUtc { get; set; }
     }
     private readonly Dictionary<int, TrackedGame> _trackedGames = [];
     private readonly Dictionary<string, TrackedGame> _trackedByProfile = new(StringComparer.OrdinalIgnoreCase);
@@ -35,19 +37,32 @@ public class GameDetectionEngine : IDisposable
     private bool _disposed;
     private int _intervalMs = 1000;
 
+    internal Func<string, bool>? IsCompanionProcessRunningOverride { get; set; }
+    internal Func<DateTime>? UtcNowProvider { get; set; }
+    public int LobbyIdleRestoreMinutes { get; set; } = 30;
+
+    private DateTime UtcNow() => UtcNowProvider?.Invoke() ?? DateTime.UtcNow;
+
     public GameProfile? ActiveGameProfile => _activeGames.FirstOrDefault()?.Profile;
-    public Process? ActiveGameProcess => _activeGames.FirstOrDefault()?.Process;
+    public Process? ActiveGameProcess => _activeGames.FirstOrDefault(g => !g.IsInLobby && g.Processes.Count > 0)?.Process;
     public string? ActiveSessionId => _activeGames.FirstOrDefault()?.Session.Id;
-    public bool IsGameRunning => _activeGames.Length > 0;
+    public bool IsGameRunning => _activeGames.Any(g => !g.IsInLobby && g.Processes.Count > 0);
+    public bool IsAnySessionInLobby => _activeGames.Any(g => g.IsInLobby);
+    public GameProfile? LobbyGameProfile => _activeGames.FirstOrDefault(g => g.IsInLobby)?.Profile;
     public bool IsMonitoring => _isRunning;
 
     public (GameProfile Profile, Process Process, string SessionId)? GetActiveTarget(string? sessionId = null) =>
-        _activeGames.FirstOrDefault(g => sessionId == null || g.Session.Id == sessionId) is { } active ? (active.Profile, active.Process, active.Session.Id) : null;
+        _activeGames.FirstOrDefault(g => !g.IsInLobby && g.Processes.Count > 0 && (sessionId == null || g.Session.Id == sessionId)) is { } active
+            ? (active.Profile, active.Process, active.Session.Id)
+            : null;
 
     public (GameProfile Profile, string SessionId)[] GetActiveSessions() => _activeGames.Select(g => (g.Profile, g.Session.Id)).ToArray();
 
     public event Action<GameProfile, Process, GameSessionRecord>? GameStarted;
     public event Action<GameProfile, GameSessionRecord>? GameExited;
+    public event Action<GameProfile, GameSessionRecord>? GameEnteredLobby;
+    public event Action<GameProfile, Process, GameSessionRecord>? GameRejoinedFromLobby;
+    public event Action<GameProfile, GameSessionRecord>? LobbyIdleTimeoutExpired;
     public event Action? MonitoringChanged;
 
     public GameDetectionEngine(GameProfileRepository profileRepo)
@@ -91,6 +106,28 @@ public class GameDetectionEngine : IDisposable
         if (changed) NotifyMonitoringChanged();
     }
 
+    public void EndLobbySessions()
+    {
+        lock (_monitoringGate)
+        {
+            var lobbyIds = _trackedByProfile.Where(kv => kv.Value.IsInLobby).Select(kv => kv.Key).ToArray();
+            foreach (var id in lobbyIds)
+            {
+                if (_trackedByProfile.Remove(id, out var game))
+                {
+                    foreach (var p in game.Processes.Values)
+                        try { p.Dispose(); } catch (ObjectDisposedException) { }
+                    game.Processes.Clear();
+                }
+            }
+            if (lobbyIds.Length > 0)
+            {
+                _activeGames = [.. _trackedByProfile.Values];
+                UpdateTimerLocked();
+            }
+        }
+    }
+
     public bool TrackLaunchedGame(GameProfile profile, Process process)
     {
         // Shell hand-off launchers may open a different executable or exit immediately.
@@ -121,6 +158,8 @@ public class GameDetectionEngine : IDisposable
         MonitoringChanged?.Invoke();
     }
 
+    internal void RunScanTickForTesting() => OnScanTick(null);
+
     private void OnScanTick(object? state)
     {
         TrackedGame[] launches;
@@ -134,6 +173,8 @@ public class GameDetectionEngine : IDisposable
 
         var consumedLaunches = new HashSet<TrackedGame>();
         var exitedSessions = new List<(int Pid, TrackedGame Game)>();
+        var enteredLobby = new List<TrackedGame>();
+        var timedOutLobby = new List<TrackedGame>();
         var procsToDispose = new List<Process>();
         try
         {
@@ -155,6 +196,13 @@ public class GameDetectionEngine : IDisposable
                     if (!game.Processes.Values.Any(p => ReferenceEquals(p, game.Process)))
                         game.Process = game.Processes.Values.First();
                 }
+                else if (game.Profile.KeepSessionAliveProcessNames is { Count: > 0 } keepAlive &&
+                         IsAnyCompanionRunning(keepAlive))
+                {
+                    game.IsInLobby = true;
+                    game.LobbyEnteredUtc = UtcNow();
+                    enteredLobby.Add(game);
+                }
                 else
                 {
                     _trackedByProfile.Remove(game.Profile.Id);
@@ -162,7 +210,26 @@ public class GameDetectionEngine : IDisposable
                 }
             }
 
-            if (affectedGames.Count > 0)
+            // Re-evaluate sessions currently waiting in launcher/lobby.
+            var lobbyGames = _trackedByProfile.Values.Where(g => g.IsInLobby).ToArray();
+            var nowUtc = UtcNow();
+            foreach (var lobbyGame in lobbyGames)
+            {
+                if (lobbyGame.Profile.KeepSessionAliveProcessNames is not { Count: > 0 } keepAlive || !IsAnyCompanionRunning(keepAlive))
+                {
+                    _trackedByProfile.Remove(lobbyGame.Profile.Id);
+                    exitedSessions.Add((0, lobbyGame));
+                }
+                else if (LobbyIdleRestoreMinutes > 0 && lobbyGame.LobbyEnteredUtc.HasValue &&
+                         (nowUtc - lobbyGame.LobbyEnteredUtc.Value) >= TimeSpan.FromMinutes(LobbyIdleRestoreMinutes))
+                {
+                    _trackedByProfile.Remove(lobbyGame.Profile.Id);
+                    timedOutLobby.Add(lobbyGame);
+                    exitedSessions.Add((0, lobbyGame));
+                }
+            }
+
+            if (affectedGames.Count > 0 || lobbyGames.Length > 0)
                 _activeGames = [.. _trackedByProfile.Values];
 
             // Register arrivals before reporting departures so a process swap keeps shared settings active.
@@ -195,10 +262,26 @@ public class GameDetectionEngine : IDisposable
             }
 
             _activeGames = [.. _trackedByProfile.Values];
+
+            foreach (var lobby in enteredLobby)
+            {
+                if (!lobby.IsInLobby || !_trackedByProfile.ContainsKey(lobby.Profile.Id)) continue;
+                Logger.Info($"Game '{lobby.Profile.Name}' entered lobby; keeping session active while companion launcher runs.", "GameDetection");
+                try { GameEnteredLobby?.Invoke(lobby.Profile, lobby.Session); }
+                catch (Exception ex) { Logger.Error($"GameEnteredLobby handler error for '{lobby.Profile.Name}': {ex.Message}", "GameDetection"); }
+            }
+
+            foreach (var timedOut in timedOutLobby)
+            {
+                Logger.Info($"Game '{timedOut.Profile.Name}' lobby idle timeout reached ({LobbyIdleRestoreMinutes}m); restoring session.", "GameDetection");
+                try { LobbyIdleTimeoutExpired?.Invoke(timedOut.Profile, timedOut.Session); }
+                catch (Exception ex) { Logger.Error($"LobbyIdleTimeoutExpired handler error for '{timedOut.Profile.Name}': {ex.Message}", "GameDetection"); }
+            }
+
             foreach (var (pid, game) in exitedSessions)
             {
                 Logger.Info($"Game process '{game.Profile.Name}' exited (PID: {pid})", "GameDetection");
-                try { GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = DateTime.UtcNow }); }
+                try { GameExited?.Invoke(game.Profile, new GameSessionRecord { Id = game.Session.Id, ProfileId = game.Profile.Id, DetectedAt = game.Session.DetectedAt, EndedAt = UtcNow() }); }
                 catch (Exception ex) { Logger.Error($"GameExited handler error for '{game.Profile.Name}': {ex.Message}", "GameDetection"); }
             }
         }
@@ -226,6 +309,29 @@ public class GameDetectionEngine : IDisposable
         }
     }
 
+    private bool IsAnyCompanionRunning(IEnumerable<string> companionNames)
+    {
+        foreach (var raw in companionNames)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string clean = ProcessName(raw.Trim());
+            if (IsCompanionProcessRunningOverride != null)
+            {
+                if (IsCompanionProcessRunningOverride(clean)) return true;
+                continue;
+            }
+            try
+            {
+                var found = Process.GetProcessesByName(clean);
+                bool any = found.Length > 0;
+                foreach (var p in found) p.Dispose();
+                if (any) return true;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException) { }
+        }
+        return false;
+    }
+
     private void DiscoverRunningGames(ILookup<string, GameProfile> profiles)
     {
         using var processes = NativeMethods.CreateToolhelp32Snapshot(NativeMethods.TH32CS_SNAPPROCESS, 0);
@@ -245,6 +351,20 @@ public class GameDetectionEngine : IDisposable
         // Group sibling PIDs of an already-tracked profile under the same session to avoid duplicate saves/logs.
         if (_trackedByProfile.TryGetValue(tracked.Profile.Id, out var activeSession))
         {
+            if (activeSession.IsInLobby)
+            {
+                activeSession.IsInLobby = false;
+                activeSession.LobbyEnteredUtc = null;
+                activeSession.Process = tracked.Process;
+                _trackedGames[tracked.Process.Id] = activeSession;
+                activeSession.Processes[tracked.Process.Id] = tracked.Process;
+                _activeGames = [.. _trackedByProfile.Values];
+                Logger.Info($"Game '{activeSession.Profile.Name}' rejoined from lobby (PID: {tracked.Process.Id})", "GameDetection");
+                try { GameRejoinedFromLobby?.Invoke(activeSession.Profile, tracked.Process, activeSession.Session); }
+                catch (Exception ex) { Logger.Error($"GameRejoinedFromLobby handler error for '{activeSession.Profile.Name}': {ex.Message}", "GameDetection"); }
+                return;
+            }
+
             _trackedGames[tracked.Process.Id] = activeSession;
             if (!activeSession.Processes.TryAdd(tracked.Process.Id, tracked.Process) &&
                 !ReferenceEquals(activeSession.Processes[tracked.Process.Id], tracked.Process))

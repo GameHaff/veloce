@@ -13,6 +13,8 @@ public class TempCleaner : ICleanerModule
     public string Description => "Cleans temporary files and caches stored in user %TEMP% directory.";
     private string ResolveRoot() => string.IsNullOrWhiteSpace(_rootDirectory) ? Path.GetTempPath() : _rootDirectory;
 
-    public Task<CleanerCategoryResult> ScanAsync() => SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot);
-    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot);
+    private static readonly System.TimeSpan TempMinFileAge = System.TimeSpan.FromSeconds(60);
+
+    public Task<CleanerCategoryResult> ScanAsync() => SafeDirectoryCleaner.ScanModuleAsync(Name, Description, ResolveRoot, minFileAge: TempMinFileAge, excludeLockedOnScan: true);
+    public Task<CleanerCleanSummary> CleanAsync() => SafeDirectoryCleaner.CleanModuleAsync(ResolveRoot, minFileAge: TempMinFileAge);
 }

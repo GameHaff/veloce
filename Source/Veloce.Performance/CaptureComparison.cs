@@ -2,7 +2,8 @@ namespace Veloce.Performance;
 
 public sealed record CaptureConditions(string ProfileId, string ExecutablePath, long ExecutableSize,
     DateTime ExecutableModifiedUtc, string Scenario, string[] OptimizationValues, bool ChangedDuringCapture = false,
-    string? CollectorIdentity = null, string? EnvironmentIdentity = null, string? PowerPlan = null, string? OriginalPowerPlan = null);
+    string? CollectorIdentity = null, string? EnvironmentIdentity = null, string? PowerPlan = null, string? OriginalPowerPlan = null,
+    int CaptureDurationSeconds = 30);
 
 public sealed record CaptureHardwareSample(DateTimeOffset Time, double? CpuPercent, double? GpuPercent,
     double? RamUsedGb, double? RamTotalGb, double? CommitUsedGb = null, double? CommitLimitGb = null, bool? OnBattery = null);
@@ -23,6 +24,7 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
             (second.PowerPlan != null && string.Equals(first.OriginalPowerPlan, second.PowerPlan, StringComparison.OrdinalIgnoreCase));
         var matched = first.ExecutableSize == second.ExecutableSize && first.ExecutableModifiedUtc == second.ExecutableModifiedUtc &&
             first.CollectorIdentity == second.CollectorIdentity && first.EnvironmentIdentity == second.EnvironmentIdentity &&
+            first.CaptureDurationSeconds == second.CaptureDurationSeconds &&
             powerPlanMatched &&
             baseline.RejectedRows == 0 && candidate.RejectedRows == 0 && !first.ChangedDuringCapture && !second.ChangedDuringCapture &&
             !string.IsNullOrWhiteSpace(first.Scenario) && string.Equals(first.Scenario.Trim(), second.Scenario?.Trim(), StringComparison.OrdinalIgnoreCase) &&
@@ -42,7 +44,9 @@ public sealed record CaptureComparison(bool MatchingConditions, bool ChangedOpti
         if (capture.Frames is not { Length: > 1 } frames) return false;
         double min = double.PositiveInfinity, max = double.NegativeInfinity;
         foreach (var f in frames) { if (double.IsFinite(f.TimeSeconds)) { if (f.TimeSeconds < min) min = f.TimeSeconds; if (f.TimeSeconds > max) max = f.TimeSeconds; } }
-        return double.IsFinite(min) && double.IsFinite(max) && (max - min) >= 20;
+        int targetDuration = Math.Clamp(capture.Conditions?.CaptureDurationSeconds ?? 30, 10, 600);
+        double minSpanSeconds = Math.Max(5.0, targetDuration * (2.0 / 3.0));
+        return double.IsFinite(min) && double.IsFinite(max) && (max - min) >= minSpanSeconds;
     }
 
     private static double? Mean(FrameCapture capture, Func<CaptureHardwareSample, double?> selector) => SamplesInWindow(capture).Select(selector).Average();

@@ -56,7 +56,9 @@
 </ItemsControl>
 <!-- Applied Optimization Log -->
 <TextBlock Text="{Binding Loc[Boost_ResultsTitle], Mode=OneWay, FallbackValue='APPLIED OPTIMIZATION LOG'}" Style="{StaticResource SectionHeading}" Margin="0,0,0,8"/>
-<Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="16,8">
+<Border Style="{StaticResource SurfaceCard}" Margin="0" Padding="16,12">
+<StackPanel>
+<TextBlock Text="{Binding Loc[Boost_ResultsEmpty], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,2" Visibility="{Binding IsLastBoostResultsEmpty, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Boost.ResultsEmpty"/>
 <ItemsControl ItemsSource="{Binding LastBoostResults}">
 <ItemsControl.ItemTemplate><DataTemplate>
 <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,10">
@@ -72,6 +74,7 @@
 </Border>
 </DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>
+</StackPanel>
 </Border>
 </StackPanel>
 </ScrollViewer>

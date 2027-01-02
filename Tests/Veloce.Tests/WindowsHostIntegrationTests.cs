@@ -55,21 +55,28 @@ public class WindowsHostIntegrationTests
             Assert.Equal(Path.GetFullPath(temp), Path.TrimEndingDirectorySeparator(Path.GetTempPath()), ignoreCase: true);
             var disposable = Path.Combine(temp, "disposable.tmp");
             var locked = Path.Combine(temp, "open.tmp");
+            var recent = Path.Combine(temp, "recent.tmp");
             var outside = Path.Combine(sandbox, "outside.txt");
             byte[] contents = new byte[512];
             File.WriteAllBytes(disposable, contents);
+            File.WriteAllBytes(locked, [1, 2, 3, 4]);
+            File.WriteAllText(recent, "Keep recent");
             File.WriteAllText(outside, "Keep me");
-            using (var handle = new FileStream(locked, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            DateTime oldUtc = DateTime.UtcNow.AddMinutes(-5);
+            File.SetLastWriteTimeUtc(disposable, oldUtc);
+            File.SetLastWriteTimeUtc(locked, oldUtc);
+            using (var handle = new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 var tempCleaner = new TempCleaner();
                 var scan = await tempCleaner.ScanAsync();
-                Assert.Equal(2, scan.FileCount);
+                Assert.Equal(1, scan.FileCount);
                 var result = await new CleanerEngine().CleanSelectedAsync(new[] { tempCleaner.Name });
                 Assert.Equal(1, result.DeletedFiles);
                 Assert.Equal(contents.Length, result.DeletedBytes);
                 Assert.Equal(1, result.FailedFiles);
                 Assert.False(File.Exists(disposable));
                 Assert.True(File.Exists(locked));
+                Assert.True(File.Exists(recent));
                 Assert.Equal("Keep me", File.ReadAllText(outside));
             }
         }

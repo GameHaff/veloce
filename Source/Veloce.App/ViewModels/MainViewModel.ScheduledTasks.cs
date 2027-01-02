@@ -15,9 +15,13 @@ public partial class MainViewModel
     private string? _cachedTaskLanguage;
     private ScheduledTaskRow[] _cachedScheduledTaskRows = [];
     private int _readingTasks;
+    private bool _hasLoadedScheduledTasks;
     private bool? _taskManagementElevated;
 
     private bool IsReadingTasks => Volatile.Read(ref _readingTasks) != 0;
+    public bool IsReadingScheduledTasks => IsReadingTasks;
+    public bool IsScheduledTasksEmpty => !IsReadingTasks && _hasLoadedScheduledTasks && _scheduledTasks.Count == 0 && string.IsNullOrEmpty(ScheduledTaskError);
+    public bool IsScheduledTasksReadyToLoad => !IsReadingTasks && !_hasLoadedScheduledTasks && _scheduledTasks.Count == 0 && string.IsNullOrEmpty(ScheduledTaskError);
 
     public sealed record ScheduledTaskRow(ScheduledTaskInfo Task, string State) { public string Path => Task.Path; }
     public ScheduledTaskRow? SelectedTask
@@ -35,7 +39,7 @@ public partial class MainViewModel
     public bool CanToggleTask => !IsReadingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: false };
     public bool CanRestoreTask => !IsReadingTasks && _taskManagementElevated == true && SelectedTask?.Task is { IsProtected: false, HasBackup: true };
     public bool IsTaskBrokerUacRequired => _taskManagementElevated == true && !ScheduledTasks.IsElevated();
-    public string? ScheduledTaskError { get; private set => SetProperty(ref field, value); }
+    public string? ScheduledTaskError { get; private set { if (SetProperty(ref field, value)) Notify(nameof(IsScheduledTasksEmpty), nameof(IsScheduledTasksReadyToLoad)); } }
 
     public IEnumerable<ScheduledTaskRow> ScheduledTaskRows
     {
@@ -72,7 +76,7 @@ public partial class MainViewModel
 
     private void NotifyReadingTasksChanged()
     {
-        Notify(nameof(CanToggleTask), nameof(CanRestoreTask));
+        Notify(nameof(CanToggleTask), nameof(CanRestoreTask), nameof(IsReadingScheduledTasks), nameof(IsScheduledTasksEmpty), nameof(IsScheduledTasksReadyToLoad));
         RunOnUI(CommandManager.InvalidateRequerySuggested);
     }
 
@@ -101,7 +105,7 @@ public partial class MainViewModel
         ReloadRecoveryLedgers();
     }
 
-    private async Task RefreshScheduledTasksAsync()
+    internal async Task RefreshScheduledTasksAsync()
     {
         if (Interlocked.CompareExchange(ref _readingTasks, 1, 0) != 0) return;
         string? previousPath = SelectedTask?.Path;
@@ -116,8 +120,9 @@ public partial class MainViewModel
                 _scheduledTasks = tasks;
                 _cachedTaskSource = null;
                 _taskManagementElevated = canManage;
+                _hasLoadedScheduledTasks = true;
                 var rows = ScheduledTaskRows;
-                Notify(nameof(ScheduledTaskRows), nameof(IsTaskBrokerUacRequired));
+                Notify(nameof(ScheduledTaskRows), nameof(IsTaskBrokerUacRequired), nameof(IsScheduledTasksEmpty), nameof(IsScheduledTasksReadyToLoad));
                 SelectedTask = previousPath == null
                     ? null
                     : rows.FirstOrDefault(r => string.Equals(r.Path, previousPath, StringComparison.OrdinalIgnoreCase));

@@ -86,6 +86,8 @@ public class WindowsServiceItem
     public bool IsProtected => RiskLevel == ServiceRiskLevel.Protected;
     public bool IsOptimizable => !IsProtected && RiskLevel is ServiceRiskLevel.Safe or ServiceRiskLevel.LowRisk;
     public bool IsRunning => Status.Equals("Running", StringComparison.OrdinalIgnoreCase);
+    public bool CanStopService => !IsProtected && IsRunning;
+    public bool CanStartService => !IsRunning;
     public bool HasBackup { get; set; }
     public string BackupOriginalStartType { get; set; } = string.Empty;
     public string BackupOriginalStatus { get; set; } = string.Empty;

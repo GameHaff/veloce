@@ -75,16 +75,16 @@ public class ProcessEcoQosOptimizer : IOptimizer
     public bool RequiresElevation => false;
     public bool RequiresReboot => false;
     public string TechnicalTarget => "Kernel32!SetProcessInformation(ProcessPowerThrottling · EcoQoS OFF)";
-    public string TargetValueDisplay => "EcoQoS Disabled (High Performance Scheduling)";
+    public string TargetValueDisplay => LocalizationManager.Instance["Opt_EcoQosTargetDisplay"];
     public bool IsSupported() => true;
-    public Task<string> QueryCurrentValueAsync() => Task.FromResult("Dynamic per game process");
-    public Task<OptimizerLiveState> QueryLiveStateAsync() => Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, "Dynamic per game process", "Session"));
+    public Task<string> QueryCurrentValueAsync() => Task.FromResult(LocalizationManager.Instance["Opt_SessionDynamic"]);
+    public Task<OptimizerLiveState> QueryLiveStateAsync() => Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Default, LocalizationManager.Instance["Opt_SessionDynamic"], "Session"));
 
     public Task<OptimizationResult> ApplyAsync(SnapshotRecord snapshot, PerformanceProfileType profile, Process? gameProcess = null)
     {
         try
         {
-            if (gameProcess == null || gameProcess.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "No active game process target found."));
+            if (gameProcess == null || gameProcess.HasExited) return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Opt_NoActiveGameTarget"]));
             string? exePath = ProcessPriorityOptimizer.GetExecutablePathSafe(IntPtr.Zero, gameProcess);
             return ApplyCoreAsync(snapshot, gameProcess.Id, gameProcess.ProcessName, gameProcess.StartTime.ToUniversalTime(), exePath);
         }

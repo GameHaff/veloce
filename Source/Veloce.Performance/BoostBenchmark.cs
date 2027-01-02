@@ -52,7 +52,8 @@ public sealed class BoostBenchmark
             if (first.Metric != capture.Metric) return BoostBenchmarkAcceptance.DifferentMetric;
             var exp = first.Conditions;
             if (exp.ProfileId != cond.ProfileId || exp.ExecutableSize != cond.ExecutableSize || exp.ExecutableModifiedUtc != cond.ExecutableModifiedUtc ||
-                exp.EnvironmentIdentity != cond.EnvironmentIdentity || (exp.PowerPlan != (phase == BoostBenchmarkPhase.Baseline ? cond.PowerPlan : cond.OriginalPowerPlan)) ||
+                exp.EnvironmentIdentity != cond.EnvironmentIdentity || exp.CaptureDurationSeconds != cond.CaptureDurationSeconds ||
+                (exp.PowerPlan != (phase == BoostBenchmarkPhase.Baseline ? cond.PowerPlan : cond.OriginalPowerPlan)) ||
                 !string.Equals(exp.ExecutablePath, cond.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(exp.CollectorIdentity, cond.CollectorIdentity, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(exp.Scenario.Trim(), cond.Scenario.Trim(), StringComparison.OrdinalIgnoreCase))

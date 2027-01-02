@@ -41,7 +41,7 @@ public class TimerResolutionOptimizer : IOptimizer
     {
         var sw = Stopwatch.StartNew();
         if (profile != PerformanceProfileType.Experimental && profile != PerformanceProfileType.Aggressive)
-            return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, "Experimental timer resolution is disabled by default in Safe/Gaming profiles", duration: sw.Elapsed));
+            return Task.FromResult(RegistryDwordChange.Result(this, OptimizerStatus.Skipped, LocalizationManager.Instance["Opt_TimerDisabledByProfile"], duration: sw.Elapsed));
         try
         {
             if (NativeMethods.NtQueryTimerResolution(out _, out _, out uint beforeCur) != 0) throw new InvalidOperationException("Could not read the original timer resolution.");

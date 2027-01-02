@@ -220,15 +220,79 @@ public partial class MainViewModel
         return tcs.Task;
     }
 
+    internal Task OnGameRejoinedFromLobbyAsync(GameProfile profile, Process process, GameSessionRecord session)
+    {
+        if (_boostEngine == null || _snapshotEngine == null || App.IsSafeMode) return Task.CompletedTask;
+        SnapshotRecord? existingSnap = null;
+        lock (_sessionStateLock)
+        {
+            if (_gameSessions.TryGetValue(session.Id, out var active) && !active.Ended)
+                existingSnap = active.Snapshot;
+        }
+
+        if (existingSnap is not { IsActive: true, RecoveryRequired: false }) return Task.CompletedTask;
+        var processOptIds = existingSnap.Items
+            .Where(i => i.Category is "ProcessPriority" or "ProcessEcoQos" && i.NeedsRestore)
+            .Select(i => i.Category)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (processOptIds.Length == 0) return Task.CompletedTask;
+
+        var target = OpenDetectedProcess(process);
+        if (target == null) return Task.CompletedTask;
+
+        return RunOptimizationAsync(async () =>
+        {
+            try
+            {
+                bool anyApplied = false;
+                foreach (var opt in _boostEngine.Optimizers.Where(o => processOptIds.Contains(o.Id, StringComparer.OrdinalIgnoreCase) && o.IsSupported()))
+                {
+                    var res = await opt.ApplyAsync(existingSnap, profile.ProfileType, target).ConfigureAwait(false);
+                    if (res.Status == OptimizerStatus.Success) anyApplied = true;
+                }
+                if (anyApplied)
+                    TrackSave(existingSnap, _snapshotEngine.SaveSnapshot(existingSnap));
+            }
+            finally { target.Dispose(); }
+        });
+    }
+
     private async Task<SnapshotRecord?> ApplyBoostAsync(GameProfile profile, Process? process, GameSessionRecord? session, PowerPlanApproval? approvedPowerPlan, OptimizationScope? scopeFilter = null, IReadOnlyCollection<string>? selectedOptimizerIds = null)
     {
         if (_boostEngine == null || _snapshotEngine == null) return null;
-        if (ReadSnapshots().Any(s => (s.RecoveryRequired || (!s.IsPersistent && s.CanRetry)) && s.Items.Any(i => i.NeedsRestore)) || _snapshotEngine.HasUnreadableSnapshots)
+        var currentSnapshots = ReadSnapshots().ToArray();
+        bool hasTrueRecovery = _snapshotEngine.HasUnreadableSnapshots ||
+            currentSnapshots.Any(s => s.RecoveryRequired && s.Items.Any(i => i.NeedsRestore));
+        var activeRestorable = currentSnapshots
+            .Where(s => !s.IsPersistent && s.CanRetry && s.Items.Any(i => i.NeedsRestore))
+            .ToArray();
+        bool isHealthyBoostAlreadyActive = !hasTrueRecovery && activeRestorable.Length > 0 &&
+            (_stateMachine.CurrentState == OptimizationState.BoostActive ||
+             (!HasUnfinishedSessions && activeRestorable.All(s => s.IsActive && !s.RecoveryRequired)));
+
+        if (isHealthyBoostAlreadyActive)
         {
-            var blocked = _snapshotEngine.CreateSnapshot(profile.Name, profile.ProcessName, profile.ProfileType);
-            blocked.GameSession = session; blocked.IsActive = false; blocked.BoostBlocked = true;
-            TrackSave(blocked, _snapshotEngine.SaveSnapshot(blocked));
-            _stateMachine.TransitionTo(OptimizationState.RecoveryRequired); ReloadSnapshots(); AddLog(blocked.ResultDisplay);
+            var alreadyBlocked = new SnapshotRecord
+            {
+                GameName = profile.Name, ProcessName = profile.ProcessName, ProfileType = profile.ProfileType,
+                GameSession = session, IsActive = false, BoostBlocked = true
+            };
+            AddLog(Loc["Session_AlreadyBoosted"]);
+            return alreadyBlocked;
+        }
+
+        if (hasTrueRecovery || activeRestorable.Length > 0)
+        {
+            var blocked = new SnapshotRecord
+            {
+                GameName = profile.Name, ProcessName = profile.ProcessName, ProfileType = profile.ProfileType,
+                GameSession = session, IsActive = false, BoostBlocked = true
+            };
+            _stateMachine.TransitionTo(OptimizationState.RecoveryRequired);
+            Notify(nameof(RecoveryReasonText), nameof(HasRecoveryBanner));
+            ReloadSnapshots();
+            AddLog(blocked.ResultDisplay);
             return blocked;
         }
         BeginBusy(Loc["State_Boosting"]);
@@ -243,6 +307,7 @@ public partial class MainViewModel
             ReplaceCollection(_boostResultsLock, LastBoostResults, summary.Results);
             _stateMachine.TransitionTo(snapshot.RecoveryRequired ? OptimizationState.RecoveryRequired : snapshot.ApplyFailed || summary.PersistenceFailed ? OptimizationState.Error :
                 (!snapshot.IsPersistent && snapshot.IsActive) || ReadSnapshots().Any(i => !i.IsPersistent && i.IsActive && !i.RecoveryRequired) ? OptimizationState.BoostActive : OptimizationState.Idle, profile.Name);
+            Notify(nameof(RecoveryReasonText), nameof(HasRecoveryBanner));
             ReloadSnapshots(); AddLog($"[{snapshot.Id}] {profile.Name} · {snapshot.ResultDisplay}"); NotifyIfEnabled("Veloce", $"{profile.Name} · {snapshot.ResultDisplay}");
             return snapshot;
         }
@@ -285,6 +350,9 @@ public partial class MainViewModel
             bool sharedActive = ReadSnapshots().Any(s => !s.IsPersistent && s.IsActive && s.Items.Any(i => i.NeedsRestore) && (deferredSnap.Contains(s.Id) || activeSnapIds.Contains(s.Id)));
             UpdateRestoreState(results, sharedActive); if (results.Count > 0) NotifyIfEnabled("Veloce", Loc[results.All(r => r.SettingsRestored && r.Saved) ? "State_Restored" : "State_RecoveryRequired"]);
             HasUnfinishedSessions = ReadSnapshots().Any(s => s.RecoveryRequired || (!s.IsPersistent && s.IsActive && !activeSnapIds.Contains(s.Id))) || _snapshotEngine.HasUnreadableSnapshots;
+            if (!sharedActive && (id == null || results.All(r => r.SettingsRestored))) _gameDetectionEngine?.EndLobbySessions();
+            UpdateTrayTooltip();
+            Notify(nameof(RecoveryReasonText), nameof(HasRecoveryBanner));
             ReloadSnapshots();
         }
         finally { EndBusy(); }

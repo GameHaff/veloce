@@ -52,6 +52,8 @@ public class AppConfig
     public bool EnableCaptureHotkey { get; set; } = true;
     public bool EnableAutoPerformanceCapture { get; set; }
     public int AutoCaptureDelaySeconds { get; set; } = 60;
+    public int CaptureDurationSeconds { get; set; } = 30;
+    public int LobbyIdleRestoreMinutes { get; set; } = 30;
     public string UiAnimationMode { get; set; } = "System";
 }
 
@@ -125,6 +127,8 @@ public static class ConfigurationManager
         if (string.IsNullOrWhiteSpace(config.PreferredDnsPreset)) config.PreferredDnsPreset = "Cloudflare";
         if (string.IsNullOrWhiteSpace(config.DefaultPowerPlanGuid)) config.DefaultPowerPlanGuid = GameProfile.KeepCurrentPowerPlan;
         config.AutoCaptureDelaySeconds = Math.Clamp(config.AutoCaptureDelaySeconds, 10, 300);
+        config.CaptureDurationSeconds = Math.Clamp(config.CaptureDurationSeconds, 10, 600);
+        config.LobbyIdleRestoreMinutes = config.LobbyIdleRestoreMinutes <= 0 ? 0 : Math.Clamp(config.LobbyIdleRestoreMinutes, 5, 240);
         config.PresentMonPath ??= string.Empty;
         config.UiAnimationMode = config.UiAnimationMode?.Trim().ToLowerInvariant() switch
         {

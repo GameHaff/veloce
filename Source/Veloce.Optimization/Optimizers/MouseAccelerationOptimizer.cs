@@ -48,7 +48,7 @@ public class MouseAccelerationOptimizer : IOptimizer
     public bool RequiresElevation => false;
     public bool RequiresReboot => false;
     public string TechnicalTarget => "User32!SystemParametersInfo(SPI_GETMOUSE / SPI_SETMOUSE) [t1, t2, accel]";
-    public string TargetValueDisplay => "0,0,0 (Enhance Pointer Precision OFF)";
+    public string TargetValueDisplay => LocalizationManager.Instance["Opt_MouseTargetDisplay"];
     public bool IsSupported() => OperatingSystem.IsWindows() || _customProvider;
 
     public Task<string> QueryCurrentValueAsync() => RegistryDwordChange.QueryTextAsync(IsSupported(), "Unsupported", () =>
@@ -66,7 +66,8 @@ public class MouseAccelerationOptimizer : IOptimizer
             int[] v = _provider.GetMouseParameters();
             string ser = Serialize(v);
             bool off = v[0] == 0 && v[1] == 0 && v[2] == 0;
-            return Task.FromResult(new OptimizerLiveState(off ? OptimizerLiveStatus.Optimized : OptimizerLiveStatus.Default, off ? $"Disabled ({ser})" : $"Windows Default ({ser})", ser));
+            return Task.FromResult(new OptimizerLiveState(off ? OptimizerLiveStatus.Optimized : OptimizerLiveStatus.Default,
+                string.Format(LocalizationManager.Instance[off ? "Opt_MouseDisabledState" : "Opt_MouseDefaultState"], ser), ser));
         }
         catch { return Task.FromResult(new OptimizerLiveState(OptimizerLiveStatus.Unknown, "Unknown")); }
     }

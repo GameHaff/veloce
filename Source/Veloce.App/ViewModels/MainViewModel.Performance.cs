@@ -279,7 +279,9 @@ public partial class MainViewModel
         {
             if (App.IsSafeMode) return Loc["Perf_HotkeySafeMode"];
             if (!Config.EnableCaptureHotkey) return Loc["Perf_HotkeyDisabled"];
-            return Loc[IsCaptureHotkeyRegistered ? "Perf_HotkeyActive" : "Perf_HotkeyConflict"];
+            return IsCaptureHotkeyRegistered
+                ? string.Format(Loc["Perf_HotkeyActiveDynamic"], FormatDurationText(CaptureDurationSeconds))
+                : Loc["Perf_HotkeyConflict"];
         }
     }
 
@@ -320,7 +322,63 @@ public partial class MainViewModel
             AutoCaptureDelaySeconds = parsed;
     });
 
-    public string AutoCaptureHintText => string.Format(Loc[IsPresentMonReady ? "Perf_AutoCaptureHint" : "Perf_AutoCaptureNeedsTool"], AutoCaptureDelaySeconds);
+    public int CaptureDurationSeconds
+    {
+        get => Math.Clamp(Config.CaptureDurationSeconds, 10, 600);
+        set
+        {
+            int clamped = Math.Clamp(value, 10, 600);
+            if (Config.CaptureDurationSeconds == clamped)
+            {
+                OnPropertyChanged(nameof(CaptureDurationInput));
+                return;
+            }
+            Config.CaptureDurationSeconds = clamped;
+            ConfigurationManager.Save(Config);
+            Notify(nameof(CaptureDurationSeconds), nameof(CaptureDurationInput),
+                nameof(IsCaptureDuration30), nameof(IsCaptureDuration60), nameof(IsCaptureDuration180), nameof(IsCaptureDuration300),
+                nameof(CaptureDescriptionText), nameof(QuickStartCaptureText), nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText));
+        }
+    }
+
+    public string CaptureDurationInput
+    {
+        get => CaptureDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        set
+        {
+            if (int.TryParse(value?.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+                CaptureDurationSeconds = parsed;
+            else
+                OnPropertyChanged(nameof(CaptureDurationInput));
+        }
+    }
+
+    public bool IsCaptureDuration30 => CaptureDurationSeconds == 30;
+    public bool IsCaptureDuration60 => CaptureDurationSeconds == 60;
+    public bool IsCaptureDuration180 => CaptureDurationSeconds == 180;
+    public bool IsCaptureDuration300 => CaptureDurationSeconds == 300;
+
+    public RelayCommand SetCaptureDurationCommand => field ??= new RelayCommand(p =>
+    {
+        if (p is int sec) CaptureDurationSeconds = sec;
+        else if (int.TryParse(p?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+            CaptureDurationSeconds = parsed;
+    });
+
+    private string FormatDurationText(int seconds)
+    {
+        int clamped = Math.Clamp(seconds, 10, 600);
+        bool ko = Loc.CurrentLanguage.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+        return clamped % 60 == 0
+            ? (ko ? $"{clamped / 60}분" : $"{clamped / 60}m")
+            : (ko ? $"{clamped}초" : $"{clamped}s");
+    }
+
+    public string CaptureDescriptionText => string.Format(Loc["Perf_DescriptionDynamic"], FormatDurationText(CaptureDurationSeconds));
+    public string QuickStartCaptureText => string.Format(Loc["Perf_QuickStartDynamic"], FormatDurationText(CaptureDurationSeconds));
+    public string AutoCaptureHintText => IsPresentMonReady
+        ? string.Format(Loc["Perf_AutoCaptureHintDynamic"], AutoCaptureDelaySeconds, FormatDurationText(CaptureDurationSeconds))
+        : string.Format(Loc["Perf_AutoCaptureNeedsTool"], AutoCaptureDelaySeconds);
 
     private void NotifyPresentMonState() =>
         Notify(nameof(IsPresentMonReady), nameof(CanInstallPresentMon), nameof(PresentMonStatusDisplay), nameof(PresentMonActionText), nameof(AutoCaptureHintText));
@@ -578,7 +636,34 @@ public partial class MainViewModel
     }
 
     internal void SetTelemetryVisibility(bool visible) { _telemetryVisible = visible; UpdateTelemetryDemand(); }
-    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard"), IsCapturingFrames || DetectedGame != null ? Math.Clamp(Config.HardwareMonitoringIntervalMs, 1000, 10000) : 10000);
+    internal int ResolveTelemetryIntervalMs() => Math.Clamp(Config.HardwareMonitoringIntervalMs, 500, 10000);
+    private void UpdateTelemetryDemand() => _hardwareEngine?.SetSamplingEnabled(IsCapturingFrames || (_telemetryVisible && CurrentView == "Dashboard"), ResolveTelemetryIntervalMs());
+    public int HardwareMonitoringIntervalMs
+    {
+        get => ResolveTelemetryIntervalMs();
+        set
+        {
+            int clamped = Math.Clamp(value, 500, 10000);
+            if (Config.HardwareMonitoringIntervalMs == clamped) return;
+            Config.HardwareMonitoringIntervalMs = clamped;
+            ConfigurationManager.Save(Config);
+            UpdateTelemetryDemand();
+            Notify(nameof(HardwareMonitoringIntervalMs),
+                nameof(IsTelemetryInterval500), nameof(IsTelemetryInterval1000), nameof(IsTelemetryInterval2000),
+                nameof(IsTelemetryInterval5000), nameof(IsTelemetryInterval10000));
+        }
+    }
+    public bool IsTelemetryInterval500 => HardwareMonitoringIntervalMs == 500;
+    public bool IsTelemetryInterval1000 => HardwareMonitoringIntervalMs == 1000;
+    public bool IsTelemetryInterval2000 => HardwareMonitoringIntervalMs == 2000;
+    public bool IsTelemetryInterval5000 => HardwareMonitoringIntervalMs == 5000;
+    public bool IsTelemetryInterval10000 => HardwareMonitoringIntervalMs == 10000;
+    public ICommand SetTelemetryIntervalCommand => field ??= new RelayCommand(p =>
+    {
+        if (p is int ms) HardwareMonitoringIntervalMs = ms;
+        else if (int.TryParse(p?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed))
+            HardwareMonitoringIntervalMs = parsed;
+    });
     private void LoadSessionPerformance(string? id) { try { _selectedSessionPerformance = id == null ? null : _frameCaptureStore.ReadSummary(id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { _selectedSessionPerformance = null; AddLog(ex.Message); } OnPropertyChanged(nameof(SessionPerformanceDisplay)); }
     public bool IsCapturingFrames => _captureCancellation != null;
     public string LiveFrameDisplay => _collectCaptureHardware && FrameStatistics is { } s ? string.Format(Loc["Perf_LiveFps"], s.AverageFps) : string.Empty;
@@ -788,10 +873,11 @@ public partial class MainViewModel
             UpdateTelemetryDemand();
             Notify(nameof(IsCapturingFrames), nameof(CanInstallPresentMon));
             PostToUI(CommandManager.InvalidateRequerySuggested);
+            int captureDuration = CaptureDurationSeconds;
             FrameStatistics = null;
             ShowCaptureStatus("Perf_WaitingForFrames");
             if (triggeredByHotkey)
-                NotifyIfEnabled("Veloce", string.Format(Loc["Perf_HotkeyStarted"], displayName, GlobalHotkeyManager.DefaultCaptureHotkeyLabel));
+                NotifyIfEnabled("Veloce", string.Format(Loc["Perf_HotkeyStartedDynamic"], displayName, FormatDurationText(captureDuration), GlobalHotkeyManager.DefaultCaptureHotkeyLabel));
 
             try
             {
@@ -843,14 +929,16 @@ public partial class MainViewModel
                     environment = ReadCaptureEnvironment();
                     powerPlan = PowerPlanOptimizer.GetActiveSchemeGuid();
                     conditions = new CaptureConditions(profile.Id, binary.FullName, binary.Length, binary.LastWriteTimeUtc, CaptureScenario.Trim(), optimization, CollectorIdentity: collectorHash, EnvironmentIdentity: environment,
-                        PowerPlan: powerPlan.ToString("D"), OriginalPowerPlan: active!.Snapshot is { IsActive: true, IsPowerPlanExperiment: true } tr ? tr.Items.SingleOrDefault(i => i.Category == "PowerPlan")?.BeforeValue : null);
+                        PowerPlan: powerPlan.ToString("D"), OriginalPowerPlan: active!.Snapshot is { IsActive: true, IsPowerPlanExperiment: true } tr ? tr.Items.SingleOrDefault(i => i.Category == "PowerPlan")?.BeforeValue : null,
+                        CaptureDurationSeconds: captureDuration);
                 }
 
                 IProgress<string> phase = new Progress<string>(key => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) ShowCaptureStatus(key); });
                 var captured = await PresentMonCapture.RunAsync(presentMonPath, live.Id, displayName, isAdHoc ? null : active!.Session.Id,
                     new Progress<FrameStatistics?>(stats => { if (_collectCaptureHardware && ReferenceEquals(_captureCancellation, cancellation)) FrameStatistics = stats; }),
                     cancellation.Token, startingSubmissionCapture: () => phase.Report("Perf_InProgressSubmitted"),
-                    firstFrame: m => phase.Report(m == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"), expectedStartTime: live.StartTime);
+                    firstFrame: m => phase.Report(m == FrameMetric.Submitted ? "Perf_CollectingSubmitted" : "Perf_InProgress"), expectedStartTime: live.StartTime,
+                    durationSeconds: captureDuration);
 
                 CaptureHardwareSample[] capturedHardware;
                 lock (_captureHardwareLock)
