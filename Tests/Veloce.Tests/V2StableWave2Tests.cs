@@ -117,6 +117,7 @@ public sealed class V2StableWave2Tests
                     toggle.IsChecked = true;
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
                     window.UpdateLayout();
+                    translate = Assert.IsType<TranslateTransform>(Assert.IsType<TransformGroup>(thumb.RenderTransform).Children[1]);
                     Assert.Equal(new Thickness(2, 0, 0, 0), thumb.Margin);
                     Assert.Equal(20.0, translate.X, 1);
                     Assert.Equal(1.0, activeTrack.Opacity, 2);
@@ -124,6 +125,7 @@ public sealed class V2StableWave2Tests
                     toggle.IsChecked = false;
                     window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
                     window.UpdateLayout();
+                    translate = Assert.IsType<TranslateTransform>(Assert.IsType<TransformGroup>(thumb.RenderTransform).Children[1]);
                     Assert.Equal(0.0, translate.X, 1);
                     Assert.Equal(0.0, activeTrack.Opacity, 2);
 

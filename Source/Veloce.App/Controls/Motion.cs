@@ -691,11 +691,30 @@ public static class Motion
             ApplyToggleVisual(toggle, animate: toggle.IsLoaded && Settings.IsEnabled);
     }
 
+    private static (ScaleTransform Scale, TranslateTransform Translate) EnsureMutableToggleTransforms(FrameworkElement thumb)
+    {
+        if (thumb.RenderTransform is TransformGroup group && !group.IsFrozen &&
+            group.Children.Count >= 2 &&
+            group.Children[0] is ScaleTransform existingScale && !existingScale.IsFrozen &&
+            group.Children[1] is TranslateTransform existingTranslate && !existingTranslate.IsFrozen)
+        {
+            return (existingScale, existingTranslate);
+        }
+
+        var scale = new ScaleTransform(1.0, 1.0);
+        var translate = new TranslateTransform(0.0, 0.0);
+        var mutable = new TransformGroup();
+        mutable.Children.Add(scale);
+        mutable.Children.Add(translate);
+        thumb.RenderTransform = mutable;
+        return (scale, translate);
+    }
+
     private static void OnToggleHoverChanged(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (sender is not System.Windows.Controls.Primitives.ToggleButton toggle) return;
         if (toggle.Template?.FindName("Thumb", toggle) is not FrameworkElement thumb) return;
-        if (thumb.RenderTransform is not TransformGroup group || group.Children.Count < 1 || group.Children[0] is not ScaleTransform scale) return;
+        var (scale, _) = EnsureMutableToggleTransforms(thumb);
 
         double target = toggle.IsMouseOver && toggle.IsEnabled ? 1.08 : 1.0;
         if (!Settings.IsEnabled || !toggle.IsLoaded)
@@ -722,9 +741,7 @@ public static class Motion
 
         var activeTrack = toggle.Template.FindName("ActiveTrack", toggle) as UIElement;
         var thumb = toggle.Template.FindName("Thumb", toggle) as FrameworkElement;
-        TranslateTransform? translate = thumb?.RenderTransform is TransformGroup group && group.Children.Count >= 2
-            ? group.Children[1] as TranslateTransform
-            : null;
+        TranslateTransform? translate = thumb != null ? EnsureMutableToggleTransforms(thumb).Translate : null;
 
         if (!animate)
         {
