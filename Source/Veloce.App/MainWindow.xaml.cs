@@ -494,11 +494,13 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             if (_isClosed || version != _pageAnimVersion || PageHost == null || PageTitleText == null || !Motion.CanAnimate(PageHost)) return;
-            PageHost.BeginAnimation(OpacityProperty, Motion.WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
+            var hostFade = Motion.WithFrameRate(new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
             {
                 EasingFunction = Motion.EaseOutCubic,
                 FillBehavior = FillBehavior.Stop
-            }));
+            });
+            Motion.AttachTransientCache(PageHost, hostFade);
+            PageHost.BeginAnimation(OpacityProperty, hostFade);
             PageHostTranslate?.BeginAnimation(TranslateTransform.YProperty, Motion.WithFrameRate(new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(175))
             {
                 EasingFunction = Motion.EaseOutQuart,
@@ -656,12 +658,19 @@ public partial class MainWindow : Window
         if (instant || !Motion.Settings.IsEnabled || !IsLoaded || WindowState == WindowState.Minimized)
         {
             SidebarShell.BeginAnimation(WidthProperty, null);
+            SidebarShell.Clip = null;
+            if (SidebarSpacer != null) SidebarSpacer.Width = targetWidth;
+            SidebarShell.Width = targetWidth;
+            SidebarToggleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+            if (SidebarToggleTranslate != null) SidebarToggleTranslate.X = 0.0;
+            MainContentTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+            if (MainContentTranslate != null) MainContentTranslate.X = 0.0;
+            if (MainContentColumn != null) Motion.ClearTransientCache(MainContentColumn);
             BeginAnimation(SidebarTextOpacityProperty, null);
             BeginAnimation(SidebarDividerOpacityProperty, null);
             BeginAnimation(SidebarTextOffsetXProperty, null);
             SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             SidebarToggleScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            SidebarShell.Width = targetWidth;
             SidebarTextOpacity = targetTextOpacity;
             SidebarDividerOpacity = targetDividerOpacity;
             SidebarTextOffsetX = targetOffsetX;
@@ -683,16 +692,59 @@ public partial class MainWindow : Window
             SidebarToggleScale.BeginAnimation(ScaleTransform.ScaleYProperty, pressY);
         }
 
-        var widthAnim = Motion.WithFrameRate(new DoubleAnimation(targetWidth, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
-        widthAnim.Completed += (_, _) =>
+        // Zero-relayout GPU-composited sidebar slide: clip SidebarShell & translate MainContentColumn.
+        double delta = SidebarExpandedWidth - SidebarCollapsedWidth;
+        double startClipW = SidebarShell.Clip is RectangleGeometry existingClip && existingClip.Rect.Width > 0
+            ? existingClip.Rect.Width
+            : (SidebarShell.ActualWidth > 0 ? SidebarShell.ActualWidth : (collapsed ? SidebarExpandedWidth : SidebarCollapsedWidth));
+        double clipHeight = Math.Max(1.0, RootLayoutGrid.ActualHeight > 0 ? RootLayoutGrid.ActualHeight : ActualHeight);
+
+        if (SidebarSpacer != null) SidebarSpacer.Width = SidebarCollapsedWidth;
+        SidebarShell.BeginAnimation(WidthProperty, null);
+        SidebarShell.Width = SidebarExpandedWidth;
+
+        var clipGeom = new RectangleGeometry(new Rect(0, 0, startClipW, clipHeight));
+        SidebarShell.Clip = clipGeom;
+
+        var clipAnim = Motion.WithFrameRate(new RectAnimation(
+            new Rect(0, 0, startClipW, clipHeight),
+            new Rect(0, 0, targetWidth, clipHeight),
+            Motion.DurationSidebar)
+        { EasingFunction = Motion.EaseOutQuart });
+
+        if (MainContentColumn != null)
+            Motion.AttachTransientCache(MainContentColumn, clipAnim);
+
+        double startContentX = Math.Clamp(startClipW - SidebarCollapsedWidth, 0.0, delta);
+        double endContentX = collapsed ? 0.0 : delta;
+        if (MainContentTranslate != null)
+        {
+            var contentSlide = Motion.WithFrameRate(new DoubleAnimation(startContentX, endContentX, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
+            MainContentTranslate.BeginAnimation(TranslateTransform.XProperty, contentSlide);
+        }
+
+        double startToggleX = Math.Clamp(startClipW - SidebarExpandedWidth, -delta, 0.0);
+        double endToggleX = collapsed ? -delta : 0.0;
+        if (SidebarToggleTranslate != null)
+        {
+            var toggleSlide = Motion.WithFrameRate(new DoubleAnimation(startToggleX, endToggleX, Motion.DurationSidebar) { EasingFunction = Motion.EaseOutQuart });
+            SidebarToggleTranslate.BeginAnimation(TranslateTransform.XProperty, toggleSlide);
+        }
+
+        clipAnim.Completed += (_, _) =>
         {
             if (!_isClosed && version == _sidebarAnimVersion)
             {
+                SidebarShell.Clip = null;
+                if (SidebarSpacer != null) SidebarSpacer.Width = targetWidth;
                 SidebarShell.Width = targetWidth;
-                SidebarShell.BeginAnimation(WidthProperty, null);
+                SidebarToggleTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+                if (SidebarToggleTranslate != null) SidebarToggleTranslate.X = 0.0;
+                MainContentTranslate?.BeginAnimation(TranslateTransform.XProperty, null);
+                if (MainContentTranslate != null) MainContentTranslate.X = 0.0;
             }
         };
-        SidebarShell.BeginAnimation(WidthProperty, widthAnim);
+        clipGeom.BeginAnimation(RectangleGeometry.RectProperty, clipAnim);
 
         if (collapsed)
         {

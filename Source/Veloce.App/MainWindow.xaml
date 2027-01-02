@@ -64,8 +64,10 @@
 <ColumnDefinition x:Name="SidebarColumn" Width="Auto"/>
 <ColumnDefinition Width="*"/>
 </Grid.ColumnDefinitions>
+<!-- Layout spacer for zero-relayout GPU-composited sidebar transitions -->
+<Border x:Name="SidebarSpacer" Grid.Column="0" Width="232" IsHitTestVisible="False"/>
 <!-- Collapsible L1 Sidebar Shell -->
-<Border x:Name="SidebarShell" Grid.Column="0" Width="232" ClipToBounds="True" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+<Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="10" Width="232" ClipToBounds="True" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
 <Grid>
 <Grid.RowDefinitions>
 <RowDefinition Height="56"/>
@@ -81,7 +83,10 @@
 </StackPanel>
 <Button x:Name="SidebarToggleButton" Width="36" Height="36" Margin="0,0,3,0" HorizontalAlignment="Right" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Style="{StaticResource WindowButton}" Content="&#xE700;" Click="ToggleSidebarClick" shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.AutomationId="Navigation.SidebarToggle" AutomationProperties.Name="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}" ToolTip="{Binding Loc[Nav_ToggleSidebar], Mode=OneWay}">
 <Button.RenderTransform>
+<TransformGroup>
 <ScaleTransform x:Name="SidebarToggleScale" ScaleX="1" ScaleY="1"/>
+<TranslateTransform x:Name="SidebarToggleTranslate" X="0"/>
+</TransformGroup>
 </Button.RenderTransform>
 </Button>
 </Grid>
@@ -234,7 +239,10 @@
 </Grid>
 </Border>
 <!-- Main Content Column -->
-<Grid Grid.Column="1">
+<Grid x:Name="MainContentColumn" Grid.Column="1">
+<Grid.RenderTransform>
+<TranslateTransform x:Name="MainContentTranslate" X="0"/>
+</Grid.RenderTransform>
 <Grid.RowDefinitions>
 <RowDefinition Height="56"/>
 <RowDefinition Height="*"/>

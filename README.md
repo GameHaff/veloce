@@ -28,7 +28,7 @@
 </div>
 
 > [!NOTE]
-> **현재 개발 상태**: 프리릴리즈 `v2.0.0-rc.3` (`Pre-release`) · 안정판 `v1.0.9` (`Latest`) · 기본 브랜치 `main` · 런타임 `.NET 10` (WPF) · [개발 현황](Docs/VELOCE_2_DEVELOPMENT.md)
+> **현재 개발 상태**: 프리릴리즈 `v2.0.0-rc.4` (`Pre-release`) · 안정판 `v1.0.9` (`Latest`) · 기본 브랜치 `main` · 런타임 `.NET 10` (WPF) · [개발 현황](Docs/VELOCE_2_DEVELOPMENT.md)
 
 ## 소개
 

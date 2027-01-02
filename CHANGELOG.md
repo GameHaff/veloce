@@ -2,6 +2,12 @@
 
 All notable changes to **Veloce** will be documented in this file.
 
+## [2.0.0-rc.4] - 2027-01-02 (Veloce 2.0 출시 후보)
+
+- **토글 스위치(`ToggleSwitch`) 슬라이드·트랙 복구**: `ControlTemplate.Triggers` 내부의 `TemplatedParent` 바인딩 27건을 `Self`로 수정하고, 동결된 `TransformGroup`을 가변 인스턴스로 교체하는 `Motion.ToggleSlide` 첨부 동작을 도입해 체크/해제 시 모니터 주사율(`60~144fps`)에 맞춰 노브 이동(`X: 0 ↔ 20`) 및 파란 트랙 페이드(`Opacity: 0 ↔ 1`)가 정상 동작하도록 수정했습니다.
+- **애니메이션 프레임 저하 개선**: 사이드바 열기/닫기 `Width` 레이아웃 애니메이션을 `SidebarShell.Clip` + `TranslateTransform` 기반 GPU 합성 애니메이션으로 교체하고, `AnimatePageEntrance()`와 사이드바 전환에 `Motion.AttachTransientCache`를 적용했으며 나머지 XAML `Storyboard` 18개에 `Timeline.DesiredFrameRate="120"`을 지정했습니다.
+- **프로필 편집 창·확인 다이얼로그 UI 통일**: `GameProfileEditorWindow` 및 `ConfirmButton`의 기본 파란 Win32 타이틀바를 `WindowStyle.None` + `WindowChrome` + Win11 둥근 모서리 헤더로 통일하고, 프로필 편집 창의 체크박스 3개를 `SurfaceBrush` 카드 행 + `ToggleSwitch` 스타일로 교체했습니다.
+
 ## [2.0.0-rc.3] - 2027-01-02 (Veloce 2.0 출시 후보)
 
 - **관리자 권한 시작 전환 (`requireAdministrator`)**: `Veloce.exe`가 시작 시 항상 관리자 권한으로 실행되도록 매니페스트·인스톨러(`runascurrentuser`)·CI 검증을 동기화하고, `Veloce.PowerBroker` 화이트리스트·보호 서비스 차단·스냅샷 가역성·수동 동의 정책은 그대로 유지했습니다.
