@@ -52,6 +52,8 @@ public sealed class BoostBenchmarkTests
             benchmark.Accept(capture with { Conditions = capture.Conditions! with { Scenario = "Other track" } }));
         Assert.Equal(BoostBenchmarkAcceptance.DifferentConditions,
             benchmark.Accept(capture with { Conditions = capture.Conditions! with { ExecutableModifiedUtc = DateTime.UnixEpoch.AddMinutes(1) } }));
+        Assert.Equal(BoostBenchmarkAcceptance.DifferentConditions,
+            benchmark.Accept(capture with { Conditions = capture.Conditions! with { CaptureDurationSeconds = 150 } }));
         Assert.Equal(1, benchmark.BaselineCount);
         Assert.Equal(BoostBenchmarkAcceptance.Accepted, benchmark.Accept(capture));
         Assert.Equal(BoostBenchmarkAcceptance.InvalidRecording, benchmark.Accept(Capture(3, 60, 42) with { RejectedRows = 1 }));

@@ -17,7 +17,10 @@ public class CleanerViewModel : ViewModelBase
     public CleanerStage CleanerStage { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = CleanerStage.ReadyToScan;
     public string CleanableBytesFormatted { get; set => SetProperty(ref field, value); } = "0 MB";
     public string FreedBytesFormatted { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } } = "0 MB";
-    public string CleanerFreedSummary => string.Format(Loc["Cleaner_FreedSummary"], FreedBytesFormatted);
+    public long SkippedFilesCount { get; set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CleanerFreedSummary)); } }
+    public string CleanerFreedSummary => SkippedFilesCount > 0
+        ? string.Format(Loc["Cleaner_FreedSummaryWithSkipped"], FreedBytesFormatted, SkippedFilesCount)
+        : string.Format(Loc["Cleaner_FreedSummary"], FreedBytesFormatted);
     public string CleanerLastUpdated { get; set => SetProperty(ref field, value); } = "-";
     public Action<bool, string> SetBusyAction { get; set; } = delegate { };
 
@@ -32,6 +35,7 @@ public class CleanerViewModel : ViewModelBase
         if (System.Threading.Interlocked.CompareExchange(ref _isOperating, 1, 0) != 0) return;
         RunOnUI(CommandManager.InvalidateRequerySuggested);
         SetBusyAction(true, Loc["Cleaner_Title"]);
+        SkippedFilesCount = 0;
         CleanerStage = CleanerStage.Scanning;
         try
         {
@@ -67,6 +71,7 @@ public class CleanerViewModel : ViewModelBase
             RunOnUI(() =>
             {
                 CleanerResults.Clear();
+                SkippedFilesCount = report.FailedFiles;
                 FreedBytesFormatted = FormatBytes(report.DeletedBytes);
                 CleanableBytesFormatted = "0 MB";
                 CleanerStage = CleanerStage.CleanCompleted;

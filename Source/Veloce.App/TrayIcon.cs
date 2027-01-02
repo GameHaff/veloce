@@ -46,6 +46,14 @@ internal sealed class TrayIcon : IDisposable
     private bool RegisterIcon() => ShellNotifyIcon(AddIcon, ref _data) && ShellNotifyIcon(SetVersion, ref _data);
 
     public void ShowNotification(string title, string message) { if (!_disposed && _data.Icon != IntPtr.Zero && !string.IsNullOrWhiteSpace(message)) { var balloon = _data with { Flags = _data.Flags | InfoFlag, InfoFlags = InfoIconFlag, InfoTitle = TrimForNotify(title, 63), Info = TrimForNotify(message, 255) }; ShellNotifyIcon(ModifyIcon, ref balloon); } }
+    public void SetTooltip(string? tooltip)
+    {
+        if (_disposed || _data.Icon == IntPtr.Zero) return;
+        string normalized = TrimForNotify(string.IsNullOrWhiteSpace(tooltip) ? "Veloce" : tooltip, 127);
+        if (string.Equals(_data.Tooltip, normalized, StringComparison.Ordinal)) return;
+        _data.Tooltip = normalized;
+        ShellNotifyIcon(ModifyIcon, ref _data);
+    }
     internal static string TrimForNotify(string? text, int maxLen) => string.IsNullOrWhiteSpace(text) || maxLen <= 0 ? string.Empty : text.Trim() is var s && s.Length <= maxLen ? s : maxLen == 1 ? s[..1] : s[..(maxLen - 1)] + "…";
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam)

@@ -21,7 +21,8 @@ public class GameDiscoveryEngine
     private readonly List<IGameScanner> _scanners =
     [
         new SteamScanner(), new EpicGamesScanner(), new RiotGamesScanner(), new NexonScanner(),
-        new BlizzardScanner(), new EAScanner(), new GogScanner(), new RobloxScanner(), new UbisoftScanner(), new XboxScanner()
+        new BlizzardScanner(), new EAScanner(), new GogScanner(), new RobloxScanner(), new UbisoftScanner(), new XboxScanner(),
+        new HoYoPlayScanner(), new SubcultureGameScanner()
     ];
 
     public async Task<List<GameProfile>> DiscoverAllGamesAsync(IProgress<DiscoveryProgress>? progress = null, CancellationToken ct = default)
@@ -36,6 +37,7 @@ public class GameDiscoveryEngine
                 foreach (var game in await scanner.ScanAsync(ct))
                 {
                     if (string.IsNullOrWhiteSpace(game.ExecutablePath)) continue;
+                    if (ExecutableCandidate.IsNonGameLauncherOrUtility(game.Name, game.ExecutablePath, game.ProcessName, game.InstallationDirectory)) continue;
                     discoveredMap.TryAdd(NormalizeGameKey(game.ExecutablePath, game.ProcessName), game);
                 }
             }

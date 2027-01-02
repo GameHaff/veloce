@@ -14,6 +14,18 @@ public class SteamScanner : IGameScanner
 {
     public string LauncherName => "Steam";
 
+    internal static readonly HashSet<string> ExcludedUtilityAppIds = new(StringComparer.Ordinal)
+    {
+        "228980", "993090", "431960", "388080", "223850", "1366800", "367670", "629520", "1905180",
+        "966610", "1325860", "365670", "431730", "250820", "1068820", "382110", "1070560", "1391110",
+        "1628350", "858210", "961940", "1054830", "1113280", "1245040", "1420170", "1493710",
+        "1580130", "1887720", "2180100", "2348590", "2805730"
+    };
+
+    internal static bool IsExcludedApp(string appId, string name, string installDir, string? primaryExe = null) =>
+        (!string.IsNullOrWhiteSpace(appId) && ExcludedUtilityAppIds.Contains(appId.Trim())) ||
+        ExecutableCandidate.IsNonGameLauncherOrUtility(name, primaryExe, null, installDir);
+
     public Task<List<GameProfile>> ScanAsync(CancellationToken ct = default) => ExecutableCandidate.RunScanAsync("Steam", ct, list =>
     {
         string? steamPath = GetSteamInstallPath();
@@ -35,12 +47,11 @@ public class SteamScanner : IGameScanner
                         string content = File.ReadAllText(manifest);
                         var (appId, name, installDir, isInstalled) = ParseManifestWithAppId(content);
                         if (!isInstalled || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(installDir)) continue;
-                        if (string.Equals(appId, "228980", StringComparison.Ordinal) ||
-                            string.Equals(installDir, "Steamworks Shared", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (IsExcludedApp(appId, name, installDir)) continue;
                         string? gameFolder = ExecutableCandidate.TryResolveContainedPath(commonDir, installDir, requireExe: false);
                         if (gameFolder == null || !Directory.Exists(gameFolder)) continue;
                         string? primaryExe = ExecutableCandidate.TryNormalizePath(FindPrimaryExecutable(gameFolder));
-                        if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe))
+                        if (!string.IsNullOrEmpty(primaryExe) && File.Exists(primaryExe) && !IsExcludedApp(appId, name, installDir, primaryExe))
                             list.Add(ExecutableCandidate.CreateProfile(name, primaryExe, gameFolder, "Steam"));
                     }
                     catch (Exception ex) { Veloce.Core.Logging.Logger.Warning($"Failed to parse Steam manifest [{manifest}]: {ex.Message}", "GameDiscovery"); }

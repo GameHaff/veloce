@@ -5,7 +5,7 @@
 <Border Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding IsPresentMonUnsupportedOnArm64, Converter={StaticResource BoolToVis}}">
 <TextBlock Text="{Binding Loc[Perf_Arm64Unsupported], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource BadgeElevatedTextBrush}" FontWeight="SemiBold" FontSize="12"/>
 </Border>
-<TextBlock Text="{Binding Loc[Perf_Description], Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,12"/>
+<TextBlock Text="{Binding CaptureDescriptionText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,12"/>
 
 <!-- Tier 1: Quick Capture Workspace -->
 <Grid>
@@ -69,7 +69,7 @@
 <Button Style="{StaticResource PrimaryButton}" Command="{Binding StartFrameCaptureCommand}" MinHeight="36" Padding="16,0" Margin="0,0,8,8">
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
 <Path Style="{StaticResource VectorIconButton}" Data="{StaticResource IconZap}" Margin="0,0,7,0"/>
-<TextBlock Text="{Binding Loc[Perf_QuickStart], Mode=OneWay}" VerticalAlignment="Center"/>
+<TextBlock Text="{Binding QuickStartCaptureText, Mode=OneWay}" VerticalAlignment="Center"/>
 </StackPanel>
 </Button>
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_Stop], Mode=OneWay}" Command="{Binding StopFrameCaptureCommand}" IsEnabled="{Binding IsCapturingFrames}" MinHeight="36" Padding="12,0" Margin="0,0,8,8"/>
@@ -77,9 +77,24 @@
 <Button Style="{StaticResource SecondaryButton}" Content="{Binding Loc[Perf_SaveBaseline], Mode=OneWay}" Command="{Binding SaveCaptureBaselineCommand}" IsEnabled="{Binding HasFrameCapture}" MinHeight="36" Padding="12,0" Margin="0,0,0,8" AutomationProperties.AutomationId="Performance.SaveBaseline"/>
 </WrapPanel>
 
-<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,12">
+<Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,10">
 <TextBlock Text="{Binding CaptureStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 </Border>
+
+<!-- Compact Capture Duration Controls (below SaveBaseline so above-the-fold layout stays intact) -->
+<WrapPanel Margin="0,0,0,12" VerticalAlignment="Center" IsEnabled="{Binding IsCapturingFrames, Converter={StaticResource InvertBool}}">
+<TextBlock x:Name="CaptureDurationLabel" Text="{Binding Loc[Perf_DurationLabel], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,4"/>
+<Border Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="3" Margin="0,0,8,4">
+<StackPanel Orientation="Horizontal">
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Duration30s], Mode=OneWay}" Command="{Binding SetCaptureDurationCommand}" CommandParameter="30" IsEnabled="{Binding IsCaptureDuration30, Converter={StaticResource InvertBool}}" Padding="8,3" MinHeight="24" Margin="0,0,3,0"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Duration1m], Mode=OneWay}" Command="{Binding SetCaptureDurationCommand}" CommandParameter="60" IsEnabled="{Binding IsCaptureDuration60, Converter={StaticResource InvertBool}}" Padding="8,3" MinHeight="24" Margin="0,0,3,0"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Duration3m], Mode=OneWay}" Command="{Binding SetCaptureDurationCommand}" CommandParameter="180" IsEnabled="{Binding IsCaptureDuration180, Converter={StaticResource InvertBool}}" Padding="8,3" MinHeight="24" Margin="0,0,3,0"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Perf_Duration5m], Mode=OneWay}" Command="{Binding SetCaptureDurationCommand}" CommandParameter="300" IsEnabled="{Binding IsCaptureDuration300, Converter={StaticResource InvertBool}}" Padding="8,3" MinHeight="24"/>
+</StackPanel>
+</Border>
+<TextBox Width="58" MinHeight="26" Padding="6,2" VerticalContentAlignment="Center" FontFamily="{StaticResource MonoFont}" Typography.NumeralAlignment="Tabular" Text="{Binding CaptureDurationInput, UpdateSourceTrigger=LostFocus}" Margin="0,0,6,4" AutomationProperties.LabeledBy="{Binding ElementName=CaptureDurationLabel}" AutomationProperties.AutomationId="Performance.CaptureDurationInput"/>
+<TextBlock Text="{Binding Loc[Perf_DurationUnit], Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,4"/>
+</WrapPanel>
 
 <controls:AccessibleBorder Background="{DynamicResource BadgeElevatedBgBrush}" BorderBrush="{DynamicResource BadgeElevatedTextBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="10,8" Margin="0,0,0,12" Visibility="{Binding NeedsPresentMonPermissionGuidance, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Performance.PermissionGuidance" AutomationProperties.Name="{Binding Loc[Perf_PermissionBannerTitle], Mode=OneWay}">
 <StackPanel>

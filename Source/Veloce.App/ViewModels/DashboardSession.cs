@@ -9,7 +9,7 @@ namespace Veloce.App.ViewModels;
 public sealed record DashboardSession(string Title, string NextStep, int HighlightedStep)
 {
     public static DashboardSession Describe(LocalizationManager loc, OptimizationState state, bool safeMode,
-        bool monitoring, bool autoBoost, bool autoRestore, string? game, DashboardRestore restore)
+        bool monitoring, bool autoBoost, bool autoRestore, string? game, DashboardRestore restore, bool isLobbyWaiting = false)
     {
         DashboardSession Show(string title, string next, int step = 0) => new(loc[title], loc[next], step);
 
@@ -21,6 +21,8 @@ public sealed record DashboardSession(string Title, string NextStep, int Highlig
             return Show(state == OptimizationState.Snapshotting ? "State_Snapshotting" : "State_Boosting", "Ui_FlowWait", 2);
         if (restore.ItemCount > 0 || restore.HasActiveChanges || state == OptimizationState.BoostActive)
         {
+            if (isLobbyWaiting)
+                return Show("Ui_FlowLobbyWaiting", "Ui_FlowLobbyWaitingNext", 2);
             var title = restore.HasActiveChanges ? "Ui_FlowApplied" : "Ui_FlowNoVerifiedChanges";
             var next = monitoring && autoRestore && !string.IsNullOrEmpty(game) && restore.CanAutoRestoreGame(game)
                 ? "Ui_FlowEndGame" : "Ui_FlowReview";
@@ -28,6 +30,9 @@ public sealed record DashboardSession(string Title, string NextStep, int Highlig
         }
         if (safeMode)
             return Show("App_SafeMode_Badge", "Ui_SafeModeDetail");
+        if (isLobbyWaiting)
+            return new DashboardSession(string.Format(loc["Ui_FlowLobbyDetected"], game ?? string.Empty),
+                loc["Ui_FlowManual"], 1);
         if (!string.IsNullOrEmpty(game))
             return new DashboardSession(string.Format(loc["Ui_FlowGameRunning"], game),
                 loc["Ui_FlowManual"], 1);

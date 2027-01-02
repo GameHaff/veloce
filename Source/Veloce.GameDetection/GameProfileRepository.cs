@@ -81,6 +81,8 @@ public class GameProfileRepository
 
             foreach (var game in discovered)
             {
+                if (ExecutableCandidate.IsNonGameLauncherOrUtility(game.Name, game.ExecutablePath, game.ProcessName, game.InstallationDirectory))
+                    continue;
                 NormalizePaths(game);
                 string key = NormalizeKey(game.ExecutablePath, game.ProcessName);
                 existingMap.TryGetValue(key, out var existing);
@@ -140,6 +142,12 @@ public class GameProfileRepository
                     if (string.IsNullOrEmpty(existing.ExecutablePath) && !string.IsNullOrEmpty(game.ExecutablePath))
                     {
                         existing.ExecutablePath = game.ExecutablePath;
+                        modified = true;
+                    }
+                    if ((existing.KeepSessionAliveProcessNames == null || existing.KeepSessionAliveProcessNames.Count == 0) &&
+                        game.KeepSessionAliveProcessNames is { Count: > 0 })
+                    {
+                        existing.KeepSessionAliveProcessNames = [.. game.KeepSessionAliveProcessNames];
                         modified = true;
                     }
                     if (modified) changed++;
@@ -248,6 +256,13 @@ public class GameProfileRepository
                 }
             }
 
+            // Remove legacy auto-discovered launchers/utilities while preserving user-added custom profiles.
+            int removedNonGames = _profiles.RemoveAll(p =>
+                !p.IsCustom &&
+                string.Equals(p.DiscoverySource, "AutoDiscovered", StringComparison.OrdinalIgnoreCase) &&
+                ExecutableCandidate.IsNonGameLauncherOrUtility(p.Name, p.ExecutablePath, p.ProcessName, p.InstallationDirectory));
+            if (removedNonGames > 0) needsSave = true;
+
             // Repair only the exact auto-discovery entry produced by older Riot scanners; keep ID and settings.
             foreach (var p in _profiles)
             {
@@ -256,6 +271,13 @@ public class GameProfileRepository
                     p.Name == "Teamfight Tactics" && path.EndsWith("/League of Legends/Game/League of Legends.exe", StringComparison.OrdinalIgnoreCase))
                 {
                     p.Name = "League of Legends";
+                    needsSave = true;
+                }
+                if ((p.ProcessName.Equals("League of Legends", StringComparison.OrdinalIgnoreCase) ||
+                     path.EndsWith("/League of Legends/Game/League of Legends.exe", StringComparison.OrdinalIgnoreCase)) &&
+                    (p.KeepSessionAliveProcessNames == null || p.KeepSessionAliveProcessNames.Count == 0))
+                {
+                    p.KeepSessionAliveProcessNames = ["LeagueClient", "LeagueClientUx"];
                     needsSave = true;
                 }
             }
@@ -268,16 +290,21 @@ public class GameProfileRepository
     private bool EnsureDefaultGameTemplates()
     {
         bool added = false;
-        (string Name, string Proc, string Exe, string Launcher)[] defaults =
+        (string Name, string Proc, string Exe, string Launcher, string[] KeepAlive)[] defaults =
         [
-            ("VALORANT", "VALORANT-Win64-Shipping", @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe", "Riot"),
-            ("League of Legends", "League of Legends", @"C:\Riot Games\League of Legends\Game\League of Legends.exe", "Riot"),
-            ("MapleStory", "MapleStory", @"C:\Nexon\Maple\MapleStory.exe", "Nexon")
+            ("VALORANT", "VALORANT-Win64-Shipping", @"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe", "Riot", []),
+            ("League of Legends", "League of Legends", @"C:\Riot Games\League of Legends\Game\League of Legends.exe", "Riot", ["LeagueClient", "LeagueClientUx"]),
+            ("MapleStory", "MapleStory", @"C:\Nexon\Maple\MapleStory.exe", "Nexon", [])
         ];
-        foreach (var (name, proc, exe, launcher) in defaults)
+        foreach (var (name, proc, exe, launcher, keepAlive) in defaults)
             if (!_profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals(proc, StringComparison.OrdinalIgnoreCase)))
             {
-                _profiles.Add(new GameProfile { Name = name, ProcessName = proc, ExecutablePath = exe, Launcher = launcher, DiscoverySource = "AutoDiscovered", ProfileType = PerformanceProfileType.Gaming });
+                _profiles.Add(new GameProfile
+                {
+                    Name = name, ProcessName = proc, ExecutablePath = exe, Launcher = launcher,
+                    DiscoverySource = "AutoDiscovered", ProfileType = PerformanceProfileType.Gaming,
+                    KeepSessionAliveProcessNames = [.. keepAlive]
+                });
                 added = true;
             }
         return added;

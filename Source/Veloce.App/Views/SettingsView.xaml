@@ -176,6 +176,27 @@
 <Grid.ColumnDefinitions>
 <ColumnDefinition Width="Auto"/>
 <ColumnDefinition Width="*"/>
+<ColumnDefinition Width="Auto"/>
+</Grid.ColumnDefinitions>
+<TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE823;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+<TextBlock Text="{Binding Loc[Settings_LobbyIdle_Title], Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Text="{Binding Loc[Settings_LobbyIdle_Sub], Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+</StackPanel>
+<Border Grid.Column="2" Background="{DynamicResource BgSecondaryBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+<WrapPanel>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Settings_LobbyIdle_30m], Mode=OneWay}" Command="{Binding SetLobbyIdleRestoreMinutesCommand}" CommandParameter="30" IsEnabled="{Binding IsLobbyIdle30, Converter={StaticResource InvertBool}}" Margin="0,0,3,0" AutomationProperties.AutomationId="Settings.LobbyIdle.30"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Settings_LobbyIdle_60m], Mode=OneWay}" Command="{Binding SetLobbyIdleRestoreMinutesCommand}" CommandParameter="60" IsEnabled="{Binding IsLobbyIdle60, Converter={StaticResource InvertBool}}" Margin="0,0,3,0" AutomationProperties.AutomationId="Settings.LobbyIdle.60"/>
+<Button Style="{StaticResource SegmentedTabButton}" Content="{Binding Loc[Settings_LobbyIdle_Off], Mode=OneWay}" Command="{Binding SetLobbyIdleRestoreMinutesCommand}" CommandParameter="0" IsEnabled="{Binding IsLobbyIdleOff, Converter={StaticResource InvertBool}}" AutomationProperties.AutomationId="Settings.LobbyIdle.Off"/>
+</WrapPanel>
+</Border>
+</Grid>
+</Border>
+<Border Style="{StaticResource SettingsCard}">
+<Grid>
+<Grid.ColumnDefinitions>
+<ColumnDefinition Width="Auto"/>
+<ColumnDefinition Width="*"/>
 </Grid.ColumnDefinitions>
 <TextBlock Grid.Column="0" Style="{StaticResource LineIcon}" Text="&#xE74E;" FontSize="20" Foreground="{DynamicResource AccentCyanBrush}" Margin="0,2,14,0" VerticalAlignment="Top"/>
 <StackPanel Grid.Column="1">

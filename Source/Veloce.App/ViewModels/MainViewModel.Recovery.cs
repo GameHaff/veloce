@@ -155,9 +155,14 @@ public partial class MainViewModel
             if (!ConfirmPrompt(string.Format(Loc["Settings_Preset_ConfirmImport"], PresetService.FormatPreviewSummary(preview)), Loc["Settings_Preset_Title"], MessageBoxImage.Question)) return;
             var updatedGames = PresetService.ApplyImport(preview, Config, games, g => _gameRepo?.AddOrUpdateProfile(g));
             ReloadGameProfiles(); _selectedTheme = Config.Theme; App.ApplyTheme(Config.Theme); Veloce.App.Controls.Motion.Settings.SetMode(Config.UiAnimationMode); UpdateTelemetryDemand();
+            if (_gameDetectionEngine != null) _gameDetectionEngine.LobbyIdleRestoreMinutes = Config.LobbyIdleRestoreMinutes;
             SyncMonitoringSettingsFromConfig();
             if (!App.IsSafeMode) ApplyMonitoringSettings();
-            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset), nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff)); _ = RefreshOptimizerStatesAsync();
+            Notify(nameof(SelectedTheme), nameof(Config), nameof(SelectedDnsPreset), nameof(SelectedUiAnimationMode), nameof(IsUiAnimationSystem), nameof(IsUiAnimationOn), nameof(IsUiAnimationOff),
+                nameof(CaptureDurationSeconds), nameof(CaptureDurationInput), nameof(CaptureDescriptionText), nameof(QuickStartCaptureText),
+                nameof(IsCaptureDuration30), nameof(IsCaptureDuration60), nameof(IsCaptureDuration180), nameof(IsCaptureDuration300),
+                nameof(CaptureHotkeyStatusText), nameof(AutoCaptureHintText),
+                nameof(LobbyIdleRestoreMinutes), nameof(IsLobbyIdle30), nameof(IsLobbyIdle60), nameof(IsLobbyIdleOff)); _ = RefreshOptimizerStatesAsync();
             CaptureSavedSettingsSnapshot();
             PresetStatusMessage = string.Format(Loc["Settings_Preset_Imported"], preview.Changes.Count, updatedGames.Count); AddLog($"[Preset] {PresetStatusMessage}");
         }
