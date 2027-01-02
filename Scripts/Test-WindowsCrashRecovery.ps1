@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet('en-US', 'ko-KR')] [string]$Language = 'en-US',
     [ValidateSet('Dark', 'Light')] [string]$Theme = 'Dark'
 )
@@ -193,7 +193,7 @@ try {
     $app = Start-Process $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $window = Wait-For 'Veloce restart' { Get-AppWindow }
     $null = Wait-For 'unfinished session warning in the dashboard' {
-        if ((Get-Names $window) -match '크래시 복구 필요|Crash Recovery Required') { return $true }
+        if ((Get-Names $window) -match '복원 확인 필요|Restore Review Required') { return $true }
     }
     $report.warningOnRestart = $true
     $window.SetFocus()
