@@ -245,38 +245,44 @@ public sealed class V2StableWave1Tests
     public async Task SafeDirectoryCleaner_TwoStageFilter_AndCleanerViewSkippedSummaryBinding()
     {
         using var isolation = new TestDataIsolation("wave1-cleaner");
-        string tempRoot = Path.Combine(isolation.RootDirectory, "temp-target");
+        string tempRoot = Path.Combine(Path.GetTempPath(), "veloce-cleaner-target-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
-
-        string oldCleanable = Path.Combine(tempRoot, "old_temp.tmp");
-        string recentFile = Path.Combine(tempRoot, "recent_temp.tmp");
-        string lockFile = Path.Combine(tempRoot, "active.lock");
-        string lockedFile = Path.Combine(tempRoot, "locked_old.tmp");
-
-        File.WriteAllText(oldCleanable, "1234567890");
-        File.WriteAllText(recentFile, "12345");
-        File.WriteAllText(lockFile, "1234");
-        File.WriteAllText(lockedFile, "12345678");
-
-        DateTime oldUtc = DateTime.UtcNow.AddMinutes(-5);
-        File.SetLastWriteTimeUtc(oldCleanable, oldUtc);
-        File.SetLastWriteTimeUtc(lockFile, oldUtc);
-        File.SetLastWriteTimeUtc(lockedFile, oldUtc);
-
-        using (new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        try
         {
-            var (bytes, files) = SafeDirectoryCleaner.ScanDirectory(tempRoot, "*", TimeSpan.FromSeconds(60), excludeLockedOnScan: true);
-            Assert.Equal(1, files);
-            Assert.Equal(10, bytes);
+            string oldCleanable = Path.Combine(tempRoot, "old_temp.tmp");
+            string recentFile = Path.Combine(tempRoot, "recent_temp.tmp");
+            string lockFile = Path.Combine(tempRoot, "active.lock");
+            string lockedFile = Path.Combine(tempRoot, "locked_old.tmp");
 
-            var cleanReport = SafeDirectoryCleaner.CleanDirectory(tempRoot, "*", TimeSpan.FromSeconds(60));
-            Assert.Equal(1, cleanReport.DeletedFiles);
-            Assert.Equal(10, cleanReport.DeletedBytes);
-            Assert.True(cleanReport.FailedFiles >= 1);
-            Assert.False(File.Exists(oldCleanable));
-            Assert.True(File.Exists(recentFile));
-            Assert.True(File.Exists(lockFile));
-            Assert.True(File.Exists(lockedFile));
+            File.WriteAllText(oldCleanable, "1234567890");
+            File.WriteAllText(recentFile, "12345");
+            File.WriteAllText(lockFile, "1234");
+            File.WriteAllText(lockedFile, "12345678");
+
+            DateTime oldUtc = DateTime.UtcNow.AddMinutes(-5);
+            File.SetLastWriteTimeUtc(oldCleanable, oldUtc);
+            File.SetLastWriteTimeUtc(lockFile, oldUtc);
+            File.SetLastWriteTimeUtc(lockedFile, oldUtc);
+
+            using (new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var (bytes, files) = SafeDirectoryCleaner.ScanDirectory(tempRoot, "*", TimeSpan.FromSeconds(60), excludeLockedOnScan: true);
+                Assert.Equal(1, files);
+                Assert.Equal(10, bytes);
+
+                var cleanReport = SafeDirectoryCleaner.CleanDirectory(tempRoot, "*", TimeSpan.FromSeconds(60));
+                Assert.Equal(1, cleanReport.DeletedFiles);
+                Assert.Equal(10, cleanReport.DeletedBytes);
+                Assert.True(cleanReport.FailedFiles >= 1);
+                Assert.False(File.Exists(oldCleanable));
+                Assert.True(File.Exists(recentFile));
+                Assert.True(File.Exists(lockFile));
+                Assert.True(File.Exists(lockedFile));
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
         // Verify CleanerView.xaml binds CleanerFreedSummary with skipped count

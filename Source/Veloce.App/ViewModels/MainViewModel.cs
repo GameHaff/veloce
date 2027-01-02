@@ -483,6 +483,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }) BindingOperations.EnableCollectionSynchronization(col, gate);
 
         _stateMachine = new VeloceStateMachine();
+        _stateMachine.StateChanged += OnStateChanged;
         UpdateStatusDisplay();
         CaptureSavedSettingsSnapshot();
         if (snapshots != null) { ReloadSnapshots(); ReloadOptimizers(); ReloadRecoveryLedgers(); return; }
@@ -504,7 +505,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 (c.HardwareEngine, c.GameRepo, c.GameDetectionEngine, c.DiscoveryEngine, c.SnapshotEngine, c.RecoveryEngine, c.BoostEngine, c.ServiceManager, c.SecurityScanner, c.StartupManager);
             if (_hardwareEngine != null) _hardwareEngine.TelemetryUpdated += OnTelemetryUpdated;
             RunOnUI(UpdateTelemetryDemand);
-            _stateMachine.StateChanged += OnStateChanged;
             if (!App.IsSafeMode && _gameDetectionEngine != null)
             {
                 _gameDetectionEngine.LobbyIdleRestoreMinutes = Config.LobbyIdleRestoreMinutes;
@@ -586,7 +586,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private void OnStateChanged(OptimizationState _, OptimizationState newState, string? detail) => RunOnUI(() =>
-    { CurrentState = newState; ActiveGameName = _stateMachine.ActiveGameName ?? detail ?? ""; UpdateStatusDisplay(); OnPropertyChanged(nameof(DashboardFlow)); });
+    { CurrentState = newState; ActiveGameName = _stateMachine.ActiveGameName ?? detail ?? ""; UpdateStatusDisplay(); Notify(nameof(DashboardFlow), nameof(HasRecoveryBanner), nameof(RecoveryReasonText)); });
 
     private void UpdateStatusDisplay() => StatusDisplay = App.IsSafeMode ? Loc["App_SafeMode_Banner"] : CurrentState switch
     {

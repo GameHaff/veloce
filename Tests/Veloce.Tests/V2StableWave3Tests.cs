@@ -53,8 +53,9 @@ public sealed class V2StableWave3Tests
         foreach (string expectedId in expectedDashboardButtons)
         {
             var btn = dashDoc
-                .Descendants(WpfNs + "Button")
-                .FirstOrDefault(el => (string?)el.Attribute("AutomationProperties.AutomationId") == expectedId);
+                .Descendants()
+                .FirstOrDefault(el => (el.Name.LocalName == "Button" || el.Name.LocalName == "ConfirmButton")
+                                      && (string?)el.Attribute("AutomationProperties.AutomationId") == expectedId);
             Assert.NotNull(btn);
             Assert.False(string.IsNullOrWhiteSpace((string?)btn.Attribute("AutomationProperties.Name")));
         }
